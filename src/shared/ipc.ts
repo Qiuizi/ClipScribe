@@ -1,0 +1,240 @@
+/**
+ * IPC 契约 —— 主进程与渲染进程共享的类型定义
+ */
+
+export interface VideoCandidateDto {
+  quality: string;
+  bitrate: number;
+  url: string;
+  width: number;
+  height: number;
+  codec: string;
+}
+
+export interface VideoDetailDto {
+  awemeId: string;
+  desc: string;
+  author: string;
+  authorId: string;
+  duration: number;
+  cover: string;
+  candidates: VideoCandidateDto[];
+  isImage: boolean;
+  images: string[];
+  stats: { likes: number; comments: number; shares: number; collects: number };
+}
+
+export interface ClipOptionsDto {
+  start?: number;
+  end?: number;
+  aspect: 'origin' | 'vertical' | 'horizontal' | 'square';
+  blurredBackground?: boolean;
+  speed?: number;
+  volume?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  quality?: 'high' | 'medium' | 'low';
+  /** 内联字幕（毫秒转秒由主进程处理） */
+  subtitles?: { index: number; start: number; end: number; text: string }[];
+  subtitleStyle?: {
+    fontFamily: string;
+    fontSize: number;
+    primaryColor: string;
+    outlineColor: string;
+    outlineWidth: number;
+    shadow: number;
+    alignment: 'bottom' | 'top' | 'middle';
+    marginV: number;
+    bold: boolean;
+  };
+}
+
+export interface MediaInfoDto {
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  hasAudio: boolean;
+  videoCodec: string;
+  audioCodec: string;
+  bitrate: number;
+}
+
+export type TranscriptFormat = 'txt' | 'srt' | 'markdown' | 'aiMarkdown';
+export type AsrLanguage = 'auto' | 'en' | 'zh';
+export interface AppSettings {
+  asrEngine: 'cpp' | 'faster';
+  pythonPath: string;
+  modelPath: string;
+  deepseek: {
+    apiKey: string;
+    baseUrl: string;
+    model: string;
+    temperature: number;
+    maxTokens: number;
+  };
+  outputDir: string;
+  ffmpegPath: string;
+  /** 浏览器通道：auto = 优先 Electron 内置 Chromium，失败降级系统 Chrome */
+  browserEngine: 'auto' | 'electron' | 'chrome';
+}
+
+export interface TaskState {
+  id: string;
+  kind: 'parse' | 'download' | 'render' | 'ai' | 'asr';
+  status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled';
+  progress: number;
+  message: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
+export interface ApiError {
+  ok: false;
+  error: string;
+}
+export interface ApiOk<T> {
+  ok: true;
+  data: T;
+}
+export type ApiResult<T> = ApiOk<T> | ApiError;
+
+export interface DyVideoApi {
+  settings: {
+    get(): Promise<AppSettings>;
+    set(patch: Partial<AppSettings>): Promise<AppSettings>;
+    /** 系统默认输出目录 */
+    pickOutputDir(): Promise<string | null>;
+    /** 定位可用的 ffmpeg */
+    detectFfmpeg(): Promise<{ path: string; source: string } | null>;
+  };
+  douyin: {
+    /** 解析链接 -> 作品详情 */
+    resolve(input: string): Promise<ApiResult<VideoDetailDto>>;
+    /** 热门搜索，用于无链接时找素材 */
+    hotWords(): Promise<ApiResult<string[]>>;
+    hotVideos(word: string): Promise<ApiResult<HotVideoDto[]>>;
+  };
+  media: {
+    pickLocal(): Promise<string | null>;
+    droppedPath(file: File): string;
+    exportText(format: TranscriptFormat, sourceName: string, content: string): Promise<ApiResult<string | null>>;
+    chooseVideoOutput(source: string): Promise<string | null>;
+    /** 下载作品到本地 */
+    download(
+      awemeId: string,
+      opts?: { qualityIndex?: number }
+    ): Promise<ApiResult<{ filePath: string; bytes: number; media: MediaInfoDto }>>;
+    probe(filePath: string): Promise<ApiResult<MediaInfoDto>>;
+    /** 执行剪辑渲染 */
+    render(
+      inputPath: string,
+      outputPath: string,
+      opts: ClipOptionsDto
+    ): Promise<ApiResult<{ filePath: string; bytes: number }>>;
+    /** 本地文件 -> 可播放 URL（供 <video> 预览） */
+    toPlayableUrl(filePath: string): Promise<string>;
+    /** 解析字幕文件 */
+    parseSubtitle(filePath: string): Promise<ApiResult<SubtitleCueDto[]>>;
+    /** 弹出文件选择框选择 SRT */
+    openSubtitleFile(): Promise<string | null>;
+  };
+  ai: {
+    test(): Promise<ApiResult<{ message: string; latencyMs: number }>>;
+    chat(messages: { role: 'system' | 'user' | 'assistant'; content: string }[]): Promise<ApiResult<{ content: string }>>;
+    /** 预置能力：生成标题/话题、字幕断句、视频摘要 */
+    generate(task: string, payload: Record<string, unknown>): Promise<ApiResult<{ content: string }>>;
+  };
+  tasks: {
+    list(): Promise<TaskState[]>;
+  };
+  asr: {
+    cancel(): Promise<void>;
+    /** ASR 引擎与模型状态 */
+    status(): Promise<AsrStatusDto>;
+    /** 对本地视频转写，产出字幕分段 */
+    transcribe(
+      videoPath: string,
+      opts?: { language?: string; threads?: number }
+    ): Promise<ApiResult<AsrTranscribeDto>>;
+    /** 下载 ASR 模型到用户数据目录 */
+    downloadModel(
+      name: string
+    ): Promise<ApiResult<{ filePath: string; bytes: number }>>;
+  };
+}
+
+export interface HotVideoDto {
+  awemeId: string;
+  desc: string;
+  author: string;
+  duration: number;
+  cover: string;
+  playUrl: string;
+}
+
+export interface SubtitleCueDto {
+  index: number;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface AsrModelInfoDto {
+  name: string;
+  label: string;
+  size: number;
+  url: string;
+  note: string;
+}
+
+export interface AsrStatusDto {
+  /** whisper-cli 是否就绪 */
+  cliReady: boolean;
+  /** 模型是否就绪 */
+  modelReady: boolean;
+  cliPath: string | null;
+  modelPath: string | null;
+  /** 已安装的模型列表 */
+  models: { name: string; size: number }[];
+  /** 可下载的模型清单 */
+  available: AsrModelInfoDto[];
+  /** 模型存放目录 */
+  modelsDir: string;
+}
+
+export interface AsrTranscribeDto {
+  language: string;
+  segments: SubtitleCueDto[];
+}
+
+export const IPC = {
+  mediaPickLocal: 'media:pickLocal',
+  mediaExportText: 'media:exportText',
+  mediaChooseVideoOutput: 'media:chooseVideoOutput',
+  asrCancel: 'asr:cancel',
+  settingsGet: 'settings:get',
+  settingsSet: 'settings:set',
+  settingsPickDir: 'settings:pickDir',
+  settingsDetectFfmpeg: 'settings:detectFfmpeg',
+  douyinResolve: 'douyin:resolve',
+  douyinHotWords: 'douyin:hotWords',
+  douyinHotVideos: 'douyin:hotVideos',
+  mediaDownload: 'media:download',
+  mediaProbe: 'media:probe',
+  mediaRender: 'media:render',
+  mediaPlayableUrl: 'media:playableUrl',
+  mediaParseSubtitle: 'media:parseSubtitle',
+  mediaOpenSubtitleFile: 'media:openSubtitleFile',
+  aiTest: 'ai:test',
+  aiChat: 'ai:chat',
+  aiGenerate: 'ai:generate',
+  tasksList: 'tasks:list',
+  asrStatus: 'asr:status',
+  asrTranscribe: 'asr:transcribe',
+  asrDownloadModel: 'asr:downloadModel',
+  /** 主进程 -> 渲染进程 推送 */
+  evtTaskUpdate: 'evt:taskUpdate',
+  evtDownloadProgress: 'evt:downloadProgress',
+  evtRenderProgress: 'evt:renderProgress',
+} as const;

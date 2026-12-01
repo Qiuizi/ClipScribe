@@ -1,0 +1,15 @@
+node_modules/
+dist/
+release/
+release-build/
+release-v2/
+release-asr/
+release-final/
+.dl/
+.verify/
+*.log
+.DS_Store
+resources/asr/models/
+
+__pycache__/
+*.pyc

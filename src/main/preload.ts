@@ -1,0 +1,47 @@
+/**
+ * Preload —— 通过 contextBridge 暴露最小 API 面
+ */
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { IPC, type DyVideoApi } from '../shared/ipc.js';
+
+const api: DyVideoApi = {
+  settings: {
+    get: () => ipcRenderer.invoke(IPC.settingsGet),
+    set: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch),
+    pickOutputDir: () => ipcRenderer.invoke(IPC.settingsPickDir),
+    detectFfmpeg: () => ipcRenderer.invoke(IPC.settingsDetectFfmpeg),
+  },
+  douyin: {
+    resolve: (input) => ipcRenderer.invoke(IPC.douyinResolve, input),
+    hotWords: () => ipcRenderer.invoke(IPC.douyinHotWords),
+    hotVideos: (word) => ipcRenderer.invoke(IPC.douyinHotVideos, word),
+  },
+  media: {
+    pickLocal: () => ipcRenderer.invoke(IPC.mediaPickLocal),
+    droppedPath: (file) => webUtils.getPathForFile(file),
+    chooseVideoOutput: (file) => ipcRenderer.invoke(IPC.mediaChooseVideoOutput, file),
+    exportText: (format, source, content) => ipcRenderer.invoke(IPC.mediaExportText, format, source, content),
+    download: (awemeId) => ipcRenderer.invoke(IPC.mediaDownload, awemeId),
+    probe: (filePath) => ipcRenderer.invoke(IPC.mediaProbe, filePath),
+    render: (inputPath, outputPath, opts) => ipcRenderer.invoke(IPC.mediaRender, inputPath, outputPath, opts),
+    toPlayableUrl: (filePath) => ipcRenderer.invoke(IPC.mediaPlayableUrl, filePath),
+    parseSubtitle: (filePath) => ipcRenderer.invoke(IPC.mediaParseSubtitle, filePath),
+    openSubtitleFile: () => ipcRenderer.invoke(IPC.mediaOpenSubtitleFile),
+  },
+  ai: {
+    test: () => ipcRenderer.invoke(IPC.aiTest),
+    chat: (messages) => ipcRenderer.invoke(IPC.aiChat, messages),
+    generate: (task, payload) => ipcRenderer.invoke(IPC.aiGenerate, task, payload),
+  },
+  tasks: {
+    list: () => ipcRenderer.invoke(IPC.tasksList),
+  },
+  asr: {
+    cancel: () => ipcRenderer.invoke(IPC.asrCancel),
+    status: () => ipcRenderer.invoke(IPC.asrStatus),
+    transcribe: (videoPath, opts) => ipcRenderer.invoke(IPC.asrTranscribe, videoPath, opts),
+    downloadModel: (name) => ipcRenderer.invoke(IPC.asrDownloadModel, name),
+  },
+};
+
+contextBridge.exposeInMainWorld('api', api);

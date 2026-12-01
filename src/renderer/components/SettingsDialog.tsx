@@ -1,0 +1,201 @@
+/**
+ * 设置弹窗
+ */
+import { useEffect, useState } from 'react';
+import { Check, FolderOpen, Search, X } from 'lucide-react';
+import { Button, Field, Input, Select } from './ui';
+import type { AppSettings } from '@shared/ipc';
+
+export function SettingsDialog({
+  settings,
+  onClose,
+  onSave,
+  onPickDir,
+  onDetectFfmpeg,
+  onTestAi,
+}: {
+  settings: AppSettings;
+  onClose: () => void;
+  onSave: (patch: Partial<AppSettings>) => Promise<void>;
+  onPickDir: () => Promise<string | null>;
+  onDetectFfmpeg: () => Promise<{ path: string; source: string } | null>;
+  onTestAi: () => Promise<{ ok: boolean; message: string }>;
+}) {
+  const [asrEngine, setAsrEngine] = useState(settings.asrEngine);
+  const [pythonPath, setPythonPath] = useState(settings.pythonPath);
+  const [modelPath, setModelPath] = useState(settings.modelPath);
+  const [apiKey, setApiKey] = useState(settings.deepseek.apiKey);
+  const [baseUrl, setBaseUrl] = useState(settings.deepseek.baseUrl);
+  const [model, setModel] = useState(settings.deepseek.model);
+  const [temperature, setTemperature] = useState(settings.deepseek.temperature);
+  const [outputDir, setOutputDir] = useState(settings.outputDir);
+  const [ffmpegPath, setFfmpegPath] = useState(settings.ffmpegPath);
+  const [engine, setEngine] = useState(settings.browserEngine);
+  const [aiStatus, setAiStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [ffmpegStatus, setFfmpegStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
+
+  const save = async () => {
+    await onSave({
+      deepseek: { ...settings.deepseek, apiKey, baseUrl, model, temperature },
+      asrEngine, pythonPath, modelPath,
+      outputDir,
+      ffmpegPath,
+      browserEngine: engine,
+    });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-[2px]">
+      <div className="fade-up flex max-h-[86vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl">
+        <header className="flex items-center justify-between border-b border-border px-4 py-3">
+          <h2 className="text-[13px] font-semibold">设置</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-fg-subtle transition-colors hover:bg-surface-3 hover:text-fg"
+            aria-label="关闭"
+          >
+            <X size={16} />
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+          <section className="space-y-2.5">
+            <Field label="转写引擎">
+              <Select value={asrEngine} onChange={setAsrEngine} options={[
+                { value: 'cpp', label: 'whisper.cpp · 内置引擎' }, { value: 'faster', label: 'Faster-Whisper · 本地 Python' }]} />
+            </Field>
+            {asrEngine === 'faster' && <>
+              <Field label="Python 可执行文件"><Input value={pythonPath} onChange={setPythonPath} placeholder="Python 环境中的 python.exe" /></Field>
+              <Field label="本地模型目录"><Input value={modelPath} onChange={setModelPath} placeholder="包含 model.bin 的文件夹" /></Field>
+            </>}
+          </section>
+          <section className="space-y-2.5">
+            <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">DeepSeek API</h3>
+            <Field label="API Key" hint="使用 Windows 账户加密保存">
+              <Input value={apiKey} onChange={setApiKey} type="password" placeholder="sk-..." mono />
+            </Field>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Base URL">
+                <Input value={baseUrl} onChange={setBaseUrl} placeholder="https://api.deepseek.com" mono />
+              </Field>
+              <Field label="模型">
+                <Select
+                  value={model}
+                  onChange={setModel}
+                  options={[
+                    { value: 'deepseek-chat', label: 'deepseek-chat' },
+                    { value: 'deepseek-reasoner', label: 'deepseek-reasoner' },
+                  ]}
+                />
+              </Field>
+            </div>
+            <Field label={`温度 ${temperature}`}>
+              <input
+                type="range"
+                min={0}
+                max={1.5}
+                step={0.1}
+                value={temperature}
+                onChange={(e) => setTemperature(Number(e.target.value))}
+                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-surface-3 accent-brand"
+              />
+            </Field>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Search size={13} />}
+                onClick={async () => {
+                  const r = await onTestAi();
+                  setAiStatus(r);
+                }}
+              >
+                测试连接
+              </Button>
+              {aiStatus && (
+                <span className={`text-[11px] ${aiStatus.ok ? 'text-success' : 'text-danger'}`}>{aiStatus.message}</span>
+              )}
+            </div>
+          </section>
+
+          <section className="space-y-2.5 border-t border-border pt-4">
+            <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">下载与输出</h3>
+            <Field label="输出目录">
+              <div className="flex gap-2">
+                <Input value={outputDir} onChange={setOutputDir} placeholder="默认：下载/DouyinVideoVert" />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<FolderOpen size={13} />}
+                  onClick={async () => {
+                    const d = await onPickDir();
+                    if (d) setOutputDir(d);
+                  }}
+                >
+                  选择
+                </Button>
+              </div>
+            </Field>
+          </section>
+
+          <section className="space-y-2.5 border-t border-border pt-4">
+            <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">运行时</h3>
+            <Field label="浏览器引擎" hint="抖音接口需真实浏览器环境">
+              <Select
+                value={engine}
+                onChange={setEngine}
+                options={[
+                  { value: 'auto', label: '自动（优先内置 Chromium）' },
+                  { value: 'electron', label: '仅内置 Chromium' },
+                  { value: 'chrome', label: '仅系统 Chrome / Edge' },
+                ]}
+              />
+            </Field>
+            <Field label="FFmpeg 路径" hint="留空则自动检测">
+              <div className="flex gap-2">
+                <Input value={ffmpegPath} onChange={setFfmpegPath} placeholder="自动检测" mono />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Search size={13} />}
+                  onClick={async () => {
+                    const r = await onDetectFfmpeg();
+                    setFfmpegStatus(r ? `已找到：${r.path}` : '未检测到 ffmpeg');
+                    if (r) setFfmpegPath(r.path);
+                  }}
+                >
+                  检测
+                </Button>
+              </div>
+            </Field>
+            {ffmpegStatus && (
+              <p className="flex items-center gap-1.5 text-[11px] text-fg-subtle">
+                <Check size={12} className="text-success" />
+                {ffmpegStatus}
+              </p>
+            )}
+          </section>
+        </div>
+
+        <footer className="flex justify-end gap-2 border-t border-border bg-surface-2/40 px-4 py-3">
+          <Button variant="ghost" onClick={onClose}>
+            取消
+          </Button>
+          <Button variant="primary" onClick={save}>
+            保存
+          </Button>
+        </footer>
+      </div>
+    </div>
+  );
+}

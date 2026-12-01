@@ -1,0 +1,85 @@
+{
+  "name": "clipscribe",
+  "version": "0.1.0",
+  "description": "本地音视频转写、字幕编辑与轻剪辑",
+  "author": "Qiuizi",
+  "license": "MIT",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:renderer": "vite build",
+    "build:main": "tsc -p tsconfig.main.json && esbuild src/main/preload.ts --bundle --platform=node --external:electron --outfile=dist/main/preload.js",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "electron .",
+    "dist": "npm run build && electron-builder --win --x64",
+    "verify": "npm run verify:all",
+    "verify:subtitle": "npx tsx scripts/verify-subtitle.mts",
+    "verify:ui": "npx tsx scripts/verify-ui.mts",
+    "verify:all": "npm run typecheck && npm test && npm run test:worker && npm run build && npm run verify:desktop",
+    "typecheck": "tsc --noEmit",
+    "verify:electron": "node scripts/verify-desktop.cjs",
+    "verify:packaged": "node scripts/verify-desktop.cjs --packaged",
+    "verify:asr": "npx tsx scripts/verify-asr.mts",
+    "verify:ui-asr": "npx tsx scripts/verify-ui-asr.mts",
+    "test": "tsx --test tests/*.test.mjs",
+    "test:worker": "python -m unittest discover -s tests -p test_worker_cancellation.py",
+    "verify:desktop": "node scripts/verify-desktop.cjs",
+    "verify:online": "tsx scripts/verify-core.mts",
+    "predist": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "lucide-react": "^1.66.0",
+    "playwright-core": "^1.64.1",
+    "zustand": "^5.0.16"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "esbuild": "0.28.2"
+  },
+  "build": {
+    "appId": "cn.qiuizi.clipscribe",
+    "productName": "ClipScribe",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "resources/**/*",
+      "package.json",
+      "!resources/asr/models/**",
+      "!**/__pycache__/**",
+      "!**/*.pyc"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "ClipScribe",
+      "differentialPackage": false
+    },
+    "asarUnpack": [
+      "resources/ffmpeg/**",
+      "resources/asr/**",
+      "resources/python/**"
+    ],
+    "electronDist": "node_modules/electron/dist",
+    "publish": null
+  },
+  "private": true
+}
