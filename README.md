@@ -99,7 +99,7 @@ npm run dist
 
 在 Windows 上用打包版（`release/win-unpacked`）核对：
 
-- `npm test` __TESTS__ 项通过；`verify:desktop`、`verify:packaged`、`verify:packaged-flow`、`verify:file-drop` 通过。
+- `npm test` 47 项通过；`verify:desktop`、`verify:packaged`、`verify:packaged-flow`、`verify:file-drop` 通过。
 - `npm run verify:edit-flow`（新）：30 秒测试片在 10 秒、20 秒分割，删中间一段，撤销 / 重做（快捷键和按钮），导出 MP4、MP3 用 FFmpeg 回读都是 20 秒；导出 SRT 时第 25 秒的字幕落在成片第 15 秒。拖动重排后 SRT 时间随之改变、MP4 仍是 20 秒。按字幕文字剪掉一句，成片少 1 秒。保存项目、关掉重开、从「最近项目」打开，片段和成片时长一致；之后再分一刀会自动写回项目文件。
 - AI 模型层：设置里的 Key 落盘为加密内容；「AI 建议删句」只用本机假接口（OpenAI 兼容格式）核对了请求路径、鉴权头和确认后剪切。
 - 链接导入（`scripts/verify-link-import.cjs`，真实网络）：哔哩哔哩、YouTube 走 yt-dlp，抖音走内置后备通路，均完成 下载 → 选段 → 转写 → 导出；不支持的链接给出中文提示，下载中取消不留残留文件。
