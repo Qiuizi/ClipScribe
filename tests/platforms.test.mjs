@@ -132,3 +132,9 @@ test('kuaishou: reads the photo node out of INIT_STATE and ranks candidates', ()
   assert.equal(parseInitState('<html>no state</html>'), null);
   assert.equal(findPhotoNode({ a: { b: 1 } }), null);
 });
+
+test('docs/supported-platforms.md is generated from platforms.json', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, ['scripts/gen-platforms-doc.cjs', '--check'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+});

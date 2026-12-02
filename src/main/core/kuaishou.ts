@@ -84,12 +84,13 @@ export function candidatesFromPhoto(photo: Record<string, any>): SourceCandidate
 
 async function fetchText(url: string, signal?: AbortSignal): Promise<{ text: string; finalUrl: string; status: number }> {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 20_000);
+  const timer = setTimeout(() => ctl.abort(), 30_000);
   try {
     const res = await fetch(url, {
       redirect: 'follow',
       signal: signal ? AbortSignal.any([signal, ctl.signal]) : ctl.signal,
-      headers: { 'User-Agent': KUAISHOU_UA, 'Accept-Language': 'zh-CN,zh;q=0.9', Accept: 'text/html,application/xhtml+xml' },
+      // 只带 User-Agent：实测多带 Accept / Accept-Language 时快手返回的页面里没有视频数据
+      headers: { 'User-Agent': KUAISHOU_UA },
     });
     return { text: await res.text(), finalUrl: res.url || url, status: res.status };
   } catch (e) {
