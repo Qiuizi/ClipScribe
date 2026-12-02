@@ -319,13 +319,18 @@ async function importLink(input: string, signal: AbortSignal): Promise<LinkImpor
   }
 
   // 抖音后备通路
+  const parseTask = taskManager.create('download', '正在解析抖音链接（较慢，通常 1–3 分钟，请耐心等待）', { progressKnown: false, stage: '正在解析抖音链接' });
+  let parsed = false;
   try {
     const detail = await resolveVideo(link.url);
+    taskManager.succeed(parseTask.id, '解析完成');
+    parsed = true;
     signal.throwIfAborted();
     const r = await downloadVideo(detail.awemeId, signal);
     signal.throwIfAborted();
     return { filePath: r.filePath, bytes: r.bytes, media: r.media, title: detail.desc, platform: 'douyin', via: 'douyin', detail };
   } catch (e) {
+    if (!parsed) taskManager.fail(parseTask.id, '解析失败');
     if (signal.aborted) throw new Error('已取消下载');
     const msg = e instanceof Error ? e.message : String(e);
     if (e instanceof DownloadStalledError) {
