@@ -233,3 +233,42 @@ test('clip range clamping, I/O mark helpers, and output preview mode transitions
   s.setPreviewMode('source');
   assert.equal(useApp.getState().previewMode, 'source');
 });
+
+test('multi-segment export concatenates ranges in order with remapped subtitles (MP4 and MP3)', async t => {
+  const dir = temporary(t);
+  const src = path.join(dir, 'source30.mp4');
+  execFileSync(ffmpeg, [
+    '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=blue:s=320x240:r=20',
+    '-f', 'lavfi', '-i', 'sine=f=440:r=48000',
+    '-t', '30', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', src,
+  ]);
+  // 删掉中间一段、把最后一段挪到最前：20-24 + 0-5 + 10-12 = 11 秒
+  const ranges = [{ start: 20, end: 24 }, { start: 0, end: 5 }, { start: 10, end: 12 }];
+  const opts = {
+    ranges,
+    aspect: 'origin',
+    speed: 1,
+    volume: 1,
+    quality: 'low',
+    subtitles: [{ index: 1, start: 1, end: 2, text: 'MOVED' }],
+  };
+  const mp4 = path.join(dir, 'multi.mp4');
+  await renderClip(ffmpeg, src, mp4, opts);
+  const info = await probeMedia(ffmpeg, mp4);
+  assert.ok(Math.abs(info.duration - 11) < 0.35, `unexpected multi-segment duration: ${info.duration}`);
+  assert.equal(info.audioCodec, 'aac');
+  function bright(file, time) {
+    const rgb = execFileSync(ffmpeg, ['-loglevel', 'error', '-ss', time, '-i', file, '-frames:v', '1', '-vf', 'scale=160:120', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+    let c = 0;
+    for (let i = 0; i < rgb.length; i += 3) if (rgb[i] > 150 && rgb[i + 1] > 150) c++;
+    return c;
+  }
+  // 原片 1-2 秒的字幕在成片里落在 4+1=5 到 6 秒
+  assert.equal(bright(mp4, '2.0'), 0);
+  assert.ok(bright(mp4, '5.5') > 5, 'remapped subtitle missing at 5.5s');
+  const mp3 = path.join(dir, 'multi.mp3');
+  await renderAudio(ffmpeg, src, mp3, 'mp3', opts);
+  const a = await probeMedia(ffmpeg, mp3);
+  assert.ok(Math.abs(a.duration - 11) < 0.35, `unexpected multi-segment audio duration: ${a.duration}`);
+});

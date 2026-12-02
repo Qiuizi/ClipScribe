@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, FileText, Film, Music, Save, X } from 'lucide-react';
 import { mapSegmentsToClip } from '@shared/exportFormat';
+import { mapCuesToRanges, rangesDuration } from '@shared/edit';
 import type {
   AudioExportPreset,
   ClipOptionsDto,
@@ -47,6 +48,7 @@ export function ExportDialog({
   media,
   duration,
   clip,
+  ranges,
   subtitles,
   exporting,
   onExportMedia,
@@ -60,6 +62,8 @@ export function ExportDialog({
   media: MediaInfoDto | null;
   duration: number;
   clip: ClipOptionsDto;
+  /** 多片段时按顺序拼接的区间（已和入点/出点求交）；单段时不传 */
+  ranges?: { start: number; end: number }[];
   subtitles: SubtitleCueDto[];
   exporting: boolean;
   onExportMedia: (category: 'video' | 'audio', preset: MediaExportPreset) => Promise<void>;
@@ -100,10 +104,11 @@ export function ExportDialog({
   const { start, end } = clampClipRange(clip.start, clip.end, duration);
   const speed = clip.speed ?? 1;
   const volume = clip.volume ?? 1;
-  const selectedDuration = Math.max(0, end - start);
+  const selectedDuration = ranges ? rangesDuration(ranges) : Math.max(0, end - start);
   const outputDuration = speed > 0 ? selectedDuration / speed : selectedDuration;
+  const mapClip = (cues: SubtitleCueDto[]) => (ranges ? mapCuesToRanges(cues, ranges, speed) : mapSegmentsToClip(cues, start, end, speed));
 
-  const scopedCues = textScope === 'clip' ? mapSegmentsToClip(subtitles, start, end, speed) : subtitles;
+  const scopedCues = textScope === 'clip' ? mapClip(subtitles) : subtitles;
 
   return (
     <div
@@ -202,7 +207,7 @@ export function ExportDialog({
                       <span className="text-fg-subtle">字幕烧录</span>
                       <span>
                         {subtitles.length > 0
-                          ? `将按选区与 ${speed}× 倍速烧录 ${mapSegmentsToClip(subtitles, start, end, speed).length} 条字幕`
+                          ? `将按${ranges ? ` ${ranges.length} 个片段` : '选区'}与 ${speed}× 倍速烧录 ${mapClip(subtitles).length} 条字幕`
                           : '无字幕（不烧录）'}
                       </span>
                     </div>
@@ -311,7 +316,9 @@ export function ExportDialog({
                     <p className="text-[11px] text-fg-subtle">
                       {textScope === 'full'
                         ? `保留原片完整时间轴，共 ${subtitles.length} 条字幕（时长 ${duration.toFixed(1)} 秒）。`
-                        : `按当前选区 [${fmtTimeDec(start)}, ${fmtTimeDec(end)}] 与 ${speed}× 倍速映射时间轴（共 ${scopedCues.length} 条 · 成片时长 ${outputDuration.toFixed(1)} 秒）。`}
+                        : ranges
+                          ? `按 ${ranges.length} 个片段的拼接顺序与 ${speed}× 倍速映射时间轴（共 ${scopedCues.length} 条 · 成片时长 ${outputDuration.toFixed(1)} 秒）。`
+                          : `按当前选区 [${fmtTimeDec(start)}, ${fmtTimeDec(end)}] 与 ${speed}× 倍速映射时间轴（共 ${scopedCues.length} 条 · 成片时长 ${outputDuration.toFixed(1)} 秒）。`}
                     </p>
                   </div>
                 </>

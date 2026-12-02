@@ -1,8 +1,8 @@
 /**
  * FFmpeg 探测与剪辑（MP4 视频 + MP3 / M4A / WAV 音频）
  *
- * 编辑模型（轻量剪辑，单素材单选区）：
- *   - 裁剪区间 [start, end]
+ * 编辑模型（轻量剪辑，单素材）：
+ *   - 裁剪区间 [start, end]，或按顺序拼接的多个片段 ranges
  *   - 画幅适配（竖屏 9:16 / 横屏 16:9 / 原始 / 1:1）+ 模糊背景填充
  *   - 变速（0.25x - 3x）
  *   - 音量调整 / 静音
@@ -16,6 +16,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { AudioExportPreset } from '../../shared/ipc.js';
+import { mapCuesToRanges } from '../../shared/edit.js';
 import { trimCues, toAss, DEFAULT_SUBTITLE_STYLE, type SubtitleCue, type SubtitleStyle } from './subtitle.js';
 
 export interface MediaInfo {
@@ -36,6 +37,8 @@ export interface ClipOptions {
   start?: number;
   /** 出点（秒），缺省到片尾 */
   end?: number;
+  /** 多片段：按顺序拼接的原片区间；有两段及以上时用 concat 拼接 */
+  ranges?: { start: number; end: number }[];
   aspect: AspectMode;
   /** 竖屏/方图时是否用模糊背景填充而非裁切 */
   blurredBackground?: boolean;
@@ -195,16 +198,50 @@ async function prepareClip(ffmpegPath: string, inputPath: string, outputPath: st
   const target = path.resolve(outputPath);
   if (input.toLowerCase() === target.toLowerCase()) throw new Error('导出位置与原片相同');
   const info = await probeMedia(ffmpegPath, input);
-  const start = Math.max(0, opts.start ?? 0);
-  const end = Math.min(opts.end ?? info.duration, info.duration);
+  const ranges = normalizeRanges(opts.ranges, info.duration);
+  const start = ranges ? ranges[0].start : Math.max(0, opts.start ?? 0);
+  const end = ranges ? ranges[ranges.length - 1].end : Math.min(opts.end ?? info.duration, info.duration);
   const speed = opts.speed ?? 1;
   const volume = opts.volume ?? 1;
-  if (!(end > start) || !(speed >= 0.25 && speed <= 3) || !Number.isFinite(volume) || volume < 0) {
+  if (!(end > start || ranges) || !(speed >= 0.25 && speed <= 3) || !Number.isFinite(volume) || volume < 0) {
     throw new Error('裁剪区间、播放速度或音量无效');
   }
-  const duration = (end - start) / speed;
+  const total = ranges ? ranges.reduce((sum, r) => sum + r.end - r.start, 0) : end - start;
+  const duration = total / speed;
   const q = QUALITY_PRESETS[opts.quality ?? 'medium'];
-  return { input, target, info, start, end, speed, volume, duration, q };
+  // 只有一段时退回单区间的快速路径
+  const multi = ranges && ranges.length > 1 ? ranges : null;
+  return { input, target, info, start: multi ? 0 : start, end: multi ? info.duration : end, ranges: multi, speed, volume, duration, q };
+}
+
+/** 校验并裁到素材时长内；没有或无效返回 null。单段时也返回（调用方据此取 start/end） */
+export function normalizeRanges(ranges: ClipOptions['ranges'], duration: number): { start: number; end: number }[] | null {
+  if (!Array.isArray(ranges) || !ranges.length) return null;
+  if (ranges.length > 200) throw new Error('片段太多（最多 200 段）');
+  const out: { start: number; end: number }[] = [];
+  for (const r of ranges) {
+    if (!r || !Number.isFinite(r.start) || !Number.isFinite(r.end)) throw new Error('片段区间无效');
+    const a = Math.max(0, r.start);
+    const b = Math.min(duration, r.end);
+    if (b - a >= 0.05) out.push({ start: a, end: b });
+  }
+  if (!out.length) throw new Error('没有可导出的片段');
+  return out;
+}
+
+/** 多片段：每段 trim / atrim 后 concat，输出 [vc] / [ac] */
+export function concatGraph(ranges: { start: number; end: number }[], video: boolean, audio: boolean): string {
+  const parts: string[] = [];
+  const inputs: string[] = [];
+  ranges.forEach((r, i) => {
+    const a = r.start.toFixed(3);
+    const b = r.end.toFixed(3);
+    if (video) parts.push(`[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`);
+    if (audio) parts.push(`[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS[a${i}]`);
+    inputs.push((video ? `[v${i}]` : '') + (audio ? `[a${i}]` : ''));
+  });
+  parts.push(`${inputs.join('')}concat=n=${ranges.length}:v=${video ? 1 : 0}:a=${audio ? 1 : 0}${video ? '[vc]' : ''}${audio ? '[ac]' : ''}`);
+  return parts.join(';');
 }
 
 function runFfmpegWithProgress(
@@ -276,7 +313,7 @@ export async function renderClip(
   opts: ClipOptions,
   onProgress?: (pct: number) => void
 ): Promise<{ filePath: string; bytes: number }> {
-  const { input, target, info, start, end, speed, volume, duration, q } = await prepareClip(
+  const { input, target, info, start, end, ranges, speed, volume, duration, q } = await prepareClip(
     ffmpegPath,
     inputPath,
     outputPath,
@@ -298,33 +335,31 @@ export async function renderClip(
   try {
     const assPath = path.join(work, 'track.ass');
     if (opts.subtitles?.length) {
-      const cues = trimCues(opts.subtitles, start, end, speed);
+      const cues = ranges ? mapCuesToRanges(opts.subtitles, ranges, speed) : trimCues(opts.subtitles, start, end, speed);
       fs.writeFileSync(assPath, toAss(cues, opts.subtitleStyle ?? DEFAULT_SUBTITLE_STYLE, width, height));
     } else if (opts.subtitlePath) {
       fs.copyFileSync(opts.subtitlePath, assPath);
     }
-    const args = [
-      '-nostdin',
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-progress',
-      'pipe:1',
-      '-ss',
-      String(start),
-      '-t',
-      String(end - start),
-      '-i',
-      input,
-    ];
+    const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1'];
     const vf = videoFilter(opts, width, height, info.width, info.height, duration, fs.existsSync(assPath));
-    if (vf) args.push('-vf', vf);
     const af = buildAudioFilters(speed, volume);
-    if (info.hasAudio) {
-      if (af.length) args.push('-af', af.join(','));
-      args.push('-c:a', 'aac', '-b:a', q.abr);
+    if (ranges) {
+      args.push('-i', input);
+      let graph = concatGraph(ranges, true, info.hasAudio);
+      graph += `;[vc]${vf || 'null'}[vout]`;
+      if (info.hasAudio) graph += `;[ac]${af.length ? af.join(',') : 'anull'}[aout]`;
+      args.push('-filter_complex', graph, '-map', '[vout]');
+      if (info.hasAudio) args.push('-map', '[aout]', '-c:a', 'aac', '-b:a', q.abr);
+      else args.push('-an');
     } else {
-      args.push('-an');
+      args.push('-ss', String(start), '-t', String(end - start), '-i', input);
+      if (vf) args.push('-vf', vf);
+      if (info.hasAudio) {
+        if (af.length) args.push('-af', af.join(','));
+        args.push('-c:a', 'aac', '-b:a', q.abr);
+      } else {
+        args.push('-an');
+      }
     }
     args.push('-c:v', 'libx264', '-preset', q.preset, '-crf', String(q.crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', partial);
 
@@ -351,7 +386,7 @@ export async function renderAudio(
   onProgress?: (pct: number) => void
 ): Promise<{ filePath: string; bytes: number }> {
   if (!Object.hasOwn(AUDIO_CODEC_PRESETS, preset)) throw new Error(`不支持的音频预设：${preset}`);
-  const { input, target, info, start, end, speed, volume, duration, q } = await prepareClip(
+  const { input, target, info, start, end, ranges, speed, volume, duration, q } = await prepareClip(
     ffmpegPath,
     inputPath,
     outputPath,
@@ -362,25 +397,15 @@ export async function renderAudio(
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const partial = path.join(path.dirname(target), '.' + randomUUID() + '.' + preset);
   try {
-    const args = [
-      '-nostdin',
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-progress',
-      'pipe:1',
-      '-ss',
-      String(start),
-      '-t',
-      String(end - start),
-      '-i',
-      input,
-      '-vn',
-      '-sn',
-      '-dn',
-    ];
+    const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1'];
     const af = buildAudioFilters(speed, volume);
-    if (af.length) args.push('-af', af.join(','));
+    if (ranges) {
+      args.push('-i', input, '-vn', '-sn', '-dn');
+      args.push('-filter_complex', `${concatGraph(ranges, false, true)};[ac]${af.length ? af.join(',') : 'anull'}[aout]`, '-map', '[aout]');
+    } else {
+      args.push('-ss', String(start), '-t', String(end - start), '-i', input, '-vn', '-sn', '-dn');
+      if (af.length) args.push('-af', af.join(','));
+    }
     args.push(...AUDIO_CODEC_PRESETS[preset](q.abr), partial);
 
     await runFfmpegWithProgress(ffmpegPath, args, path.dirname(target), duration, onProgress);
