@@ -9,6 +9,7 @@ Windows 上的轻量剪辑工具。把视频或音频拖进窗口，在底部时
 - 安装包：<https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe>
 - Release 页：<https://github.com/Qiuizi/ClipScribe/releases/tag/v0.1.0>
 - 仓库：<https://github.com/Qiuizi/ClipScribe>
+- 宣传页：<https://clipscribe-qiuizis-projects.vercel.app>
 
 安装包是 Windows x64 的 NSIS 安装程序，文件名为 `ClipScribe-Setup-0.1.0.exe`。安装时可以选择目录，并创建桌面快捷方式。安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」。宣传页源码在 `site/`。
 
