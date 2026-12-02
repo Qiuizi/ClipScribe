@@ -1,7 +1,9 @@
 /**
- * AI 能力层 —— 基于 DeepSeek 的视频理解与内容生成
+ * AI 能力层 —— 通过 OpenAI 兼容接口做视频理解与内容生成
  */
-import { chat, parseJson, type DeepSeekConfig } from './deepseek.js';
+import { chat, parseJson, type AiProviderConfig } from './llm.js';
+import { CUT_SYSTEM_PROMPT, parseCutSuggestions } from '../../shared/aiCuts.js';
+import type { AiCutSuggestionDto } from '../../shared/ipc.js';
 
 export type AiTask =
   | 'titles'
@@ -49,7 +51,7 @@ export interface AiOutput {
 }
 
 export async function runAiTask(
-  cfg: DeepSeekConfig,
+  cfg: AiProviderConfig,
   task: AiTask,
   ctx: AiContext
 ): Promise<AiOutput> {
@@ -83,10 +85,23 @@ export async function runAiTask(
 
 /** 结构化任务：自动解析 JSON */
 export async function runAiJson<T>(
-  cfg: DeepSeekConfig,
+  cfg: AiProviderConfig,
   task: AiTask,
   ctx: AiContext
 ): Promise<T> {
   const { content } = await runAiTask(cfg, task, ctx);
   return parseJson<T>(content);
+}
+
+/**
+ * 「AI 建议删句」：把编号字幕发给模型，让它挑出口头禅、废话、重复、说错重来的句子。
+ * 只返回建议，删不删由用户在界面上确认。
+ */
+export async function suggestCuts(cfg: AiProviderConfig, cues: { index: number; text: string }[]): Promise<AiCutSuggestionDto[]> {
+  const messages = [
+    { role: 'system' as const, content: CUT_SYSTEM_PROMPT },
+    { role: 'user' as const, content: cues.map((c) => `${c.index}. ${c.text}`).join('\n') },
+  ];
+  const res = await chat(cfg, messages, { jsonMode: true });
+  return parseCutSuggestions(res.content, new Set(cues.map((c) => c.index)));
 }

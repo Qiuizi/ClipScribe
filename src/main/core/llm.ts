@@ -1,13 +1,11 @@
 /**
- * DeepSeek API 客户端（OpenAI 兼容协议）
+ * AI 模型接入层：任何 OpenAI 兼容的 /chat/completions 接口
+ * （DeepSeek、OpenAI、通义千问兼容模式、Moonshot、本地 Ollama / LM Studio 等）。
  *
- * 用途：
- *  - 视频内容理解与脚本生成
- *  - 字幕断句与纠错
- *  - 标题 / 话题标签生成
+ * API Key 只在主进程里使用，落盘时用 Electron safeStorage 加密（见 settings.ts）。
  */
 
-export interface DeepSeekConfig {
+export interface AiProviderConfig {
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -15,7 +13,7 @@ export interface DeepSeekConfig {
   maxTokens: number;
 }
 
-export const DEFAULT_DEEPSEEK_CONFIG: DeepSeekConfig = {
+export const DEFAULT_AI_CONFIG: AiProviderConfig = {
   apiKey: '',
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-chat',
@@ -35,7 +33,7 @@ export interface ChatResult {
 }
 
 /** 测活：发一个最小请求 */
-export async function testConnection(cfg: DeepSeekConfig): Promise<{ ok: boolean; message: string; latencyMs: number }> {
+export async function testConnection(cfg: AiProviderConfig): Promise<{ ok: boolean; message: string; latencyMs: number }> {
   const t0 = Date.now();
   try {
     const res = await chat(cfg, [
@@ -48,14 +46,17 @@ export async function testConnection(cfg: DeepSeekConfig): Promise<{ ok: boolean
 }
 
 export async function chat(
-  cfg: DeepSeekConfig,
+  cfg: AiProviderConfig,
   messages: ChatMessage[],
   opts: { signal?: AbortSignal; jsonMode?: boolean } = {}
 ): Promise<ChatResult> {
-  if (!cfg.apiKey) throw new Error('未配置 DeepSeek API Key');
+  const base = (cfg.baseUrl || DEFAULT_AI_CONFIG.baseUrl).replace(/\/+$/, '');
+  // 本机的 Ollama / LM Studio 一般不需要 Key
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base);
+  if (!cfg.apiKey && !local) throw new Error('还没有配置 AI 模型的 API Key：在「设置 → AI 模型」里填写');
 
   const body: Record<string, unknown> = {
-    model: cfg.model || DEFAULT_DEEPSEEK_CONFIG.model,
+    model: cfg.model || DEFAULT_AI_CONFIG.model,
     messages,
     temperature: cfg.temperature ?? 0.7,
     max_tokens: cfg.maxTokens ?? 4096,
@@ -63,12 +64,11 @@ export async function chat(
   };
   if (opts.jsonMode) body.response_format = { type: 'json_object' };
 
-  const base = (cfg.baseUrl || DEFAULT_DEEPSEEK_CONFIG.baseUrl).replace(/\/+$/, '');
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.apiKey}`,
+      ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
     },
     body: JSON.stringify(body),
     signal: opts.signal,
@@ -83,7 +83,7 @@ export async function chat(
     } catch {
       msg = text.slice(0, 300) || msg;
     }
-    throw new Error(`DeepSeek 请求失败: ${msg}`);
+    throw new Error(`AI 模型请求失败：${msg}`);
   }
 
   const json = JSON.parse(text);

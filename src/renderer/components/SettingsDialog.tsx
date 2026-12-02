@@ -6,6 +6,14 @@ import { Check, FolderOpen, Search, X } from 'lucide-react';
 import { Button, Field, Input, Select } from './ui';
 import type { AppSettings } from '@shared/ipc';
 
+const AI_PRESETS = [
+  { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
+  { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { label: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  { label: 'Moonshot', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+  { label: '本机 Ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b' },
+];
+
 export function SettingsDialog({
   settings,
   onClose,
@@ -24,10 +32,10 @@ export function SettingsDialog({
   const [asrEngine, setAsrEngine] = useState(settings.asrEngine);
   const [pythonPath, setPythonPath] = useState(settings.pythonPath);
   const [modelPath, setModelPath] = useState(settings.modelPath);
-  const [apiKey, setApiKey] = useState(settings.deepseek.apiKey);
-  const [baseUrl, setBaseUrl] = useState(settings.deepseek.baseUrl);
-  const [model, setModel] = useState(settings.deepseek.model);
-  const [temperature, setTemperature] = useState(settings.deepseek.temperature);
+  const [apiKey, setApiKey] = useState(settings.ai.apiKey);
+  const [baseUrl, setBaseUrl] = useState(settings.ai.baseUrl);
+  const [model, setModel] = useState(settings.ai.model);
+  const [temperature, setTemperature] = useState(settings.ai.temperature);
   const [outputDir, setOutputDir] = useState(settings.outputDir);
   const [ffmpegPath, setFfmpegPath] = useState(settings.ffmpegPath);
   const [engine, setEngine] = useState(settings.browserEngine);
@@ -44,7 +52,7 @@ export function SettingsDialog({
 
   const save = async () => {
     await onSave({
-      deepseek: { ...settings.deepseek, apiKey, baseUrl, model, temperature },
+      ai: { ...settings.ai, apiKey, baseUrl, model, temperature },
       asrEngine, pythonPath, modelPath,
       outputDir,
       ffmpegPath,
@@ -80,23 +88,31 @@ export function SettingsDialog({
             </>}
           </section>
           <section className="space-y-2.5">
-            <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">DeepSeek API</h3>
-            <Field label="API Key" hint="使用 Windows 账户加密保存">
-              <Input value={apiKey} onChange={setApiKey} type="password" placeholder="sk-..." mono />
+            <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">AI 模型（OpenAI 兼容接口）</h3>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="常用接口">
+              {AI_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`rounded-md border px-2 py-1 text-[11.5px] ${baseUrl === p.baseUrl ? 'border-accent text-fg' : 'border-line text-fg-muted hover:text-fg'}`}
+                  onClick={() => {
+                    setBaseUrl(p.baseUrl);
+                    setModel(p.model);
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <Field label="API Key" hint="只存在这台电脑上，用 Windows 账户加密">
+              <Input value={apiKey} onChange={setApiKey} type="password" placeholder="sk-...（本机 Ollama / LM Studio 可留空）" mono ariaLabel="API Key" />
             </Field>
             <div className="grid grid-cols-2 gap-2.5">
               <Field label="Base URL">
-                <Input value={baseUrl} onChange={setBaseUrl} placeholder="https://api.deepseek.com" mono />
+                <Input value={baseUrl} onChange={setBaseUrl} placeholder="https://api.deepseek.com" mono ariaLabel="Base URL" />
               </Field>
               <Field label="模型">
-                <Select
-                  value={model}
-                  onChange={setModel}
-                  options={[
-                    { value: 'deepseek-chat', label: 'deepseek-chat' },
-                    { value: 'deepseek-reasoner', label: 'deepseek-reasoner' },
-                  ]}
-                />
+                <Input value={model} onChange={setModel} placeholder="deepseek-chat" mono ariaLabel="模型名" />
               </Field>
             </div>
             <Field label={`温度 ${temperature}`}>

@@ -15,7 +15,7 @@ function stubApi(): DyVideoApi {
     settings: {
       get: () =>
         Promise.resolve({
-          deepseek: {
+          ai: {
             apiKey: '',
             baseUrl: 'https://api.deepseek.com',
             model: 'deepseek-chat',
@@ -55,7 +55,15 @@ function stubApi(): DyVideoApi {
       parseSubtitle: () => fail('浏览器预览模式下无法解析字幕'),
       openSubtitleFile: () => Promise.resolve(null),
     },
+    project: {
+      save: () => fail('浏览器预览模式下无法保存项目'),
+      open: () => fail('浏览器预览模式下无法打开项目'),
+      recent: () => Promise.resolve([]),
+      autosave: async () => {},
+      readAutosave: () => Promise.resolve(null),
+    },
     ai: {
+      suggestCuts: () => fail('浏览器预览模式下无法调用 AI 接口'),
       test: () => fail('浏览器预览模式下无法调用 AI 接口'),
       chat: () => fail('浏览器预览模式下无法调用 AI 接口'),
       generate: () => fail('浏览器预览模式下无法调用 AI 接口'),

@@ -10,7 +10,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   asrEngine: 'cpp',
   pythonPath: process.env.CLIPSCRIBE_PYTHON || '',
   modelPath: process.env.CLIPSCRIBE_MODEL || '',
-  deepseek: {
+  ai: {
     apiKey: '',
     baseUrl: 'https://api.deepseek.com',
     model: 'deepseek-chat',
@@ -31,14 +31,17 @@ export function loadSettings(): AppSettings {
   try {
     const f = settingsFile();
     if (!fs.existsSync(f)) return { ...DEFAULT_SETTINGS };
-    const raw = JSON.parse(fs.readFileSync(f, 'utf8')) as Partial<AppSettings>;
-    if (raw.deepseek?.apiKey?.startsWith('protected:')) {
-      raw.deepseek.apiKey = safeStorage.decryptString(Buffer.from(raw.deepseek.apiKey.slice(10), 'base64'));
+    const raw = JSON.parse(fs.readFileSync(f, 'utf8')) as Partial<AppSettings> & { deepseek?: AppSettings['ai'] };
+    // 0.2 及以前叫 deepseek，迁移到通用的 ai
+    if (!raw.ai && raw.deepseek) raw.ai = raw.deepseek;
+    delete raw.deepseek;
+    if (raw.ai?.apiKey?.startsWith('protected:')) {
+      raw.ai.apiKey = safeStorage.decryptString(Buffer.from(raw.ai.apiKey.slice(10), 'base64'));
     }
     return {
       ...DEFAULT_SETTINGS,
       ...raw,
-      deepseek: { ...DEFAULT_SETTINGS.deepseek, ...(raw.deepseek ?? {}) },
+      ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) },
       linkCookies: { ...DEFAULT_SETTINGS.linkCookies, ...(raw.linkCookies ?? {}) },
     };
   } catch {
@@ -48,7 +51,7 @@ export function loadSettings(): AppSettings {
 
 const KEY_PLACEHOLDER = '••••••••';
 export function settingsForEditor(settings = loadSettings()): AppSettings {
-  return { ...settings, deepseek: { ...settings.deepseek, apiKey: settings.deepseek.apiKey ? KEY_PLACEHOLDER : '' } };
+  return { ...settings, ai: { ...settings.ai, apiKey: settings.ai.apiKey ? KEY_PLACEHOLDER : '' } };
 }
 
 export function saveSettings(patch: Partial<AppSettings>): AppSettings {
@@ -56,16 +59,16 @@ export function saveSettings(patch: Partial<AppSettings>): AppSettings {
   const next: AppSettings = {
     ...cur,
     ...patch,
-    deepseek: { ...cur.deepseek, ...(patch.deepseek ?? {}) },
+    ai: { ...cur.ai, ...(patch.ai ?? {}) },
     linkCookies: { ...cur.linkCookies, ...(patch.linkCookies ?? {}) },
   };
-  if (next.deepseek.apiKey === KEY_PLACEHOLDER) next.deepseek.apiKey = cur.deepseek.apiKey;
+  if (next.ai.apiKey === KEY_PLACEHOLDER) next.ai.apiKey = cur.ai.apiKey;
   const f = settingsFile();
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const key = next.deepseek.apiKey;
+  const key = next.ai.apiKey;
   if (key && !safeStorage.isEncryptionAvailable()) throw new Error('系统凭据加密不可用，无法保存密钥');
   const apiKey = key ? 'protected:' + safeStorage.encryptString(key).toString('base64') : '';
-  fs.writeFileSync(f + '.tmp', JSON.stringify({ ...next, deepseek: { ...next.deepseek, apiKey } }, null, 2), 'utf8');
+  fs.writeFileSync(f + '.tmp', JSON.stringify({ ...next, ai: { ...next.ai, apiKey } }, null, 2), 'utf8');
   fs.renameSync(f + '.tmp', f);
   return next;
 }
