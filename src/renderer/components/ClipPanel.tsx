@@ -1,8 +1,10 @@
 /**
  * 剪辑页：区间、画幅、速度与音量。输出质量和淡入淡出折叠。
  */
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { Disclosure, Select, Toggle } from './ui';
 import { clampClipRange } from '../store';
+import { fmtTimeDec } from './VideoPlayer';
 import type { ClipOptionsDto } from '@shared/ipc';
 
 const QUALITY_SUMMARY: Record<NonNullable<ClipOptionsDto['quality']>, string> = {
@@ -22,12 +24,20 @@ export function ClipPanel({
   duration,
   hasMedia,
   hasVideoTrack,
+  segments = [],
+  selectedId = null,
+  onMove,
+  onDelete,
 }: {
   clip: ClipOptionsDto;
   onChange: (patch: Partial<ClipOptionsDto>) => void;
   duration: number;
   hasMedia: boolean;
   hasVideoTrack: boolean;
+  segments?: { id: string; start: number; end: number }[];
+  selectedId?: string | null;
+  onMove?: (from: number, to: number) => void;
+  onDelete?: (id: string) => void;
 }) {
   const { start, end } = clampClipRange(clip.start, clip.end, duration);
   const trimmed = Math.max(0, end - start);
@@ -36,12 +46,74 @@ export function ClipPanel({
   const quality = clip.quality ?? 'medium';
   const showFade = !hasMedia || hasVideoTrack;
   const aspectDisabled = hasMedia && !hasVideoTrack;
+  const selectedIndex = segments.findIndex((seg) => seg.id === selectedId);
+  const selected = selectedIndex >= 0 ? segments[selectedIndex] : null;
+  const before = selected ? segments.slice(0, selectedIndex).reduce((sum, seg) => sum + Math.max(0, seg.end - seg.start), 0) : 0;
+  const selectedLen = selected ? Math.max(0, selected.end - selected.start) : 0;
+  const outStart = speed > 0 ? before / speed : before;
+  const outEnd = speed > 0 ? (before + selectedLen) / speed : before + selectedLen;
 
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <section className="border-b border-line px-4 py-3.5">
-          <h4 className="mb-2.5 text-[12.5px] font-semibold text-fg-muted">区间</h4>
+        {selected && (
+          <section className="border-b border-line px-4 py-3">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h3 className="text-[13px] font-semibold">
+                片段 {selectedIndex + 1}
+                <span className="font-normal text-fg-subtle"> / {segments.length}</span>
+              </h3>
+              <span className="text-[12px] text-fg-subtle">
+                <b className="tnum font-medium text-fg">{selectedLen.toFixed(1)}</b> 秒
+              </span>
+            </div>
+            <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-y-1 text-[12px]">
+              <dt className="text-fg-subtle">原片位置</dt>
+              <dd className="text-right">
+                <span className="tnum">{fmtTimeDec(selected.start)}</span> – <span className="tnum">{fmtTimeDec(selected.end)}</span>
+              </dd>
+              <dt className="text-fg-subtle">成片位置</dt>
+              <dd className="text-right">
+                <span className="tnum">{fmtTimeDec(outStart)}</span> – <span className="tnum">{fmtTimeDec(outEnd)}</span>
+              </dd>
+            </dl>
+            <div className="mt-2.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-surface-2 px-2 text-[13px] whitespace-nowrap shadow-[inset_0_0_0_1px_var(--line)] disabled:opacity-40"
+                disabled={!onMove || selectedIndex <= 0}
+                onClick={() => onMove?.(selectedIndex, selectedIndex - 1)}
+              >
+                <ChevronLeft size={14} aria-hidden />
+                前移
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-surface-2 px-2 text-[13px] whitespace-nowrap shadow-[inset_0_0_0_1px_var(--line)] disabled:opacity-40"
+                disabled={!onMove || selectedIndex < 0 || selectedIndex >= segments.length - 1}
+                onClick={() => onMove?.(selectedIndex, selectedIndex + 1)}
+              >
+                后移
+                <ChevronRight size={14} aria-hidden />
+              </button>
+              <span className="flex-1" />
+              <button
+                type="button"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] whitespace-nowrap text-fg-muted disabled:opacity-40"
+                disabled={!onDelete || segments.length < 2}
+                onClick={() => onDelete?.(selected.id)}
+              >
+                <Trash2 size={14} aria-hidden />
+                删除片段
+              </button>
+            </div>
+          </section>
+        )}
+        <section className="border-b border-line px-4 py-3">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h3 className="text-[13px] font-semibold">入点和出点</h3>
+            <span className="text-[12px] text-fg-subtle">对整条成片生效</span>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <label>
               <span className="mb-1.5 block text-[12px] text-fg-subtle">入点</span>
@@ -121,10 +193,10 @@ export function ClipPanel({
           <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="画幅">
             {(
               [
-                { value: 'origin' as const, label: '原始', hint: '不变', box: 'h-[15px] w-[22px]' },
-                { value: 'vertical' as const, label: '竖屏', hint: '9:16', box: 'h-5 w-[11px]' },
-                { value: 'horizontal' as const, label: '横屏', hint: '16:9', box: 'h-3 w-[22px]' },
-                { value: 'square' as const, label: '方形', hint: '1:1', box: 'h-4 w-4' },
+                { value: 'origin' as const, label: '原始', hint: '', box: 'h-3 w-5' },
+                { value: 'vertical' as const, label: '9:16', hint: '', box: 'h-5 w-[11px]' },
+                { value: 'horizontal' as const, label: '16:9', hint: '', box: 'h-3 w-5' },
+                { value: 'square' as const, label: '1:1', hint: '', box: 'h-4 w-4' },
               ]
             ).map((item) => {
               const on = clip.aspect === item.value;

@@ -2,7 +2,7 @@
  * 粘贴链接：空状态和标题栏「粘贴链接」弹层共用。
  * 哔哩哔哩、YouTube、抖音等链接都由 yt-dlp 下载到本机，下载完直接进入剪辑。
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Ref } from 'react';
 import { ClipboardPaste, KeyRound, Link2, X } from 'lucide-react';
 import { extractMediaLink, platformLabel } from '@shared/mediaLink';
 import type { LinkCookiesSettings } from '@shared/ipc';
@@ -21,6 +21,7 @@ export function LinkField({
   cookies,
   onCookiesChange,
   onPickCookiesFile,
+  inputRef,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -35,6 +36,7 @@ export function LinkField({
   cookies?: LinkCookiesSettings;
   onCookiesChange?: (next: LinkCookiesSettings) => void;
   onPickCookiesFile?: () => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const [focused, setFocused] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -51,6 +53,7 @@ export function LinkField({
       >
         <Link2 size={16} className={focused ? 'text-accent' : 'text-fg-subtle'} aria-hidden />
         <input
+          ref={inputRef}
           value={value}
           autoFocus={autoFocus}
           aria-label="视频链接"
@@ -64,16 +67,10 @@ export function LinkField({
           className="min-w-0 flex-1 bg-transparent text-[13.5px] text-fg placeholder:text-fg-subtle focus:outline-none"
           spellCheck={false}
         />
-        {loading && stageLabel ? (
-          <span data-testid="link-stage" className="tnum max-w-[46%] shrink-0 truncate rounded bg-accent-soft px-2 py-0.5 text-[11px] text-accent" title={stageLabel}>
-            {stageLabel}
+        {!loading && chip && (
+          <span data-testid="link-platform" className="max-w-[30%] shrink-0 truncate rounded bg-surface-3 px-2 py-0.5 text-[12px] text-fg-muted">
+            {chip}
           </span>
-        ) : (
-          chip && (
-            <span data-testid="link-platform" className="max-w-[30%] shrink-0 truncate rounded bg-surface-3 px-2 py-0.5 text-[11px] text-fg-muted">
-              {chip}
-            </span>
-          )
         )}
         {!loading && (
           <button
@@ -115,6 +112,40 @@ export function LinkField({
           </div>
         )}
       </div>
+      {loading && stageLabel && (
+        <ol className="mt-3 grid gap-0.5" aria-label="导入进度">
+          {[
+            { label: '解析链接', active: /解析/.test(stageLabel) },
+            { label: '下载原片', active: /下载/.test(stageLabel) },
+            { label: '准备预览', active: /预览|打开/.test(stageLabel) },
+          ].map((step, index, all) => {
+            const done = all.findIndex((s) => s.active) > index;
+            return (
+              <li
+                key={step.label}
+                className={`grid h-7 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-2 text-[13px] ${
+                  step.active ? 'text-fg' : done ? 'text-fg-muted' : 'text-fg-subtle'
+                }`}
+              >
+                <span
+                  className={`grid h-4 w-4 place-items-center rounded-full ${
+                    step.active ? 'shadow-[inset_0_0_0_1.5px_var(--accent)]' : 'shadow-[inset_0_0_0_1.5px_var(--line-strong)]'
+                  }`}
+                  aria-hidden
+                >
+                  {done ? <span className="text-ok">✓</span> : step.active ? <span className="h-1.5 w-1.5 rounded-full bg-accent" /> : null}
+                </span>
+                {step.active ? (
+                  <span data-testid="link-stage">{stageLabel}</span>
+                ) : (
+                  <span>{step.label}</span>
+                )}
+                <span className="tnum text-[12px]">{step.active && progress != null ? `${Math.round(progress)}%` : '\u200b'}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <div className="mt-2 flex items-start justify-between gap-3 text-[12px] text-fg-subtle">
         <p>支持哔哩哔哩、YouTube、抖音等网站，下载到本机后直接剪辑</p>
         {onCookiesChange && (
