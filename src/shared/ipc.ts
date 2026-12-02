@@ -1,3 +1,4 @@
+import type { LinkPlatform } from './mediaLink.js';
 /**
  * IPC 契约 —— 主进程与渲染进程共享的类型定义
  */
@@ -101,9 +102,9 @@ export interface LinkImportDto {
   bytes: number;
   media: MediaInfoDto;
   title: string;
-  platform: 'douyin' | 'bilibili' | 'youtube' | 'other';
+  platform: LinkPlatform;
   /** 实际走的下载通道 */
-  via: 'yt-dlp' | 'douyin';
+  via: 'yt-dlp' | 'douyin' | 'kuaishou';
   /** 走内置抖音通路时附带作品信息 */
   detail: VideoDetailDto | null;
 }

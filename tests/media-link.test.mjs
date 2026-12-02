@@ -39,9 +39,9 @@ test('accepts scheme-less short links, bare BV ids and Douyin ids', () => {
 });
 
 test('generic sites are allowed and labelled other', () => {
-  const v = extractMediaLink('https://vimeo.com/76979871');
+  const v = extractMediaLink('https://tube.example.org/w/76979871');
   assert.equal(v?.platform, 'other');
-  assert.equal(v?.host, 'vimeo.com');
+  assert.equal(v?.host, 'tube.example.org');
 });
 
 test('rejects spoofed, local and non-http links', () => {

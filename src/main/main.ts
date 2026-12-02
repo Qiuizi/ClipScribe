@@ -35,6 +35,7 @@ import { autosaveFile, isProjectPath, listRecent, readProjectText, rememberRecen
 import { PROJECT_EXT } from '../shared/project.js';
 import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
+import { KuaishouError, resolveKuaishou } from './core/kuaishou.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -272,11 +273,56 @@ function linkDir(): string {
  * 统一的链接导入：先交给 yt-dlp；抖音链接如果 yt-dlp 失败（常见原因是要新鲜 cookies），
  * 再走原来的内置抖音通路。
  */
+/** 快手：yt-dlp 没有快手提取器，读分享页里的视频地址，再用分块下载 */
+async function importKuaishou(url: string, ffPath: string, signal: AbortSignal): Promise<LinkImportDto> {
+  const task = taskManager.create('download', '正在解析快手链接', { progressKnown: false, stage: '正在解析' });
+  try {
+    let video;
+    try {
+      video = await resolveKuaishou(url, signal);
+    } catch (e) {
+      signal.throwIfAborted();
+      if (e instanceof KuaishouError) throw new Error('【快手】' + e.message);
+      throw e;
+    }
+    const safe = video.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || '快手视频';
+    const filePath = path.join(linkDir(), safe + ' [' + video.photoId + '].mp4');
+    taskManager.progress(task.id, 0, '正在下载', { progressKnown: false, stage: '正在下载' });
+    const r = await downloadMultiSource(video.candidates, filePath, {
+      signal,
+      label: '快手',
+      referer: 'https://www.kuaishou.com/',
+      stallMs: 60_000,
+      onStage: (msg) => taskManager.progress(task.id, 0, msg, { progressKnown: false, stage: '正在下载' }),
+      onProgress: (p) => {
+        const pct = Math.min(99, p.percent);
+        taskManager.progress(task.id, pct, `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`, { progressKnown: true, stage: '正在下载' });
+      },
+    });
+    taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
+    mediaLibrary.add(r.filePath);
+    const media = await probeMedia(ffPath, r.filePath);
+    taskManager.succeed(task.id, `下载完成 ${formatBytes(r.bytes)}`);
+    return { filePath: r.filePath, bytes: r.bytes, media, title: video.title, platform: 'kuaishou', via: 'kuaishou', detail: null };
+  } catch (e) {
+    if (signal.aborted) {
+      taskManager.update(task.id, { status: 'cancelled', progressKnown: false, message: '已取消下载', endedAt: Date.now() });
+      throw new Error('已取消下载');
+    }
+    const msg = e instanceof DownloadStalledError
+      ? '【快手】下载中断：' + Math.round(e.stallMs / 1000) + ' 秒没有收到新数据，请稍后重试。'
+      : e instanceof Error ? e.message : String(e);
+    taskManager.fail(task.id, msg);
+    throw new Error(msg);
+  }
+}
+
 async function importLink(input: string, signal: AbortSignal): Promise<LinkImportDto> {
   const link = extractMediaLink(input);
   if (!link) throw new Error('没有在这段文字里找到视频链接。请粘贴 http(s) 开头的视频页地址或 App 里的分享文案。');
   const ff = detectFfmpeg(loadSettings().ffmpegPath);
   if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+  if (link.platform === 'kuaishou') return importKuaishou(link.url, ff.path, signal);
   const label = platformLabel(link.platform);
   const task = taskManager.create('download', `正在解析${label}链接`, { progressKnown: false, stage: '正在解析' });
   let ytError: LinkDownloadError | Error | undefined;
@@ -286,6 +332,7 @@ async function importLink(input: string, signal: AbortSignal): Promise<LinkImpor
       outDir: linkDir(),
       ffmpegPath: ff.path,
       cookies: loadSettings().linkCookies,
+      platform: link.platform,
       signal,
       onProgress: (p) => {
         if (p.percent !== null) {

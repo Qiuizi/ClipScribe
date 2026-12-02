@@ -33,6 +33,10 @@ export interface MultiDownloadOptions {
   concurrency?: number;
   /** 测速单个地址的最长时间，默认 8 秒 */
   probeMs?: number;
+  /** 请求带的 Referer，默认抖音；其他平台的 CDN 要用自己的站点 */
+  referer?: string;
+  /** 出错提示里的平台名，默认抖音 */
+  label?: string;
 }
 
 interface Probe {
@@ -44,10 +48,10 @@ interface Probe {
   speed: number;
 }
 
-function headers(range?: string): Record<string, string> {
+function headers(range?: string, referer = 'https://www.douyin.com/'): Record<string, string> {
   const h: Record<string, string> = {
     'User-Agent': UA,
-    Referer: 'https://www.douyin.com/',
+    Referer: referer,
     Accept: '*/*',
     'Accept-Encoding': 'identity',
   };
@@ -61,14 +65,14 @@ function linked(signal: AbortSignal | undefined, ctl: AbortController): AbortSig
 
 const PROBE_BYTES = 256 * 1024;
 
-async function probe(c: SourceCandidate, key: string, ms: number, signal?: AbortSignal): Promise<Probe | null> {
+async function probe(c: SourceCandidate, key: string, ms: number, signal?: AbortSignal, referer?: string): Promise<Probe | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   const t0 = Date.now();
   let got = 0;
   let total = 0;
   try {
-    const res = await fetch(c.url, { headers: headers('bytes=0-' + (PROBE_BYTES - 1)), signal: linked(signal, ctl) });
+    const res = await fetch(c.url, { headers: headers('bytes=0-' + (PROBE_BYTES - 1), referer), signal: linked(signal, ctl) });
     if (res.status !== 206 || !res.body) {
       await res.body?.cancel().catch(() => {});
       return null;
@@ -100,7 +104,7 @@ export async function chooseSources(cands: SourceCandidate[], opts: MultiDownloa
   const seen = new Set<string>();
   const list = cands.filter((c) => c.url && !seen.has(c.url) && seen.add(c.url));
   const probes = (
-    await Promise.all(list.map((c) => probe(c, c.quality + ':' + c.bitrate, opts.probeMs ?? 8000, opts.signal)))
+    await Promise.all(list.map((c) => probe(c, c.quality + ':' + c.bitrate, opts.probeMs ?? 8000, opts.signal, opts.referer)))
   ).filter((p): p is Probe => !!p);
   if (!probes.length) return [];
   const groups = new Map<number, Probe[]>();
@@ -136,7 +140,7 @@ export async function downloadMultiSource(
   const concurrency = opts.concurrency ?? 4;
   opts.onStage?.('正在测速选择下载线路');
   const mirrors = await chooseSources(cands, opts);
-  if (!mirrors.length) throw new Error('抖音视频地址都连不上，请检查网络后重试');
+  if (!mirrors.length) throw new Error((opts.label ?? '抖音') + '视频地址都连不上，请检查网络后重试');
   const total = mirrors[0].total;
   const dest = path.resolve(destPath);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -179,7 +183,7 @@ export async function downloadMultiSource(
       kick();
       let pos = c.start;
       try {
-        const res = await fetch(m.url, { headers: headers('bytes=' + c.start + '-' + c.end), signal: linked(signal, ctl) });
+        const res = await fetch(m.url, { headers: headers('bytes=' + c.start + '-' + c.end, opts.referer), signal: linked(signal, ctl) });
         const cr = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('content-range') || '');
         if (res.status !== 206 || !res.body || !cr || Number(cr[1]) !== c.start || Number(cr[3]) !== total) {
           await res.body?.cancel().catch(() => {});

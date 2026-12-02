@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { classifyYtDlpError, parseYtDlpProgress, type LinkErrorKind } from '../../shared/mediaLink.js';
+import { classifyYtDlpError, parseYtDlpProgress, type LinkErrorKind, type LinkPlatform } from '../../shared/mediaLink.js';
 import type { LinkCookiesSettings } from '../../shared/ipc.js';
 
 export class LinkDownloadError extends Error {
@@ -48,6 +48,8 @@ export interface YtDlpJob {
   outDir: string;
   ffmpegPath: string;
   cookies?: LinkCookiesSettings;
+  /** 用于给出带平台名的中文错误提示 */
+  platform?: LinkPlatform;
   signal?: AbortSignal;
   onProgress?: (p: LinkProgress) => void;
 }
@@ -211,7 +213,7 @@ export async function ytDlpDownload(job: YtDlpJob): Promise<YtDlpResult> {
         job.signal?.removeEventListener('abort', onAbort);
         if (job.signal?.aborted) return;
         if (code === 0) return resolve();
-        const e = classifyYtDlpError(stderr);
+        const e = classifyYtDlpError(stderr, job.platform);
         reject(new LinkDownloadError(e.kind, e.message, e.detail));
       };
       child.on('close', finish);
