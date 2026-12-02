@@ -46,3 +46,15 @@ test('license files exist and ship in the installer', () => {
   assert.ok(fs.readFileSync(new URL('../THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8').includes('GPL'));
   assert.ok(readme.includes('THIRD_PARTY_NOTICES.md'));
 });
+
+test('yt-dlp ships as an extra resource with its licenses and notice', () => {
+  const ytdlp = pkg.build.extraResources.find((r) => r.to === 'yt-dlp');
+  assert.ok(ytdlp && ytdlp.from === 'resources/yt-dlp', 'yt-dlp extraResources entry');
+  assert.ok(pkg.build.files.includes('!resources/yt-dlp/**'), 'not duplicated inside app.asar');
+  assert.ok(fs.statSync(new URL('../resources/yt-dlp/yt-dlp.exe', import.meta.url)).size > 1_000_000);
+  for (const f of ['licenses/yt-dlp-Unlicense.txt', 'licenses/yt-dlp-THIRD_PARTY_LICENSES.txt']) {
+    assert.ok(fs.statSync(new URL('../' + f, import.meta.url)).size > 500, f);
+  }
+  const notices = fs.readFileSync(new URL('../THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8');
+  assert.ok(notices.includes('yt-dlp') && notices.includes('Unlicense'));
+});

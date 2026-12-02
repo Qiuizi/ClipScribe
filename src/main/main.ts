@@ -17,6 +17,7 @@ import {
   type SubtitleCueDto,
   type VideoDetailDto,
   type TranscriptFormat,
+  type LinkImportDto,
 } from '../shared/ipc.js';
 import { loadSettings, saveSettings, settingsForEditor, detectFfmpeg } from './core/settings.js';
 import { taskManager } from './core/tasks.js';
@@ -29,6 +30,8 @@ import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
 import { chat, testConnection, DEFAULT_DEEPSEEK_CONFIG } from './core/deepseek.js';
 import { runAiTask } from './core/ai.js';
+import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
+import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -38,6 +41,7 @@ const faster = new FasterWorker();
 let recognition: AbortController | undefined;
 let approvedSubtitle: string | undefined;
 let videoTarget: string | undefined;
+let linkJob: AbortController | undefined;
 const resolvedDetails = new Map<string, VideoDetailDto>();
 
 function formatBytes(bytes: number): string {
@@ -210,7 +214,7 @@ async function resolveVideo(input: string): Promise<VideoDetailDto> {
   return detail;
 }
 
-async function downloadVideo(awemeId: string) {
+async function downloadVideo(awemeId: string, signal?: AbortSignal) {
   let detail = resolvedDetails.get(awemeId);
   if (!detail) {
     const session = await getBrowserSession();
@@ -229,6 +233,7 @@ async function downloadVideo(awemeId: string) {
   const task = taskManager.create('download', '正在下载', { progressKnown: false, stage: '正在下载' });
   try {
     const r = await downloadFile(best.url, filePath, {
+      signal,
       onProgress: (p) => {
         if (p.total > 0) {
           const pct = Math.min(99, p.percent);
@@ -256,6 +261,73 @@ async function downloadVideo(awemeId: string) {
   } catch (e) {
     taskManager.fail(task.id, e instanceof Error ? e.message : String(e));
     throw e;
+  }
+}
+
+function linkDir(): string {
+  return path.join(outputDir(), '链接下载');
+}
+
+/**
+ * 统一的链接导入：先交给 yt-dlp；抖音链接如果 yt-dlp 失败（常见原因是要新鲜 cookies），
+ * 再走原来的内置抖音通路。
+ */
+async function importLink(input: string, signal: AbortSignal): Promise<LinkImportDto> {
+  const link = extractMediaLink(input);
+  if (!link) throw new Error('没有在这段文字里找到视频链接。请粘贴 http(s) 开头的视频页地址或 App 里的分享文案。');
+  const ff = detectFfmpeg(loadSettings().ffmpegPath);
+  if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+  const label = platformLabel(link.platform);
+  const task = taskManager.create('download', `正在解析${label}链接`, { progressKnown: false, stage: '正在解析' });
+  let ytError: LinkDownloadError | Error | undefined;
+  try {
+    const r = await ytDlpDownload({
+      url: link.url,
+      outDir: linkDir(),
+      ffmpegPath: ff.path,
+      cookies: loadSettings().linkCookies,
+      signal,
+      onProgress: (p) => {
+        if (p.percent !== null) {
+          const pct = Math.min(99, p.percent);
+          const size = p.total ? ` · ${formatBytes(p.downloaded ?? 0)} / ${formatBytes(p.total)}` : '';
+          taskManager.progress(task.id, pct, `${p.stage} ${pct.toFixed(0)}%${size}`, { progressKnown: true, stage: p.stage });
+        } else {
+          taskManager.progress(task.id, 0, p.stage, { progressKnown: false, stage: p.stage });
+        }
+      },
+    });
+    taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
+    mediaLibrary.add(r.filePath);
+    const media = await probeMedia(ff.path, r.filePath);
+    taskManager.succeed(task.id, `下载完成 ${formatBytes(r.bytes)}`);
+    return { filePath: r.filePath, bytes: r.bytes, media, title: r.title, platform: link.platform, via: 'yt-dlp', detail: null };
+  } catch (e) {
+    const cancelled = signal.aborted || (e instanceof LinkDownloadError && e.kind === 'cancelled');
+    if (cancelled) {
+      taskManager.update(task.id, { status: 'cancelled', progressKnown: false, message: '已取消下载', endedAt: Date.now() });
+      throw new Error('已取消下载');
+    }
+    ytError = e instanceof Error ? e : new Error(String(e));
+    const detail = ytError instanceof LinkDownloadError && ytError.detail ? `（${ytError.detail}）` : '';
+    if (link.platform !== 'douyin') {
+      taskManager.fail(task.id, ytError.message + detail);
+      throw ytError;
+    }
+    taskManager.fail(task.id, 'yt-dlp 没能下载这个抖音作品，改用内置抖音通路' + detail);
+  }
+
+  // 抖音后备通路
+  try {
+    const detail = await resolveVideo(link.url);
+    signal.throwIfAborted();
+    const r = await downloadVideo(detail.awemeId, signal);
+    signal.throwIfAborted();
+    return { filePath: r.filePath, bytes: r.bytes, media: r.media, title: detail.desc, platform: 'douyin', via: 'douyin', detail };
+  } catch (e) {
+    if (signal.aborted) throw new Error('已取消下载');
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(`${ytError?.message ?? '下载失败'} 内置抖音通路也失败了：${msg}`);
   }
 }
 
@@ -375,6 +447,35 @@ function registerIpc(): void {
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
+  });
+
+  handle(IPC.linkImport, async (_e, input: string) => {
+    if (linkJob) return { ok: false as const, error: '已有链接正在下载，请等它完成或先取消' };
+    const controller = new AbortController();
+    linkJob = controller;
+    try {
+      const data = await importLink(String(input ?? ''), controller.signal);
+      return { ok: true as const, data };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      if (linkJob === controller) linkJob = undefined;
+    }
+  });
+
+  handle(IPC.linkCancel, () => {
+    linkJob?.abort();
+  });
+
+  handle(IPC.linkPickCookies, async () => {
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: '选择 cookies.txt',
+      properties: ['openFile'],
+      filters: [{ name: 'cookies.txt（Netscape 格式）', extensions: ['txt'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    saveSettings({ linkCookies: { ...loadSettings().linkCookies, mode: 'file', file: res.filePaths[0] } });
+    return res.filePaths[0];
   });
 
   handle(IPC.mediaProbe, async (_e, filePath: string) => {
@@ -634,4 +735,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => { cancelRecognition(); resetBrowserSession(); });
+app.on('before-quit', () => { cancelRecognition(); linkJob?.abort(); resetBrowserSession(); });

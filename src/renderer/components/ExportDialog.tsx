@@ -141,7 +141,7 @@ export function ExportDialog({
                 role="tab"
                 aria-selected={tab === item.key}
                 onClick={() => setTab(item.key)}
-                className={`btn-base h-8 text-xs ${
+                className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-xs whitespace-nowrap ${
                   tab === item.key
                     ? 'border border-brand/40 bg-brand/15 text-fg'
                     : 'border border-border bg-surface-2 text-fg-muted hover:text-fg'

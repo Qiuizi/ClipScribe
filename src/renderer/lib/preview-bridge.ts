@@ -26,6 +26,7 @@ function stubApi(): DyVideoApi {
           outputDir: '',
           ffmpegPath: '',
           browserEngine: 'auto' as const,
+          linkCookies: { mode: 'none' as const, browser: 'firefox' as const, file: '' },
         }),
       set: async (patch) => ({ ...(await stubApi().settings.get()), ...patch }),
       pickOutputDir: () => Promise.resolve(null),
@@ -35,6 +36,11 @@ function stubApi(): DyVideoApi {
       resolve: () => fail('浏览器预览模式下无法访问抖音接口，请在桌面应用中使用'),
       hotWords: () => fail('浏览器预览模式下无法访问抖音接口'),
       hotVideos: () => fail('浏览器预览模式下无法访问抖音接口'),
+    },
+    link: {
+      import: () => fail('浏览器预览模式下无法下载链接'),
+      cancel: async () => {},
+      pickCookiesFile: async () => null,
     },
     media: {
       pickLocal: async () => null,

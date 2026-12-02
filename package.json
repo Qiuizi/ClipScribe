@@ -61,6 +61,7 @@
       "resources/**/*",
       "package.json",
       "!resources/asr/models/**",
+      "!resources/yt-dlp/**",
       "!**/__pycache__/**",
       "!**/*.pyc"
     ],
@@ -89,6 +90,13 @@
     "electronDist": "node_modules/electron/dist",
     "publish": null,
     "extraResources": [
+      {
+        "from": "resources/yt-dlp",
+        "to": "yt-dlp",
+        "filter": [
+          "yt-dlp.exe"
+        ]
+      },
       {
         "to": "licenses",
         "from": "licenses",

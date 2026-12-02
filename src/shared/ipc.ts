@@ -82,6 +82,27 @@ export interface AppSettings {
   ffmpegPath: string;
   /** 浏览器通道：auto = 优先 Electron 内置 Chromium，失败降级系统 Chrome */
   browserEngine: 'auto' | 'electron' | 'chrome';
+  /** 链接导入遇到需要登录的视频时，给 yt-dlp 的 cookies 来源 */
+  linkCookies: LinkCookiesSettings;
+}
+
+export interface LinkCookiesSettings {
+  mode: 'none' | 'browser' | 'file';
+  browser: 'edge' | 'chrome' | 'firefox';
+  /** cookies.txt（Netscape 格式）的路径 */
+  file: string;
+}
+
+export interface LinkImportDto {
+  filePath: string;
+  bytes: number;
+  media: MediaInfoDto;
+  title: string;
+  platform: 'douyin' | 'bilibili' | 'youtube' | 'other';
+  /** 实际走的下载通道 */
+  via: 'yt-dlp' | 'douyin';
+  /** 走内置抖音通路时附带作品信息 */
+  detail: VideoDetailDto | null;
 }
 
 export interface TaskState {
@@ -121,6 +142,14 @@ export interface DyVideoApi {
     /** 热门搜索，用于无链接时找素材 */
     hotWords(): Promise<ApiResult<string[]>>;
     hotVideos(word: string): Promise<ApiResult<HotVideoDto[]>>;
+  };
+  link: {
+    /** 从链接或分享文案下载视频，完成后返回可直接导入的本地文件 */
+    import(input: string): Promise<ApiResult<LinkImportDto>>;
+    /** 取消正在进行的链接下载 */
+    cancel(): Promise<void>;
+    /** 选择 cookies.txt，选中后写入设置 */
+    pickCookiesFile(): Promise<string | null>;
   };
   media: {
     pickLocal(): Promise<string | null>;
@@ -241,6 +270,9 @@ export const IPC = {
   douyinHotWords: 'douyin:hotWords',
   douyinHotVideos: 'douyin:hotVideos',
   mediaDownload: 'media:download',
+  linkImport: 'link:import',
+  linkCancel: 'link:cancel',
+  linkPickCookies: 'link:pickCookies',
   mediaProbe: 'media:probe',
   mediaRender: 'media:render',
   mediaExportMedia: 'media:exportMedia',

@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   outputDir: '',
   ffmpegPath: '',
   browserEngine: 'auto',
+  linkCookies: { mode: 'none', browser: 'firefox', file: '' },
 };
 
 function settingsFile(): string {
@@ -38,6 +39,7 @@ export function loadSettings(): AppSettings {
       ...DEFAULT_SETTINGS,
       ...raw,
       deepseek: { ...DEFAULT_SETTINGS.deepseek, ...(raw.deepseek ?? {}) },
+      linkCookies: { ...DEFAULT_SETTINGS.linkCookies, ...(raw.linkCookies ?? {}) },
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -55,6 +57,7 @@ export function saveSettings(patch: Partial<AppSettings>): AppSettings {
     ...cur,
     ...patch,
     deepseek: { ...cur.deepseek, ...(patch.deepseek ?? {}) },
+    linkCookies: { ...cur.linkCookies, ...(patch.linkCookies ?? {}) },
   };
   if (next.deepseek.apiKey === KEY_PLACEHOLDER) next.deepseek.apiKey = cur.deepseek.apiKey;
   const f = settingsFile();

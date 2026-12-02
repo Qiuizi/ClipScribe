@@ -16,6 +16,11 @@ const api: DyVideoApi = {
     hotWords: () => ipcRenderer.invoke(IPC.douyinHotWords),
     hotVideos: (word) => ipcRenderer.invoke(IPC.douyinHotVideos, word),
   },
+  link: {
+    import: (input) => ipcRenderer.invoke(IPC.linkImport, input),
+    cancel: () => ipcRenderer.invoke(IPC.linkCancel),
+    pickCookiesFile: () => ipcRenderer.invoke(IPC.linkPickCookies),
+  },
   media: {
     pickLocal: () => ipcRenderer.invoke(IPC.mediaPickLocal),
     droppedPath: (file) => webUtils.getPathForFile(file),

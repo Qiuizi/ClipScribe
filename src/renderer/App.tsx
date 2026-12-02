@@ -10,7 +10,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { extractDropLinkCandidate, extractLink } from '@shared/douyinLink';
+import { extractDropLinkCandidate } from '@shared/douyinLink';
+import { extractMediaLink } from '@shared/mediaLink';
 import {
   makeAiReadableMarkdown,
   makeMarkdownTranscript,
@@ -20,6 +21,7 @@ import {
 } from '@shared/exportFormat';
 import type {
   AppSettings,
+  LinkCookiesSettings,
   AsrLanguage,
   ExportCategory,
   MediaExportPreset,
@@ -137,68 +139,58 @@ export function App() {
     }
   }
 
-  const importDouyin = useCallback(
+  const importLink = useCallback(
     async (rawInput?: string) => {
       const text = (rawInput ?? s.input).trim();
       if (!text) {
-        const msg = '请输入抖音分享链接或整段分享文案，或打开本地音视频文件';
+        const msg = '请粘贴视频链接或分享文案，或打开本地音视频文件';
         s.setError(msg);
         toast('err', msg);
         return;
       }
-      const parsed = extractLink(text);
+      const parsed = extractMediaLink(text);
       if (!parsed) {
-        const msg = '未识别到有效的抖音分享链接（仅支持 douyin.com / v.douyin.com 地址），可改用本地文件导入';
+        const msg = '没有在这段文字里找到视频链接。请粘贴 http(s) 开头的视频页地址或 App 里的分享文案';
         s.setError(msg);
         toast('err', msg);
         return;
       }
 
       // 重复点击同一链接只产生一个导入任务
-      if (activeImportRef.current?.key === parsed.normalized) return;
+      if (activeImportRef.current) return;
 
       const seq = ++sourceSeqRef.current;
-      activeImportRef.current = { seq, key: parsed.normalized };
+      activeImportRef.current = { seq, key: parsed.url };
       s.setBusy(true);
       s.setError(null);
       setImportStage('正在解析');
+      setDownloading(true);
 
       try {
-        const res = await window.api.douyin.resolve(text);
+        const res = await window.api.link.import(text);
         if (seq !== sourceSeqRef.current) return;
         if (!res.ok) throw new Error(res.error);
-        if (res.data.isImage || !res.data.candidates?.length) {
-          throw new Error('该作品为图文作品或无可用视频流，请选择视频作品或打开本地文件');
-        }
-
-        setImportStage('正在下载');
-        setDownloading(true);
-        const dl = await window.api.media.download(res.data.awemeId);
-        if (seq !== sourceSeqRef.current) return;
-        if (!dl.ok) throw new Error(dl.error);
 
         setImportStage('准备预览');
-        const url = await window.api.media.toPlayableUrl(dl.data.filePath);
+        const url = await window.api.media.toPlayableUrl(res.data.filePath);
         if (seq !== sourceSeqRef.current) return;
 
-        let media = dl.data.media;
-        if (!media) {
-          const probed = await window.api.media.probe(dl.data.filePath);
-          if (seq !== sourceSeqRef.current) return;
-          if (!probed.ok) throw new Error(probed.error);
-          media = probed.data;
-        }
-
-        s.replaceSource(res.data, dl.data.filePath, url, media);
+        const media = res.data.media;
+        s.replaceSource(res.data.detail, res.data.filePath, url, media);
         clearContext();
-        setFallbackDuration(media.duration || res.data.duration / 1000);
+        setFallbackDuration(media.duration);
         setLinkOpen(false);
-        toast('ok', `导入完成 ${(dl.data.bytes / 1048576).toFixed(1)} MB`);
+        s.setInput('');
+        toast('ok', `导入完成 ${(res.data.bytes / 1048576).toFixed(1)} MB`);
       } catch (e) {
         if (seq !== sourceSeqRef.current) return;
         const msg = e instanceof Error ? e.message : String(e);
-        s.setError(msg);
-        toast('err', msg);
+        if (msg === '已取消下载') {
+          toast('ok', msg);
+        } else {
+          s.setError(msg);
+          toast('err', msg);
+        }
       } finally {
         if (activeImportRef.current?.seq === seq) activeImportRef.current = null;
         if (seq === sourceSeqRef.current) {
@@ -211,6 +203,24 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [s.input, toast]
   );
+
+  const saveLinkCookies = useCallback(
+    async (next: LinkCookiesSettings) => {
+      const saved = await window.api.settings.set({ linkCookies: next });
+      s.setSettings(saved);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const pickCookiesFile = useCallback(async () => {
+    const file = await window.api.link.pickCookiesFile();
+    if (file) {
+      s.setSettings(await window.api.settings.get());
+      toast('ok', '已选择 cookies.txt');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast]);
 
   const handleDownload = useCallback(async () => {
     if (!s.detail || downloading) return;
@@ -552,11 +562,11 @@ export function App() {
       );
       if (candidate) {
         s.setInput(candidate);
-        void importDouyin(candidate);
+        void importLink(candidate);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [importDouyin]
+    [importLink]
   );
 
   const latestTask = useMemo(
@@ -574,6 +584,20 @@ export function App() {
   const fileName = s.sourcePath ? path2name(s.sourcePath) : null;
   const clipRange = clampClipRange(s.clip.start, s.clip.end, sourceDuration);
   const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+  const linkTask = downloading ? s.tasks.find((t) => t.kind === 'download' && t.status === 'running') : undefined;
+  const linkFieldProps = {
+    value: s.input,
+    onChange: s.setInput,
+    onSubmit: () => void importLink(),
+    onCancel: () => void window.api.link.cancel(),
+    loading: downloading || (s.busy && !!importStage),
+    stageLabel: linkTask?.message || importStage,
+    progress: linkTask?.progressKnown ? linkTask.progress : null,
+    onPasteFromClipboard: () => void pasteFromClipboard(),
+    cookies: s.settings?.linkCookies,
+    onCookiesChange: (next: LinkCookiesSettings) => void saveLinkCookies(next),
+    onPickCookiesFile: () => void pickCookiesFile(),
+  };
 
   return (
     <div
@@ -626,16 +650,8 @@ export function App() {
               粘贴链接
             </button>
             {linkOpen && (
-              <div className="absolute top-full right-0 z-30 mt-2 w-[420px] rounded-lg border border-line bg-surface p-3 shadow-lg">
-                <LinkField
-                  value={s.input}
-                  onChange={s.setInput}
-                  onSubmit={() => void importDouyin()}
-                  loading={s.busy && !!importStage}
-                  stageLabel={importStage}
-                  onPasteFromClipboard={() => void pasteFromClipboard()}
-                  autoFocus
-                />
+              <div className="absolute top-full right-0 z-30 mt-2 w-[460px] rounded-lg border border-line bg-surface p-3 shadow-lg">
+                <LinkField {...linkFieldProps} autoFocus />
               </div>
             )}
           </div>
@@ -726,21 +742,14 @@ export function App() {
                     打开音视频文件
                   </Button>
                   <span className="text-[13px] text-fg-subtle">或</span>
-                  <div className="w-[380px] max-w-full text-left">
-                    <LinkField
-                      value={s.input}
-                      onChange={s.setInput}
-                      onSubmit={() => void importDouyin()}
-                      loading={s.busy && !!importStage}
-                      stageLabel={importStage}
-                      onPasteFromClipboard={() => void pasteFromClipboard()}
-                    />
+                  <div className="w-[440px] max-w-full text-left">
+                    <LinkField {...linkFieldProps} />
                   </div>
                 </div>
               </div>
               <ol className="mt-8 grid w-full max-w-[860px] grid-cols-3 border-t border-line text-left">
                 {[
-                  ['1', '导入', '拖进窗口、打开文件，或粘贴抖音链接'],
+                  ['1', '导入', '拖进窗口、打开文件，或粘贴 B站、YouTube、抖音等视频链接'],
                   ['2', '选段', '在下方时间轴拖动两端手柄，或在播放头处按 I / O'],
                   ['3', '导出', '点右上角「导出」，选视频、音频或文字'],
                 ].map(([n, title, desc], index) => (
@@ -887,7 +896,7 @@ export function App() {
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/55">
           <div className="quote-frame bg-surface px-16 py-8 text-center">
             <div className="text-[16px] font-semibold">松开即可导入</div>
-            <p className="mt-1 text-[12.5px] text-fg-subtle">本地视频、音频，或抖音分享链接</p>
+            <p className="mt-1 text-[12.5px] text-fg-subtle">本地视频、音频，或视频链接</p>
           </div>
         </div>
       )}
