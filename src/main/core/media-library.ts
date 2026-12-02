@@ -7,7 +7,7 @@ export const mediaTypes: Record<string, string> = {
   mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', webm: 'video/webm',
   mkv: 'video/x-matroska', avi: 'video/x-msvideo', mp3: 'audio/mpeg', m4a: 'audio/mp4',
   wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', aac: 'audio/aac',
-  wma: 'audio/x-ms-wma', aiff: 'audio/aiff',
+  wma: 'audio/x-ms-wma', aiff: 'audio/aiff', flv: 'video/x-flv',
 };
 
 export class MediaLibrary {

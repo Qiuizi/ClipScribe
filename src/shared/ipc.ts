@@ -146,6 +146,37 @@ export interface ThumbnailsDto {
   urls: string[];
 }
 
+/** 无损导出的一段：reqStart/reqEnd 是用户选的，start/end 是贴到关键帧后的实际切点 */
+export interface LosslessSegmentDto {
+  reqStart: number;
+  reqEnd: number;
+  start: number;
+  end: number;
+  /** 入点往前移了多少秒 */
+  shift: number;
+  snapped: boolean;
+}
+export interface LosslessPlanDto {
+  supported: boolean;
+  reason?: string;
+  /** 输出容器 = 原片容器 */
+  ext: string;
+  hasVideo: boolean;
+  segments: LosslessSegmentDto[];
+  /** 实际成片时长（秒） */
+  duration: number;
+  keyframes: number;
+  maxShift: number;
+}
+export interface LosslessExportDto {
+  filePath: string;
+  bytes: number;
+  ms: number;
+  plan: LosslessPlanDto;
+  /** 有字幕时顺带写出的、按实际切点重映射的 SRT */
+  srtPath?: string;
+}
+
 export interface DyVideoApi {
   settings: {
     get(): Promise<AppSettings>;
@@ -185,6 +216,10 @@ export interface DyVideoApi {
     getWaveform?(filePath: string, buckets: number): Promise<WaveformDto | null>;
     getThumbnails?(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
     getFrameAt?(filePath: string, timeSec: number, height: number): Promise<string | null>;
+    /** 无损快速导出：先算出贴到关键帧后的实际切点（不写文件） */
+    losslessPlan?(inputPath: string, opts: Pick<ClipOptionsDto, 'start' | 'end' | 'ranges'>): Promise<ApiResult<LosslessPlanDto>>;
+    /** 无损快速导出（ffmpeg -c copy，保持原容器；取消返回 null） */
+    exportLossless?(inputPath: string, opts: ClipOptionsDto): Promise<ApiResult<LosslessExportDto | null>>;
     /** 执行剪辑渲染 */
     render(
       inputPath: string,
@@ -327,6 +362,8 @@ export const IPC = {
   mediaFrameAt: 'media:frameAt',
   mediaRender: 'media:render',
   mediaExportMedia: 'media:exportMedia',
+  mediaLosslessPlan: 'media:losslessPlan',
+  mediaExportLossless: 'media:exportLossless',
   mediaPlayableUrl: 'media:playableUrl',
   mediaParseSubtitle: 'media:parseSubtitle',
   mediaOpenSubtitleFile: 'media:openSubtitleFile',

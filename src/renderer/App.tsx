@@ -531,17 +531,21 @@ export function App() {
   );
 
   const handleExportMedia = useCallback(
-    async (category: 'video' | 'audio', preset: MediaExportPreset) => {
+    async (category: 'video' | 'audio', preset: MediaExportPreset, lossless = false) => {
       if (!s.sourcePath || exporting) return;
       const rev = useApp.getState().sourceRevision;
       setExporting(true);
       try {
-        const res = await window.api.media.exportMedia(s.sourcePath, category, preset, {
+        const clipOpts = {
           ...s.clip,
           ranges: multiSegment ? editRanges : undefined,
           subtitles: s.subtitles.length ? s.subtitles : undefined,
           subtitleStyle: s.subtitles.length ? s.subtitleStyle : undefined,
-        });
+        };
+        const res =
+          lossless && window.api.media.exportLossless
+            ? await window.api.media.exportLossless(s.sourcePath, clipOpts)
+            : await window.api.media.exportMedia(s.sourcePath, category, preset, clipOpts);
         if (!res.ok) throw new Error(res.error);
         if (!res.data) return; // 用户取消保存对话框
         if (rev !== useApp.getState().sourceRevision) return;
@@ -559,7 +563,14 @@ export function App() {
           res.data.bytes >= 1048576
             ? `${(res.data.bytes / 1048576).toFixed(1)} MB`
             : `${Math.max(1, Math.round(res.data.bytes / 1024))} KB`;
-        toast('ok', `导出完成 ${sizeStr}`);
+        const lossInfo = res.data as { plan?: { segments: { start: number; end: number }[] }; srtPath?: string };
+        const plan = lossInfo.plan ?? null;
+        toast(
+          'ok',
+          plan
+            ? `无损导出完成 ${sizeStr} · 实际 ${plan.segments.map((g) => g.start.toFixed(2) + '–' + g.end.toFixed(2) + 's').join('、')}${lossInfo.srtPath ? '（已附带对齐后的 SRT）' : ''}`
+            : `导出完成 ${sizeStr}`
+        );
       } catch (e) {
         toast('err', e instanceof Error ? e.message : String(e));
       } finally {
