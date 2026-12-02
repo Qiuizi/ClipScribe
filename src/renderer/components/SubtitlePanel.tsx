@@ -2,7 +2,8 @@
  * 字幕页：本地转写、逐句编辑、选区内标记。文字导出走统一对话框。
  */
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Scissors, Sparkles, Trash2 } from 'lucide-react';
+import { Button } from './ui';
 import { mapSegmentsToClip } from '@shared/exportFormat';
 import { Disclosure, Select, Textarea, Toggle } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
@@ -63,6 +64,11 @@ export function SubtitlePanel({
   clipStart,
   clipEnd,
   usingFaster,
+  removed = [],
+  onCutCues,
+  onSuggestCuts,
+  suggesting = false,
+  canSuggest = false,
 }: {
   cues: SubtitleCueDto[];
   onCues: (c: SubtitleCueDto[]) => void;
@@ -92,22 +98,32 @@ export function SubtitlePanel({
   clipStart: number;
   clipEnd: number;
   usingFaster: boolean;
+  /** 已从成片里剪掉的原片区间：整句落在里面的字幕显示为删除线 */
+  removed?: { start: number; end: number }[];
+  /** 按文字剪：把这些字幕句对应的原片区间从成片里删掉 */
+  onCutCues?: (indexes: number[]) => void;
+  onSuggestCuts?: () => void;
+  suggesting?: boolean;
+  canSuggest?: boolean;
 }) {
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const isCut = (c: SubtitleCueDto) => removed.some((r) => c.start >= r.start - 0.02 && c.end <= r.end + 0.02);
+  const pickedList = [...picked].filter((i) => i < cues.length && !isCut(cues[i]));
   const [editing, setEditing] = useState<number | null>(null);
   const total = cues.length;
-  const inCount = mapSegmentsToClip(cues, clipStart, clipEnd, 1).length;
+  const inCount = cues.filter((c) => c.end > clipStart && c.start < clipEnd && !isCut(c)).length;
 
   const generateTitle = !douyinSource
-    ? '仅抖音来源可用。这一步只把抖音作品的标题和描述发给 DeepSeek 生成字幕，不读取音频。'
+    ? '仅抖音来源可用。这一步只把抖音作品的标题和描述发给 AI 模型 生成字幕，不读取音频。'
     : !hasKey
-      ? '需要先在设置里填写 DeepSeek API Key。仅抖音来源可用，且不读取音频。'
+      ? '需要先在设置里配置 AI 模型。仅抖音来源可用，且不读取音频。'
       : '用这条抖音作品的标题和描述生成字幕，不读取音频。仅抖音来源可用。';
 
   const polishTitle = !hasKey
-    ? '需要先在设置里填写 DeepSeek API Key。校对只发送已有字幕文字，不读取音频。'
+    ? '需要先在设置里配置 AI 模型。校对只发送已有字幕文字，不读取音频。'
     : cues.length === 0
       ? '需要已有字幕。校对只发送字幕文字，不读取音频。'
-      : '把已有字幕文字发给 DeepSeek 修正错别字，不读取音频。';
+      : '把已有字幕文字发给 AI 模型 修正错别字，不读取音频。';
 
   const transcribeTitle = !asrReady
     ? usingFaster
@@ -195,7 +211,7 @@ export function SubtitlePanel({
         </div>
         <p className="mt-2 text-[12px] leading-relaxed text-fg-subtle">
           {douyinSource
-            ? '「用标题生成字幕」只把抖音作品的标题和描述发给 DeepSeek，不读取音频。仅抖音来源可用。'
+            ? '「用标题生成字幕」只把抖音作品的标题和描述发给 AI 模型，不读取音频。仅抖音来源可用。'
             : '「用标题生成字幕」仅抖音来源可用：它不读取音频，只根据作品标题和描述生成。本地文件请用语音转写或导入 SRT。'}
         </p>
 
@@ -238,6 +254,39 @@ export function SubtitlePanel({
           <p className="px-4 py-8 text-center text-[12.5px] leading-relaxed text-fg-subtle">导入 SRT，或用本地语音转写生成</p>
         ) : (
           <>
+            {onCutCues && (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2" data-testid="text-cut-bar">
+                <span className="mr-auto text-[12px] text-fg-subtle">
+                  按文字剪{pickedList.length ? <>：已选 <span className="tnum">{pickedList.length}</span> 句</> : '：勾选句子后剪掉'}
+                </span>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  icon={<Scissors size={12} aria-hidden />}
+                  disabled={!pickedList.length}
+                  onClick={() => {
+                    onCutCues(pickedList);
+                    setPicked(new Set());
+                  }}
+                  title="把勾选的句子对应的画面和声音从成片里剪掉（可撤销）"
+                >
+                  剪掉选中句
+                </Button>
+                {onSuggestCuts && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Sparkles size={12} aria-hidden />}
+                    disabled={!canSuggest || suggesting}
+                    loading={suggesting}
+                    onClick={onSuggestCuts}
+                    title={canSuggest ? '让 AI 模型挑出口头禅、重复和废话，确认后才会删' : '需要先在设置里配置 AI 模型'}
+                  >
+                    AI 建议删句
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="flex items-center justify-between px-4 pt-2.5 pb-1 text-[12px] text-fg-subtle">
               <span>
                 <span className="tnum">{total}</span> 条字幕
@@ -251,28 +300,60 @@ export function SubtitlePanel({
               {cues.map((c, i) => {
                 const inside = c.end > clipStart && c.start < clipEnd;
                 const open = editing === i;
+                const cut = isCut(c);
                 return (
                   <div
                     key={`${i}-${c.start}`}
-                    className={`grid grid-cols-[84px_minmax(0,1fr)] gap-2.5 border-l-2 py-2 pr-4 pl-3.5 ${
+                    className={`grid grid-cols-[100px_minmax(0,1fr)] gap-2.5 border-l-2 py-2 pr-4 pl-3.5 ${
                       open ? 'border-accent bg-surface-2' : inside ? 'border-accent-line' : 'border-transparent'
                     }`}
                   >
-                    <span className={`tnum pt-0.5 text-[11.5px] ${inside ? 'text-fg-muted' : 'text-fg-subtle'}`}>{fmtTimeDec(c.start)}</span>
+                    <span className={`tnum flex items-start gap-1.5 pt-0.5 text-[11.5px] ${inside ? 'text-fg-muted' : 'text-fg-subtle'}`}>
+                      {onCutCues && (
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 accent-[var(--accent)]"
+                          aria-label={`选中第 ${i + 1} 句`}
+                          disabled={cut}
+                          checked={picked.has(i) && !cut}
+                          onChange={(e) =>
+                            setPicked((prev) => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(i);
+                              else next.delete(i);
+                              return next;
+                            })
+                          }
+                        />
+                      )}
+                      {fmtTimeDec(c.start)}
+                    </span>
                     <div className="min-w-0">
                       <div className="flex items-start gap-1">
                         <button
                           type="button"
                           onClick={() => setEditing(open ? null : i)}
-                          className={`truncate text-left text-[13.5px] leading-relaxed ${inside || open ? 'text-fg' : 'text-fg-subtle'}`}
+                          className={`truncate text-left text-[13.5px] leading-relaxed ${cut ? 'text-fg-subtle line-through' : inside || open ? 'text-fg' : 'text-fg-subtle'}`}
+                          title={cut ? '这句已从成片里剪掉（Ctrl+Z 撤销）' : undefined}
                         >
                           {c.text}
                         </button>
+                        {onCutCues && !cut && (
+                          <button
+                            type="button"
+                            onClick={() => onCutCues([i])}
+                            className="shrink-0 rounded p-0.5 text-fg-subtle hover:text-accent"
+                            title="从成片里剪掉这句"
+                            aria-label="剪掉这句"
+                          >
+                            <Scissors size={12} aria-hidden />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onCues(cues.filter((_, j) => j !== i))}
                           className="shrink-0 rounded p-0.5 text-fg-subtle hover:text-danger"
-                          title="删除"
+                          title="只删字幕文字，不剪画面"
                           aria-label="删除这句字幕"
                         >
                           <Trash2 size={12} aria-hidden />

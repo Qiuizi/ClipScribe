@@ -28,8 +28,10 @@ import { ChromeBrowserSession } from './core/chrome-session.js';
 import { downloadFile, pickBestCandidate } from './core/downloader.js';
 import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
-import { chat, testConnection, DEFAULT_DEEPSEEK_CONFIG } from './core/deepseek.js';
-import { runAiTask } from './core/ai.js';
+import { chat, testConnection, DEFAULT_AI_CONFIG } from './core/llm.js';
+import { runAiTask, suggestCuts } from './core/ai.js';
+import { autosaveFile, isProjectPath, listRecent, readProjectText, rememberRecent, writeAtomic } from './core/projects.js';
+import { PROJECT_EXT } from '../shared/project.js';
 import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
@@ -587,7 +589,7 @@ function registerIpc(): void {
   handle(IPC.aiTest, async () => {
     const s = loadSettings();
     try {
-      const r = await testConnection({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek });
+      const r = await testConnection({ ...DEFAULT_AI_CONFIG, ...s.ai });
       return r.ok
         ? { ok: true as const, data: { message: r.message, latencyMs: r.latencyMs } }
         : { ok: false as const, error: r.message };
@@ -599,7 +601,7 @@ function registerIpc(): void {
   handle(IPC.aiChat, async (_e, messages: { role: any; content: string }[]) => {
     try {
       const s = loadSettings();
-      const r = await chat({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek }, messages as any);
+      const r = await chat({ ...DEFAULT_AI_CONFIG, ...s.ai }, messages as any);
       return { ok: true as const, data: { content: r.content } };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
@@ -610,13 +612,96 @@ function registerIpc(): void {
     const t = taskManager.create('ai', 'AI 生成中', { progressKnown: false, stage: 'AI 生成中' });
     try {
       const s = loadSettings();
-      const r = await runAiTask({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek }, task as any, payload as any);
+      const r = await runAiTask({ ...DEFAULT_AI_CONFIG, ...s.ai }, task as any, payload as any);
       taskManager.succeed(t.id, 'AI 生成完成');
       return { ok: true as const, data: { content: r.content } };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       taskManager.fail(t.id, msg);
       return { ok: false as const, error: msg };
+    }
+  });
+
+  handle(IPC.aiSuggestCuts, async (_e, cues: { index: number; text: string }[]) => {
+    const t = taskManager.create('ai', 'AI 正在找可删的句子', { progressKnown: false, stage: 'AI 分析中' });
+    try {
+      if (!Array.isArray(cues) || !cues.length) throw new Error('还没有字幕，先转写或导入 SRT');
+      const s = loadSettings();
+      const list = await suggestCuts({ ...DEFAULT_AI_CONFIG, ...s.ai }, cues.slice(0, 1500));
+      taskManager.succeed(t.id, `AI 建议删除 ${list.length} 句`);
+      return { ok: true as const, data: list };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      taskManager.fail(t.id, msg);
+      return { ok: false as const, error: msg };
+    }
+  });
+
+  // ---------------- 项目文件 ----------------
+  handle(IPC.projectSave, async (_e, filePath: string | null, json: string) => {
+    try {
+      let target = filePath;
+      if (!target) {
+        const res = await dialog.showSaveDialog(mainWindow!, {
+          title: '保存项目',
+          defaultPath: path.join(outputDir(), '未命名项目.' + PROJECT_EXT),
+          filters: [{ name: 'ClipScribe 项目', extensions: [PROJECT_EXT] }],
+        });
+        if (res.canceled || !res.filePath) return { ok: true as const, data: null };
+        target = res.filePath;
+        if (path.extname(target).toLowerCase() !== '.' + PROJECT_EXT) target += '.' + PROJECT_EXT;
+      }
+      if (!isProjectPath(target)) throw new Error('项目文件必须以 .' + PROJECT_EXT + ' 结尾');
+      if (typeof json !== 'string' || json.length > 50 * 1024 * 1024) throw new Error('项目内容无效');
+      writeAtomic(target, json);
+      rememberRecent(target);
+      return { ok: true as const, data: target };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  handle(IPC.projectOpen, async (_e, filePath?: string | null) => {
+    try {
+      let target = filePath || null;
+      if (!target) {
+        const res = await dialog.showOpenDialog(mainWindow!, {
+          title: '打开项目',
+          properties: ['openFile'],
+          filters: [{ name: 'ClipScribe 项目', extensions: [PROJECT_EXT] }],
+        });
+        if (res.canceled || !res.filePaths[0]) return { ok: true as const, data: null };
+        target = res.filePaths[0];
+      }
+      if (!isProjectPath(target)) throw new Error('请选择 .' + PROJECT_EXT + ' 项目文件');
+      if (!fs.existsSync(target)) throw new Error('项目文件不存在：' + target);
+      const text = readProjectText(target);
+      rememberRecent(target);
+      return { ok: true as const, data: { filePath: target, text } };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  handle(IPC.projectRecent, () => listRecent());
+
+  handle(IPC.projectAutosave, (_e, json: string) => {
+    if (typeof json !== 'string' || json.length > 50 * 1024 * 1024) return;
+    // 传空串表示内容已经存进项目文件，清掉自动保存
+    if (!json) {
+      fs.rmSync(autosaveFile(), { force: true });
+      return;
+    }
+    writeAtomic(autosaveFile(), json);
+  });
+
+  handle(IPC.projectReadAutosave, () => {
+    try {
+      const f = autosaveFile();
+      if (!fs.existsSync(f)) return null;
+      return { text: readProjectText(f), savedAt: fs.statSync(f).mtimeMs };
+    } catch {
+      return null;
     }
   });
 

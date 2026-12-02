@@ -27,6 +27,8 @@ export interface VideoDetailDto {
 export interface ClipOptionsDto {
   start?: number;
   end?: number;
+  /** 多片段：按顺序拼接的原片区间（已和入点/出点求交）。有值时优先于 start/end */
+  ranges?: { start: number; end: number }[];
   aspect: 'origin' | 'vertical' | 'horizontal' | 'square';
   blurredBackground?: boolean;
   speed?: number;
@@ -71,7 +73,8 @@ export interface AppSettings {
   asrEngine: 'cpp' | 'faster';
   pythonPath: string;
   modelPath: string;
-  deepseek: {
+  /** AI 模型（OpenAI 兼容接口）。apiKey 发给渲染进程时只是占位符 */
+  ai: {
     apiKey: string;
     baseUrl: string;
     model: string;
@@ -182,7 +185,20 @@ export interface DyVideoApi {
     /** 弹出文件选择框选择 SRT */
     openSubtitleFile(): Promise<string | null>;
   };
+  project: {
+    /** 保存项目；filePath 为空时弹出另存为。取消返回 null */
+    save(filePath: string | null, json: string): Promise<ApiResult<string | null>>;
+    /** 打开项目；filePath 为空时弹出选择框。取消返回 null */
+    open(filePath?: string | null): Promise<ApiResult<{ filePath: string; text: string } | null>>;
+    recent(): Promise<RecentProjectDto[]>;
+    /** 自动保存（没有项目路径时写到用户目录） */
+    autosave(json: string): Promise<void>;
+    /** 上次自动保存的内容（没有返回 null） */
+    readAutosave(): Promise<{ text: string; savedAt: number } | null>;
+  };
   ai: {
+    /** 让模型挑出可以删掉的字幕句（废话、重复），只返回建议，不改任何东西 */
+    suggestCuts(cues: { index: number; text: string }[]): Promise<ApiResult<AiCutSuggestionDto[]>>;
     test(): Promise<ApiResult<{ message: string; latencyMs: number }>>;
     chat(messages: { role: 'system' | 'user' | 'assistant'; content: string }[]): Promise<ApiResult<{ content: string }>>;
     /** 预置能力：生成标题/话题、字幕断句、视频摘要 */
@@ -211,6 +227,18 @@ export interface DyVideoApi {
       name: string
     ): Promise<ApiResult<{ filePath: string; bytes: number }>>;
   };
+}
+
+export interface RecentProjectDto {
+  path: string;
+  name: string;
+  savedAt: number;
+}
+
+export interface AiCutSuggestionDto {
+  /** 字幕序号（从 1 开始，对应传入的 index） */
+  index: number;
+  reason: string;
 }
 
 export interface HotVideoDto {
@@ -280,6 +308,12 @@ export const IPC = {
   mediaParseSubtitle: 'media:parseSubtitle',
   mediaOpenSubtitleFile: 'media:openSubtitleFile',
   aiTest: 'ai:test',
+  aiSuggestCuts: 'ai:suggestCuts',
+  projectSave: 'project:save',
+  projectOpen: 'project:open',
+  projectRecent: 'project:recent',
+  projectAutosave: 'project:autosave',
+  projectReadAutosave: 'project:readAutosave',
   aiChat: 'ai:chat',
   aiGenerate: 'ai:generate',
   tasksList: 'tasks:list',
