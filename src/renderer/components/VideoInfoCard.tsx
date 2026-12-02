@@ -1,13 +1,13 @@
 /**
- * 视频信息卡 —— 解析结果展示
+ * 抖音作品信息。放在「AI 助手」页顶部，和下载原片一起。
  */
 import { Download, Heart, MessageCircle, Share2, Star, User } from 'lucide-react';
-import { Badge, Button } from './ui';
+import { Button } from './ui';
 import type { VideoDetailDto } from '@shared/ipc';
 
 function fmtCount(n: number): string {
-  if (n >= 10000) return `${(n / 10000).toFixed(1)}w`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}千`;
   return String(n);
 }
 
@@ -30,64 +30,49 @@ export function VideoInfoCard({
   const qualities = [...new Set(detail.candidates.map((c) => c.quality).filter(Boolean))];
 
   return (
-    <div className="panel overflow-hidden">
-      <div className="flex gap-3.5 p-3.5">
-        {detail.cover && (
-          <img
-            src={detail.cover}
-            alt=""
-            className="h-[104px] w-[58px] shrink-0 rounded-lg border border-border object-cover"
-          />
-        )}
-
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <p className="line-clamp-2 text-[13px] leading-relaxed text-fg">{detail.desc || '(无描述)'}</p>
-
-          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-fg-subtle">
-            <span className="inline-flex items-center gap-1.5">
-              <User size={12} />
-              {detail.author || '未知作者'}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Heart size={12} />
-              {fmtCount(detail.stats.likes)}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <MessageCircle size={12} />
-              {fmtCount(detail.stats.comments)}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Star size={12} />
-              {fmtCount(detail.stats.collects)}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Share2 size={12} />
-              {fmtCount(detail.stats.shares)}
-            </span>
-            <span className="font-mono">{fmtDuration(detail.duration)}</span>
-          </div>
-
-          {qualities.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {qualities.slice(0, 5).map((q) => (
-                <Badge key={q} tone="neutral">
-                  {q.replace(/normal_/, '')}
-                </Badge>
-              ))}
-            </div>
-          )}
+    <div className="border-b border-line px-4 py-3.5">
+      <div className="flex gap-3">
+        {detail.cover && <img src={detail.cover} alt="" className="h-[88px] w-[50px] shrink-0 rounded-md object-cover" />}
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[13px] leading-relaxed text-fg">{detail.desc || '（无描述）'}</p>
+          <p className="mt-1.5 text-[12.5px] font-medium text-fg">{detail.author || '未知作者'}</p>
         </div>
       </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-border bg-surface-2/40 px-3.5 py-2.5">
-        <span className="font-mono text-[11px] text-fg-subtle">ID {detail.awemeId}</span>
-        <Button
-          variant={downloaded ? 'secondary' : 'primary'}
-          onClick={onDownload}
-          loading={downloading}
-          disabled={downloaded}
-          icon={<Download size={14} />}
-        >
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-subtle">
+        <span className="inline-flex items-center gap-1">
+          <User size={12} aria-hidden />
+          {detail.author || '未知作者'}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Heart size={12} aria-hidden />
+          {fmtCount(detail.stats.likes)}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <MessageCircle size={12} aria-hidden />
+          {fmtCount(detail.stats.comments)}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Star size={12} aria-hidden />
+          {fmtCount(detail.stats.collects)}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Share2 size={12} aria-hidden />
+          {fmtCount(detail.stats.shares)}
+        </span>
+        <span className="tnum">{fmtDuration(detail.duration)}</span>
+      </div>
+      {qualities.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {qualities.slice(0, 5).map((q) => (
+            <span key={q} className="rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-fg-muted">
+              {q.replace(/normal_/, '')}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <span className="tnum text-[11.5px] text-fg-subtle">ID {detail.awemeId}</span>
+        <Button variant={downloaded ? 'quiet' : 'primary'} size="sm" onClick={onDownload} loading={downloading} disabled={downloaded} icon={<Download size={14} aria-hidden />}>
           {downloaded ? '已下载' : '下载原片'}
         </Button>
       </div>

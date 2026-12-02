@@ -1,10 +1,12 @@
 /**
- * 字幕编辑面板 —— 导入 / 编辑 / 样式 / 烧录
+ * 字幕页：本地转写、逐句编辑、选区内标记。文字导出走统一对话框。
  */
 import { useState } from 'react';
-import { Captions, Download, FileUp, Mic, Save, Sparkles, Trash2, Wand2 } from 'lucide-react';
-import { Button, Field, Select, Textarea, Toggle } from './ui';
-import type { SubtitleCueDto, AsrLanguage, TranscriptFormat } from '@shared/ipc';
+import { Trash2 } from 'lucide-react';
+import { mapSegmentsToClip } from '@shared/exportFormat';
+import { Disclosure, Select, Textarea, Toggle } from './ui';
+import { fmtTimeDec } from './VideoPlayer';
+import type { SubtitleCueDto, AsrLanguage } from '@shared/ipc';
 
 export interface SubtitleStyleDto {
   fontFamily: string;
@@ -30,13 +32,14 @@ export const DEFAULT_STYLE: SubtitleStyleDto = {
   bold: true,
 };
 
+const ALIGN_LABEL = { bottom: '底部', middle: '居中', top: '顶部' } as const;
+
 export function SubtitlePanel({
   cues,
   onCues,
   style,
   onStyle,
   onPickFile,
-  onOpenExport,
   onCopy,
   language,
   setLanguage,
@@ -44,10 +47,12 @@ export function SubtitlePanel({
   onGenerate,
   generating,
   canGenerate,
+  douyinSource,
+  hasKey,
   onTranscribe,
   transcribing,
   asrReady,
-  hasVideo,
+  hasAudio,
   onPolish,
   polishing,
   canPolish,
@@ -55,13 +60,15 @@ export function SubtitlePanel({
   asrModelName,
   onDownloadModel,
   downloadingModel,
+  clipStart,
+  clipEnd,
+  usingFaster,
 }: {
   cues: SubtitleCueDto[];
   onCues: (c: SubtitleCueDto[]) => void;
   style: SubtitleStyleDto;
   onStyle: (p: Partial<SubtitleStyleDto>) => void;
   onPickFile: () => void;
-  onOpenExport: (format: TranscriptFormat) => void;
   onCopy: (format: 'copy' | 'copyAi') => void;
   language: AsrLanguage;
   setLanguage: (value: AsrLanguage) => void;
@@ -69,10 +76,12 @@ export function SubtitlePanel({
   onGenerate: () => void;
   generating: boolean;
   canGenerate: boolean;
+  douyinSource: boolean;
+  hasKey: boolean;
   onTranscribe: () => void;
   transcribing: boolean;
   asrReady: boolean;
-  hasVideo: boolean;
+  hasAudio: boolean;
   onPolish: () => void;
   polishing: boolean;
   canPolish: boolean;
@@ -80,191 +89,249 @@ export function SubtitlePanel({
   asrModelName: string | null;
   onDownloadModel: (name: string) => void;
   downloadingModel: string | null;
+  clipStart: number;
+  clipEnd: number;
+  usingFaster: boolean;
 }) {
   const [editing, setEditing] = useState<number | null>(null);
-
-  const [format, setFormat] = useState<TranscriptFormat>('srt');
   const total = cues.length;
+  const inCount = mapSegmentsToClip(cues, clipStart, clipEnd, 1).length;
+
+  const generateTitle = !douyinSource
+    ? '仅抖音来源可用。这一步只把抖音作品的标题和描述发给 DeepSeek 生成字幕，不读取音频。'
+    : !hasKey
+      ? '需要先在设置里填写 DeepSeek API Key。仅抖音来源可用，且不读取音频。'
+      : '用这条抖音作品的标题和描述生成字幕，不读取音频。仅抖音来源可用。';
+
+  const polishTitle = !hasKey
+    ? '需要先在设置里填写 DeepSeek API Key。校对只发送已有字幕文字，不读取音频。'
+    : cues.length === 0
+      ? '需要已有字幕。校对只发送字幕文字，不读取音频。'
+      : '把已有字幕文字发给 DeepSeek 修正错别字，不读取音频。';
+
+  const transcribeTitle = !asrReady
+    ? usingFaster
+      ? '请在设置中检查 Faster-Whisper 的 Python 路径和模型目录'
+      : '模型还没下载，请先在下面选择一个'
+    : !hasAudio
+      ? '当前素材没有可转写的音轨'
+      : cues.length > 0
+        ? '重新做本地语音转写'
+        : '本地语音转写';
+
+  const styleSummary = [
+    style.fontFamily === 'Microsoft YaHei' ? '微软雅黑' : style.fontFamily,
+    String(style.fontSize),
+    ALIGN_LABEL[style.alignment],
+    style.bold ? '加粗' : '常规',
+  ].join(' · ');
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
-        <Field label="识别语言"><Select value={language} onChange={setLanguage} options={[
-          { value: 'auto', label: '自动检测' }, { value: 'zh', label: '中文' }, { value: 'en', label: '英文' }]} /></Field>
-        <div className="flex gap-1.5">
-          <Button size="sm" variant="secondary" icon={<FileUp size={13} />} onClick={onPickFile}>
-            导入 SRT
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Mic size={13} />}
+      <div className="shrink-0 border-b border-line px-4 py-3.5">
+        <div className="flex items-center gap-2">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">识别语言</span>
+            <span className="flex h-8 items-center rounded-md bg-surface-2 px-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--line)]">
+              <span className="shrink-0 text-fg-subtle">识别语言：</span>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as AsrLanguage)}
+                className="min-w-0 flex-1 bg-transparent"
+              >
+                <option value="auto" className="bg-surface">自动检测</option>
+                <option value="zh" className="bg-surface">中文</option>
+                <option value="en" className="bg-surface">英文</option>
+              </select>
+            </span>
+          </label>
+          <button
+            type="button"
             onClick={onTranscribe}
-            loading={transcribing}
-            disabled={!asrReady || !hasVideo}
-            title={asrReady ? '本地语音转写' : '未安装 ASR 引擎或模型'}
+            disabled={!asrReady || !hasAudio || transcribing}
+            title={transcribeTitle}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--line)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            语音转写
-          </Button>
-          {transcribing && <Button size="sm" onClick={onCancel}>取消转写</Button>}
+            {cues.length > 0 ? '重新转写' : '语音转写'}
+          </button>
+          {transcribing && (
+            <button type="button" onClick={onCancel} className="h-8 shrink-0 rounded-md px-2 text-[12.5px] text-fg-muted">
+              取消转写
+            </button>
+          )}
         </div>
 
-        <div className="flex gap-1.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Wand2 size={13} />}
+        <div className="mt-2.5 -ml-2 flex flex-wrap items-center">
+          <button type="button" onClick={onPickFile} className="h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg">
+            导入 SRT
+          </button>
+          <button
+            type="button"
             onClick={onGenerate}
-            loading={generating}
-            disabled={!canGenerate}
+            disabled={!canGenerate || generating}
+            title={generateTitle}
+            className="h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
           >
-            AI 断句
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Sparkles size={13} />}
+            {generating ? '正在生成…' : '用标题生成字幕'}
+          </button>
+          <button
+            type="button"
             onClick={onPolish}
-            loading={polishing}
-            disabled={!canPolish}
-            title={canPolish ? '用大模型校正识别错别字' : '需要已有字幕且配置了 DeepSeek'}
+            disabled={!canPolish || polishing}
+            title={polishTitle}
+            className="h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
           >
-            AI 校对
-          </Button>
+            {polishing ? '正在校对…' : 'AI 校对'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onCopy('copy')}
+            disabled={!total}
+            title="复制全部字幕的纯文本。带时间戳的稿件从右上角「导出」的文本页复制。"
+            className="ml-auto h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-45"
+          >
+            复制全文
+          </button>
         </div>
-        <div className="flex items-center gap-1.5">
-          <Select value={format} onChange={setFormat} options={[
-            { value: 'srt', label: 'SRT' }, { value: 'txt', label: 'TXT' },
-            { value: 'markdown', label: 'Markdown' }, { value: 'aiMarkdown', label: 'AI Markdown' }]} />
-          <Button size="sm" icon={<Save size={13} />} onClick={() => onOpenExport(format)} disabled={!total}>导出…</Button>
-          <Button size="sm" onClick={() => onCopy(format === 'aiMarkdown' ? 'copyAi' : 'copy')} disabled={!total}>{format === 'aiMarkdown' ? '复制 AI 稿' : '复制'}</Button>
-        </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-fg-subtle">
+          {douyinSource
+            ? '「用标题生成字幕」只把抖音作品的标题和描述发给 DeepSeek，不读取音频。仅抖音来源可用。'
+            : '「用标题生成字幕」仅抖音来源可用：它不读取音频，只根据作品标题和描述生成。本地文件请用语音转写或导入 SRT。'}
+        </p>
 
-        {!asrReady && asrModels.length === 0 && <p className="text-xs text-warn">请在设置中检查转写引擎与模型路径。</p>}
-        {!asrReady && asrModels.length > 0 && (
-          <div className="space-y-2 rounded-lg border border-warn/25 bg-warn/6 p-2.5">
-            <p className="text-[11px] leading-relaxed text-warn">
-              语音转写需要本地 ASR 引擎与模型。引擎已内置，还需下载一个识别模型：
-            </p>
-            <div className="space-y-1">
-              {asrModels.map((m) => (
-                <button
-                  key={m.name}
-                  type="button"
-                  disabled={downloadingModel !== null}
-                  onClick={() => onDownloadModel(m.name)}
-                  className="flex w-full items-center gap-2 rounded-md border border-border bg-surface-2 px-2 py-1.5 text-left transition-colors hover:border-brand/40 disabled:opacity-50"
-                >
-                  <Download size={12} className="shrink-0 text-fg-subtle" />
-                  <span className="flex-1">
-                    <span className="block text-[11px] text-fg">{m.label}</span>
-                    <span className="block text-[10px] text-fg-subtle">
-                      {(m.size / 1048576).toFixed(0)} MB · {m.note}
-                    </span>
+        {!asrReady && !usingFaster && asrModels.length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            <p className="text-[12.5px] leading-relaxed text-fg-muted">语音转写在这台电脑上完成。引擎已内置，还需下载一个模型：</p>
+            {asrModels.map((m) => (
+              <button
+                key={m.name}
+                type="button"
+                disabled={downloadingModel !== null}
+                onClick={() => onDownloadModel(m.name)}
+                className="flex w-full items-center gap-2 rounded-md bg-surface-2 px-2.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] disabled:opacity-50"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12.5px] text-fg">{m.label}</span>
+                  <span className="block text-[12px] text-fg-subtle">
+                    {(m.size / 1048576).toFixed(0)} MB · {m.note}
                   </span>
-                  {downloadingModel === m.name && (
-                    <span className="font-mono text-[10px] text-brand">下载中…</span>
-                  )}
-                </button>
-              ))}
-            </div>
-            {asrModels.length === 0 && (
-              <p className="text-[10px] text-fg-subtle">未获取到模型列表</p>
-            )}
+                </span>
+                {downloadingModel === m.name && <span className="tnum text-[12px] text-accent">下载中…</span>}
+              </button>
+            ))}
           </div>
         )}
-
+        {!asrReady && (usingFaster || asrModels.length === 0) && (
+          <p className="mt-3 text-[12.5px] text-fg-muted">请在设置中检查转写引擎与模型路径。</p>
+        )}
         {asrReady && (
-          <p className="rounded-md border border-border bg-surface-2 px-2 py-1 text-[10px] text-fg-subtle">
-            ASR 已就绪 · {asrModelName}
+          <p className="mt-2.5 flex items-center gap-1.5 text-[12px] text-fg-subtle">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-ok" />
+            本地转写 · {asrModelName ?? '已就绪'}
+            {language === 'zh' ? ' · 中文' : language === 'en' ? ' · 英文' : ''}
           </p>
         )}
+      </div>
 
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {total === 0 ? (
-          <p className="py-6 text-center text-[11px] leading-relaxed text-fg-subtle">
-            导入 SRT 字幕，或用本地语音转写生成
-          </p>
+          <p className="px-4 py-8 text-center text-[12.5px] leading-relaxed text-fg-subtle">导入 SRT，或用本地语音转写生成</p>
         ) : (
           <>
-            <div className="text-[11px] text-fg-subtle">
-              共 <span className="font-mono text-fg-muted">{total}</span> 条字幕
+            <div className="flex items-center justify-between px-4 pt-2.5 pb-1 text-[12px] text-fg-subtle">
+              <span>
+                <span className="tnum">{total}</span> 条字幕
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <i className="inline-block h-3 w-0.5 bg-accent" />
+                选区内 <span className="tnum">{inCount}</span> 条
+              </span>
             </div>
-            <div className="space-y-1">
-              {cues.map((c, i) => (
-                <div
-                  key={i}
-                  className="group rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 transition-colors hover:border-border-strong"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-fg-subtle">
-                      {fmt(c.start)} → {fmt(c.end)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setEditing(editing === i ? null : i)}
-                      className="flex-1 truncate text-left text-[12px] text-fg-muted hover:text-fg"
-                    >
-                      {c.text}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onCues(cues.filter((_, j) => j !== i))}
-                      className="rounded p-1 text-fg-subtle opacity-0 transition-opacity hover:text-danger group-hover:opacity-100"
-                      title="删除"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                  {editing === i && (
-                    <div className="mt-1.5 space-y-1.5">
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <input
-                          type="number"
-                          step={0.1}
-                          value={Number(c.start.toFixed(2))}
-                          onChange={(e) => {
-                            const next = [...cues];
-                            next[i] = { ...c, start: Number(e.target.value) };
-                            onCues(next);
-                          }}
-                          className="h-7 rounded border border-border bg-bg/60 px-1.5 font-mono text-[11px] focus:border-brand focus:outline-none"
-                        />
-                        <input
-                          type="number"
-                          step={0.1}
-                          value={Number(c.end.toFixed(2))}
-                          onChange={(e) => {
-                            const next = [...cues];
-                            next[i] = { ...c, end: Number(e.target.value) };
-                            onCues(next);
-                          }}
-                          className="h-7 rounded border border-border bg-bg/60 px-1.5 font-mono text-[11px] focus:border-brand focus:outline-none"
-                        />
+            <div>
+              {cues.map((c, i) => {
+                const inside = c.end > clipStart && c.start < clipEnd;
+                const open = editing === i;
+                return (
+                  <div
+                    key={`${i}-${c.start}`}
+                    className={`grid grid-cols-[84px_minmax(0,1fr)] gap-2.5 border-l-2 py-2 pr-4 pl-3.5 ${
+                      open ? 'border-accent bg-surface-2' : inside ? 'border-accent-line' : 'border-transparent'
+                    }`}
+                  >
+                    <span className={`tnum pt-0.5 text-[11.5px] ${inside ? 'text-fg-muted' : 'text-fg-subtle'}`}>{fmtTimeDec(c.start)}</span>
+                    <div className="min-w-0">
+                      <div className="flex items-start gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditing(open ? null : i)}
+                          className={`truncate text-left text-[13.5px] leading-relaxed ${inside || open ? 'text-fg' : 'text-fg-subtle'}`}
+                        >
+                          {c.text}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onCues(cues.filter((_, j) => j !== i))}
+                          className="shrink-0 rounded p-0.5 text-fg-subtle hover:text-danger"
+                          title="删除"
+                          aria-label="删除这句字幕"
+                        >
+                          <Trash2 size={12} aria-hidden />
+                        </button>
                       </div>
-                      <Textarea
-                        value={c.text}
-                        rows={2}
-                        onChange={(v) => {
-                          const next = [...cues];
-                          next[i] = { ...c, text: v };
-                          onCues(next);
-                        }}
-                      />
+                      {open && (
+                        <div className="mt-2">
+                          <div className="mb-2 flex gap-1.5">
+                            <input
+                              type="number"
+                              step={0.1}
+                              value={Number(c.start.toFixed(2))}
+                              onChange={(e) => {
+                                const next = [...cues];
+                                next[i] = { ...c, start: Number(e.target.value) };
+                                onCues(next);
+                              }}
+                              className="tnum h-7 min-w-0 flex-1 rounded bg-bg px-2 text-[12px] shadow-[inset_0_0_0_1px_var(--line-strong)]"
+                            />
+                            <input
+                              type="number"
+                              step={0.1}
+                              value={Number(c.end.toFixed(2))}
+                              onChange={(e) => {
+                                const next = [...cues];
+                                next[i] = { ...c, end: Number(e.target.value) };
+                                onCues(next);
+                              }}
+                              className="tnum h-7 min-w-0 flex-1 rounded bg-bg px-2 text-[12px] shadow-[inset_0_0_0_1px_var(--line-strong)]"
+                            />
+                          </div>
+                          <Textarea
+                            value={c.text}
+                            rows={2}
+                            onChange={(v) => {
+                              const next = [...cues];
+                              next[i] = { ...c, text: v };
+                              onCues(next);
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
+      </div>
 
-        {total > 0 && (
-          <section className="space-y-2 border-t border-border pt-3">
-            <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-fg-subtle">
-              <Captions size={11} />
-              字幕样式
-            </div>
-            <Field label="字号">
+      {total > 0 && (
+        <Disclosure title="字幕样式" summary={styleSummary}>
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-1.5 flex items-baseline justify-between text-[12.5px] text-fg-muted">
+                字号
+                <b className="tnum font-medium text-fg">{style.fontSize}</b>
+              </span>
               <input
                 type="range"
                 min={28}
@@ -272,28 +339,31 @@ export function SubtitlePanel({
                 step={2}
                 value={style.fontSize}
                 onChange={(e) => onStyle({ fontSize: Number(e.target.value) })}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-surface-3 accent-brand"
+                className="w-full"
               />
-            </Field>
+            </label>
             <div className="grid grid-cols-2 gap-2">
-              <Field label="文字色">
+              <label>
+                <span className="mb-1.5 block text-[12px] text-fg-subtle">文字色</span>
                 <input
                   type="color"
                   value={style.primaryColor}
                   onChange={(e) => onStyle({ primaryColor: e.target.value })}
-                  className="h-8 w-full cursor-pointer rounded-lg border border-border bg-bg/60"
+                  className="h-8 w-full cursor-pointer rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]"
                 />
-              </Field>
-              <Field label="描边色">
+              </label>
+              <label>
+                <span className="mb-1.5 block text-[12px] text-fg-subtle">描边色</span>
                 <input
                   type="color"
                   value={style.outlineColor}
                   onChange={(e) => onStyle({ outlineColor: e.target.value })}
-                  className="h-8 w-full cursor-pointer rounded-lg border border-border bg-bg/60"
+                  className="h-8 w-full cursor-pointer rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]"
                 />
-              </Field>
+              </label>
             </div>
-            <Field label="位置">
+            <label className="block">
+              <span className="mb-1.5 block text-[12px] text-fg-subtle">位置</span>
               <Select
                 value={style.alignment}
                 onChange={(v) => onStyle({ alignment: v })}
@@ -303,17 +373,11 @@ export function SubtitlePanel({
                   { value: 'top', label: '顶部' },
                 ]}
               />
-            </Field>
+            </label>
             <Toggle checked={style.bold} onChange={(v) => onStyle({ bold: v })} label="加粗" />
-          </section>
-        )}
-      </div>
+          </div>
+        </Disclosure>
+      )}
     </div>
   );
-}
-
-function fmt(s: number): string {
-  const m = Math.floor(s / 60);
-  const sec = s % 60;
-  return `${m}:${sec.toFixed(1).padStart(4, '0')}`;
 }

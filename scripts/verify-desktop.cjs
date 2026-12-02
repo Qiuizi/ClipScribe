@@ -53,7 +53,9 @@ async function main() {
     const page = await app.firstWindow();
     page.setDefaultTimeout(90000);
     const button = (name) => page.getByRole('button', { name, exact: true });
-    await button('打开音视频').first().waitFor();
+    const openSubtitles = () => page.getByRole('tab', { name: /^字幕/ }).click();
+    const openClip = () => page.getByRole('tab', { name: '剪辑', exact: true }).click();
+    await button('打开').first().waitFor();
     const startupMs = Math.round(performance.now() - tStart);
     assert.equal(await page.title(), 'ClipScribe');
 
@@ -78,7 +80,7 @@ async function main() {
       assert.ok(env.CLIPSCRIBE_PYTHON && env.CLIPSCRIBE_MODEL, 'Set CLIPSCRIBE_PYTHON and CLIPSCRIBE_MODEL');
       await page.evaluate(() => window.api.settings.set({ asrEngine: 'faster' }));
       await page.reload();
-      await button('打开音视频').first().waitFor();
+      await button('打开').first().waitFor();
     }
 
     const chinese = process.argv.includes('--zh');
@@ -119,7 +121,7 @@ async function main() {
       await app.evaluate(({ dialog }, f) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
       }, file);
-      await button('打开音视频').first().click();
+      await button('打开').first().click();
       await page.getByText(path.basename(file), { exact: true }).first().waitFor();
     }
 
@@ -137,6 +139,7 @@ async function main() {
 
     // 1) 保留现有 ASR 取消 + 转写 + 编辑 + 4 种文稿导出回归
     await choose(recording);
+    await openSubtitles();
     if (chinese) await page.locator('select').filter({ has: page.locator('option[value="zh"]') }).selectOption('zh');
     await button('语音转写').click();
     // 未知总量的实时 ASR 任务：底部任务栏显示阶段/处理量，不显示百分比
@@ -149,6 +152,7 @@ async function main() {
 
     await choose(sampleMp4);
     await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 1);
+    await openSubtitles();
     await button('语音转写').click();
     await page.getByText(/转写完成.*条字幕/).first().waitFor();
 
@@ -159,17 +163,16 @@ async function main() {
     assert.ok((chinese ? /[\u3400-\u9fff]/ : /[a-z]{2}/i).test(originalRecognized), originalRecognized);
     await editor.fill('Edited transcript from the same timeline.');
 
-    const formatsSelect = page.locator('select').filter({ has: page.locator('option[value="aiMarkdown"]') });
     for (const [kind, label, ext] of [
       ['srt', 'SRT 字幕 .srt', 'srt'],
       ['txt', 'TXT 纯文本 .txt', 'txt'],
       ['markdown', 'Markdown .md', 'md'],
       ['aiMarkdown', 'AI Markdown .ai.md', 'ai.md'],
     ]) {
-      await formatsSelect.selectOption(kind);
-      await button('导出…').last().click();
+      await button('导出').click();
       const dlg = page.getByRole('dialog', { name: '导出' });
       await dlg.waitFor();
+      await dlg.getByRole('tab', { name: '文本', exact: true }).click();
       await dlg.getByRole('button', { name: label, exact: true }).click();
       const target = path.join(work, 'asr-export.' + ext);
       await saveAs(target);
@@ -191,6 +194,7 @@ async function main() {
     await app.evaluate(({ dialog }, f) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, timedSrt);
+    await openSubtitles();
     await button('导入 SRT').click();
     await page.getByText('导入 3 条字幕', { exact: true }).waitFor();
     await page.locator('button.truncate', { hasText: 'ORIGINAL_MIDDLE' }).click();
@@ -259,7 +263,8 @@ async function main() {
     assert.equal(Number(await inInput.inputValue()), markedIn, 'typing i/o in textarea must not change trim start');
     assert.equal(await page.evaluate(() => document.querySelector('video')?.paused), true, 'Space in textarea must not toggle play');
 
-    // 精确设为 10..26s 与 2 倍速
+    // 精确设为 10..26s 与 2 倍速。入点、出点和速度在「剪辑」页。
+    await openClip();
     await inInput.fill('10');
     await outInput.fill('26');
     const speedSlider = page.locator('label', { hasText: '速度' }).locator('input[type="range"]');
@@ -275,7 +280,7 @@ async function main() {
         el.dispatchEvent(new Event('change', { bubbles: true }));
       }
     });
-    await page.waitForFunction(() => document.querySelector('[data-testid="timeline-selection-summary"]')?.textContent?.includes('2× 后 8.0 秒'));
+    await page.waitForFunction(() => document.querySelector('[data-testid="timeline-selection-summary"]')?.textContent?.includes('成片 8.0'));
 
     // 选区外自由定位（去第 30 秒，不被拉回 10 秒）
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height / 2);
@@ -291,7 +296,7 @@ async function main() {
     await button('停止预览').click();
 
     // 3) 统一导出 MP4 + 成片模式验证 + 真实 FFmpeg 回读
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     let exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.waitFor();
     const outMp4 = path.join(work, 'edited-8s.mp4');
@@ -318,7 +323,7 @@ async function main() {
     // 4) 取消保存对话框不破坏已有目标文件
     const cancelSentinalPath = path.join(work, 'keep-existing.mp3');
     fs.writeFileSync(cancelSentinalPath, 'KEEP_EXISTING_TARGET');
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '音频', exact: true }).click();
     await cancelSave();
@@ -350,14 +355,14 @@ async function main() {
 
       // 下一轮重新打开导出弹窗
       if (preset !== 'wav') {
-        await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+        await button('导出').click();
         exportDlg = page.getByRole('dialog', { name: '导出' });
         await exportDlg.getByRole('tab', { name: '音频', exact: true }).click();
       }
     }
 
     // 6) 文本页：原片全文 vs 跟随剪辑选区（验证 12..14s -> 1..2s & 跨边界 9..11s -> 0..0.5s & 8s 时长）
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '文本', exact: true }).click();
 
@@ -368,7 +373,7 @@ async function main() {
     await page.getByText('已导出至 ' + fullSrtPath, { exact: true }).waitFor();
     assert.ok(fs.readFileSync(fullSrtPath, 'utf8').includes('00:00:12,000 --> 00:00:14,000'));
 
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '文本', exact: true }).click();
     await exportDlg.getByRole('button', { name: '跟随剪辑选区', exact: true }).click();
@@ -381,7 +386,7 @@ async function main() {
     assert.ok(clipSrtText.includes('00:00:01,000 --> 00:00:02,000\nEDITED_MIDDLE'));
     assert.ok(!clipSrtText.includes('OUTSIDE_CUE'));
 
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '文本', exact: true }).click();
     await exportDlg.getByRole('button', { name: '跟随剪辑选区', exact: true }).click();
@@ -394,7 +399,7 @@ async function main() {
 
     // 7) 轨道状态启用/禁用原因：无音轨视频 & 纯音频 & 失败保稿
     await choose(silentMp4);
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '音频', exact: true }).click();
     await exportDlg.getByText('素材没有音轨', { exact: true }).waitFor();
@@ -403,7 +408,7 @@ async function main() {
 
     await choose(pureWav10);
     assert.equal(await page.locator('button.truncate').count(), 0);
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     // 纯音频默认打开「音频」页
     assert.equal(await exportDlg.getByRole('tab', { name: '音频', exact: true }).getAttribute('aria-selected'), 'true');
@@ -419,7 +424,7 @@ async function main() {
     await page.locator('label', { hasText: '入点' }).locator('input[type="number"]').fill('2');
     await page.locator('label', { hasText: '出点' }).locator('input[type="number"]').fill('6');
     await page.locator('label', { hasText: '音量' }).locator('input[type="range"]').fill('0');
-    await page.locator('[data-testid="bottom-task-bar"]').locator('..').getByRole('button', { name: '导出…', exact: true }).click();
+    await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByText(/0%（有音轨，将输出静音音频文件）/).waitFor();
     await exportDlg.getByRole('button', { name: /WAV \(\.wav\)/ }).click();
@@ -441,6 +446,7 @@ async function main() {
     await app.evaluate(({ dialog }, f) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, timedSrt);
+    await openSubtitles();
     await button('导入 SRT').click();
     await page.getByText('导入 3 条字幕', { exact: true }).waitFor();
 
@@ -458,7 +464,7 @@ async function main() {
     await app.evaluate(({ dialog }, f) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, brokenWav);
-    await button('打开音视频').first().click();
+    await button('打开').first().click();
     await page.getByRole('alert').getByText(/无法解码音视频文件/).waitFor();
     assert.equal(await page.locator('button.truncate').count(), 3);
 
@@ -510,7 +516,9 @@ async function main() {
         });
       }, { url: mockUrl, localMp4: sampleMp4, mediaInfo: { ...probeWithFfmpeg(ff.path, sampleMp4), width: 320, height: 240, fps: 20, bitrate: 100000 } });
 
-      const shareInput = page.locator('input[placeholder*="抖音链接"]');
+      const shareInput = page.locator('input[placeholder*="抖音"]');
+      if (!(await shareInput.isVisible())) await button('粘贴链接').click();
+      await shareInput.waitFor();
 
       // A. 失败保稿
       await shareInput.fill('https://v.douyin.com/failLink/');
@@ -535,6 +543,7 @@ async function main() {
         btn?.click();
         btn?.click();
       });
+      await page.getByRole('tab', { name: 'AI 助手', exact: true }).click();
       await page.getByText('MockAuthor', { exact: true }).first().waitFor();
       await page.getByText('sample.mp4', { exact: true }).first().waitFor();
       const totalResolves = await app.evaluate(() => globalThis.__mockResolveCount);

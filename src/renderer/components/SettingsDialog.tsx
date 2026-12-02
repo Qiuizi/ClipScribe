@@ -132,7 +132,7 @@ export function SettingsDialog({
             <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">下载与输出</h3>
             <Field label="输出目录">
               <div className="flex gap-2">
-                <Input value={outputDir} onChange={setOutputDir} placeholder="默认：下载/DouyinVideoVert" />
+                <Input value={outputDir} onChange={setOutputDir} placeholder="默认：下载/ClipScribe" />
                 <Button
                   size="sm"
                   variant="secondary"

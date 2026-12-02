@@ -66,7 +66,7 @@ async function main() {
       w.center();
     });
     const btn = (name) => page.getByRole('button', { name, exact: true });
-    await page.getByText('把素材拖到这里', { exact: true }).waitFor();
+    await page.getByText('把视频或音频拖进来', { exact: true }).waitFor();
     report.startupMs = Math.round(performance.now() - t0);
     report.title = await page.title();
     await page.waitForTimeout(800);
@@ -74,7 +74,7 @@ async function main() {
 
     const choose = async (file) => {
       await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, file);
-      await btn('打开音视频').first().click();
+      await btn('打开').first().click();
       await page.getByText(path.basename(file), { exact: true }).first().waitFor();
       await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 1);
       await page.waitForFunction(() => /选中 [\d.]+ 秒/.test(document.querySelector('[data-testid="timeline-selection-summary"]')?.textContent ?? ''));
@@ -157,13 +157,14 @@ async function main() {
 
     // 5) 真实转写（语音样例）+ 字幕编辑 + 导出 SRT / TXT
     await choose(speech);
+    await page.getByRole('tab', { name: /^字幕/ }).click();
     const asrBtn = btn('语音转写');
     report.asrEnabled = await asrBtn.isEnabled();
     if (report.asrEnabled) {
       const ta = performance.now();
       await asrBtn.click();
       await page.getByText(/转写完成.*条字幕/).first().waitFor({ timeout: 300000 });
-      report.asr = { ms: Math.round(performance.now() - ta), cues: Number(((await page.locator('body').textContent()).match(/共 (\d+) 条字幕/) || [])[1] || 0) };
+      report.asr = { ms: Math.round(performance.now() - ta), cues: Number(((await page.locator('body').textContent()).match(/(\d+)\s*条字幕/) || [])[1] || 0) };
       await page.locator('button.truncate').first().click();
       const editor = page.locator('textarea').first();
       report.asr.firstCue = (await editor.inputValue()).trim();
