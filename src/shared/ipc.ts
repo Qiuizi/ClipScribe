@@ -131,6 +131,14 @@ export interface ApiOk<T> {
 }
 export type ApiResult<T> = ApiOk<T> | ApiError;
 
+/** 波形峰值，见 src/main/core/waveform.ts */
+export interface WaveformDto {
+  /** 0..1，长度等于请求的桶数 */
+  peaks: number[];
+  /** 秒 */
+  duration: number;
+}
+
 export interface DyVideoApi {
   settings: {
     get(): Promise<AppSettings>;
@@ -166,6 +174,8 @@ export interface DyVideoApi {
       opts?: { qualityIndex?: number }
     ): Promise<ApiResult<{ filePath: string; bytes: number; media: MediaInfoDto }>>;
     probe(filePath: string): Promise<ApiResult<MediaInfoDto>>;
+    /** 同 window.clipscribe.getWaveform */
+    getWaveform?(filePath: string, buckets: number): Promise<WaveformDto | null>;
     /** 执行剪辑渲染 */
     render(
       inputPath: string,
@@ -303,6 +313,7 @@ export const IPC = {
   linkCancel: 'link:cancel',
   linkPickCookies: 'link:pickCookies',
   mediaProbe: 'media:probe',
+  mediaWaveform: 'media:waveform',
   mediaRender: 'media:render',
   mediaExportMedia: 'media:exportMedia',
   mediaPlayableUrl: 'media:playableUrl',
@@ -329,3 +340,8 @@ export const IPC = {
   evtDownloadProgress: 'evt:downloadProgress',
   evtRenderProgress: 'evt:renderProgress',
 } as const;
+
+/** window.clipscribe：给渲染进程用的小工具集，失败一律返回 null，不抛错 */
+export interface ClipscribeGlobal {
+  getWaveform(filePath: string, buckets: number): Promise<WaveformDto | null>;
+}

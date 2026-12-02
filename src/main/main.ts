@@ -36,6 +36,7 @@ import { PROJECT_EXT } from '../shared/project.js';
 import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { KuaishouError, resolveKuaishou } from './core/kuaishou.js';
+import { getWaveform } from './core/waveform.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -532,6 +533,16 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null;
     saveSettings({ linkCookies: { ...loadSettings().linkCookies, mode: 'file', file: res.filePaths[0] } });
     return res.filePaths[0];
+  });
+
+  handle(IPC.mediaWaveform, async (_e, filePath: string, buckets: number) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || typeof filePath !== 'string' || !Object.hasOwn(mediaTypes, path.extname(filePath).slice(1).toLowerCase())) return null;
+      return await getWaveform(ff.path, filePath, buckets);
+    } catch {
+      return null;
+    }
   });
 
   handle(IPC.mediaProbe, async (_e, filePath: string) => {

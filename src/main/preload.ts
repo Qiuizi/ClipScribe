@@ -2,7 +2,7 @@
  * Preload —— 通过 contextBridge 暴露最小 API 面
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import { IPC, type DyVideoApi, type TaskState } from '../shared/ipc.js';
+import { IPC, type ClipscribeGlobal, type DyVideoApi, type TaskState } from '../shared/ipc.js';
 
 const api: DyVideoApi = {
   settings: {
@@ -28,6 +28,7 @@ const api: DyVideoApi = {
     exportText: (format, source, content) => ipcRenderer.invoke(IPC.mediaExportText, format, source, content),
     download: (awemeId) => ipcRenderer.invoke(IPC.mediaDownload, awemeId),
     probe: (filePath) => ipcRenderer.invoke(IPC.mediaProbe, filePath),
+    getWaveform: (filePath, buckets) => ipcRenderer.invoke(IPC.mediaWaveform, filePath, buckets).catch(() => null),
     render: (inputPath, outputPath, opts) => ipcRenderer.invoke(IPC.mediaRender, inputPath, outputPath, opts),
     exportMedia: (inputPath, category, preset, opts) =>
       ipcRenderer.invoke(IPC.mediaExportMedia, inputPath, category, preset, opts),
@@ -70,3 +71,7 @@ const api: DyVideoApi = {
 };
 
 contextBridge.exposeInMainWorld('api', api);
+const clipscribe: ClipscribeGlobal = {
+  getWaveform: (filePath, buckets) => ipcRenderer.invoke(IPC.mediaWaveform, filePath, buckets).catch(() => null),
+};
+contextBridge.exposeInMainWorld('clipscribe', clipscribe);
