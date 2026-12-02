@@ -9,6 +9,26 @@ export interface TranscriptMetadata {
   model?: string;
 }
 
+/**
+ * 将原片坐标系字幕/分段映射到剪辑选区 [start, end] 与倍速 speed 的成片坐标系。
+ * 烧录字幕与「跟随剪辑选区」文稿导出共用此换算。
+ */
+export function mapSegmentsToClip<T extends { start: number; end: number; text: string }>(
+  segments: T[],
+  start: number,
+  end: number,
+  speed = 1,
+): T[] {
+  if (!(end > start) || !(speed > 0)) return [];
+  return segments
+    .filter((segment) => segment.end > start && segment.start < end)
+    .map((segment) => ({
+      ...segment,
+      start: Math.max(0, segment.start - start) / speed,
+      end: Math.max(0, Math.min(end, segment.end) - start) / speed,
+    }));
+}
+
 export function makeTranscriptText(segments: TranscriptSegment[]): string {
   return segments.reduce((text, segment) => {
     const next = segment.text;

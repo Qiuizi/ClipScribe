@@ -8,12 +8,18 @@ import type { TaskState } from '../../shared/ipc.js';
 class TaskManager extends EventEmitter {
   private tasks = new Map<string, TaskState>();
 
-  create(kind: TaskState['kind'], message = ''): TaskState {
+  create(
+    kind: TaskState['kind'],
+    message = '',
+    opts?: { progressKnown?: boolean; stage?: string }
+  ): TaskState {
     const t: TaskState = {
       id: randomUUID(),
       kind,
       status: 'running',
       progress: 0,
+      progressKnown: opts?.progressKnown ?? false,
+      stage: opts?.stage,
       message,
       startedAt: Date.now(),
     };
@@ -29,16 +35,37 @@ class TaskManager extends EventEmitter {
     this.emitUpdate(t);
   }
 
-  progress(id: string, progress: number, message?: string): void {
-    this.update(id, { progress, ...(message ? { message } : {}) });
+  progress(
+    id: string,
+    progress: number,
+    message?: string,
+    opts?: { progressKnown?: boolean; stage?: string }
+  ): void {
+    this.update(id, {
+      progress,
+      ...(message !== undefined ? { message } : {}),
+      ...(opts?.progressKnown !== undefined ? { progressKnown: opts.progressKnown } : {}),
+      ...(opts?.stage !== undefined ? { stage: opts.stage } : {}),
+    });
   }
 
   succeed(id: string, message?: string): void {
-    this.update(id, { status: 'success', progress: 100, endedAt: Date.now(), ...(message ? { message } : {}) });
+    this.update(id, {
+      status: 'success',
+      progress: 100,
+      progressKnown: true,
+      endedAt: Date.now(),
+      ...(message !== undefined ? { message } : {}),
+    });
   }
 
   fail(id: string, error: string): void {
-    this.update(id, { status: 'failed', endedAt: Date.now(), message: error });
+    this.update(id, {
+      status: 'failed',
+      progressKnown: false,
+      endedAt: Date.now(),
+      message: error,
+    });
   }
 
   list(): TaskState[] {
@@ -46,7 +73,7 @@ class TaskManager extends EventEmitter {
   }
 
   private emitUpdate(t: TaskState): void {
-    this.emit('update', t);
+    this.emit('update', { ...t });
   }
 }
 

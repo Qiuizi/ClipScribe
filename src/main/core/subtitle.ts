@@ -1,4 +1,4 @@
-import { makeSrt, srtTimestamp } from '../../shared/exportFormat.js';
+import { makeSrt, mapSegmentsToClip, srtTimestamp } from '../../shared/exportFormat.js';
 /**
  * 字幕处理 —— SRT 解析、ASS 转换、样式化
  */
@@ -147,13 +147,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   return header + body + '\n';
 }
 
-/** 按时间区间裁剪字幕（与视频裁剪保持同步） */
-export function trimCues(cues: SubtitleCue[], start: number, end: number): SubtitleCue[] {
-  return cues
-    .filter((c) => c.end > start && c.start < end)
-    .map((c) => ({
-      ...c,
-      start: Math.max(0, c.start - start),
-      end: Math.max(0, Math.min(end, c.end) - start),
-    }));
+/** 按时间区间和倍速裁剪字幕（与文稿导出和视频烧录共用时间换算） */
+export function trimCues(cues: SubtitleCue[], start: number, end: number, speed = 1): SubtitleCue[] {
+  return mapSegmentsToClip(cues, start, end, speed);
 }

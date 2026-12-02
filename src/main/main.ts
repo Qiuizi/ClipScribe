@@ -6,7 +6,18 @@ import { MediaLibrary, mediaTypes } from './core/media-library.js';
 import { FasterWorker } from './core/faster-worker.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { IPC, type AppSettings, type AsrStatusDto, type ClipOptionsDto, type SubtitleCueDto, type VideoDetailDto, type TranscriptFormat } from '../shared/ipc.js';
+import { randomUUID } from 'node:crypto';
+import {
+  IPC,
+  type AppSettings,
+  type AsrStatusDto,
+  type AudioExportPreset,
+  type ClipOptionsDto,
+  type MediaExportPreset,
+  type SubtitleCueDto,
+  type VideoDetailDto,
+  type TranscriptFormat,
+} from '../shared/ipc.js';
 import { loadSettings, saveSettings, settingsForEditor, detectFfmpeg } from './core/settings.js';
 import { taskManager } from './core/tasks.js';
 import { extractLink, resolveShortLink } from './core/douyin-link.js';
@@ -14,7 +25,7 @@ import { DETAIL_FN, DOUYIN_BASE_PARAMS, HOT_LIST_FN, HOTWORD_FN } from './core/b
 import { ElectronBrowserSession } from './core/electron-session.js';
 import { ChromeBrowserSession } from './core/chrome-session.js';
 import { downloadFile, pickBestCandidate } from './core/downloader.js';
-import { probeMedia, renderClip } from './core/ffmpeg.js';
+import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
 import { chat, testConnection, DEFAULT_DEEPSEEK_CONFIG } from './core/deepseek.js';
 import { runAiTask } from './core/ai.js';
@@ -27,6 +38,27 @@ const faster = new FasterWorker();
 let recognition: AbortController | undefined;
 let approvedSubtitle: string | undefined;
 let videoTarget: string | undefined;
+const resolvedDetails = new Map<string, VideoDetailDto>();
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
+const EXPORT_PRESETS: Record<
+  'video' | 'audio',
+  Record<string, { title: string; filterName: string; ext: string }>
+> = {
+  video: {
+    mp4: { title: '导出视频 (MP4)', filterName: 'MP4 视频', ext: 'mp4' },
+  },
+  audio: {
+    mp3: { title: '导出音频 (MP3)', filterName: 'MP3 音频', ext: 'mp3' },
+    m4a: { title: '导出音频 (M4A / AAC)', filterName: 'M4A 音频', ext: 'm4a' },
+    wav: { title: '导出音频 (WAV / 16位 PCM)', filterName: 'WAV 音频', ext: 'wav' },
+  },
+};
 function cancelRecognition() {
   recognition?.abort();
   faster.close();
@@ -98,6 +130,11 @@ function createWindow(): void {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', event => event.preventDefault());
   mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    resetBrowserSession();
+    if (process.platform !== 'darwin') app.quit();
+  });
 
   const localFile = path.join(appDir, '../renderer/index.html');
   void mainWindow.loadFile(localFile);
@@ -139,14 +176,26 @@ async function resolveVideo(input: string): Promise<VideoDetailDto> {
   const session = await getBrowserSession();
   const res = await session.evaluateInDouyin<any>(DETAIL_FN, { id: awemeId, base: DOUYIN_BASE_PARAMS });
   if (!res?.ok) throw new Error(`抖音接口未返回作品：${res?.error ?? '未知原因'}`);
-  return res as VideoDetailDto;
+  const detail = res as VideoDetailDto;
+  if (detail.isImage || !pickBestCandidate(detail.candidates)) {
+    throw new Error('该作品没有可下载的视频流（可能是图文作品）');
+  }
+  if (resolvedDetails.size > 20) {
+    const firstKey = resolvedDetails.keys().next().value;
+    if (firstKey) resolvedDetails.delete(firstKey);
+  }
+  resolvedDetails.set(detail.awemeId, detail);
+  return detail;
 }
 
-async function downloadVideo(awemeId: string): Promise<{ filePath: string; bytes: number }> {
-  const session = await getBrowserSession();
-  const res = await session.evaluateInDouyin<any>(DETAIL_FN, { id: awemeId, base: DOUYIN_BASE_PARAMS });
-  if (!res?.ok) throw new Error(`抖音接口未返回作品：${res?.error ?? '未知原因'}`);
-  const detail = res as VideoDetailDto;
+async function downloadVideo(awemeId: string) {
+  let detail = resolvedDetails.get(awemeId);
+  if (!detail) {
+    const session = await getBrowserSession();
+    const res = await session.evaluateInDouyin<any>(DETAIL_FN, { id: awemeId, base: DOUYIN_BASE_PARAMS });
+    if (!res?.ok) throw new Error(`抖音接口未返回作品：${res?.error ?? '未知原因'}`);
+    detail = res as VideoDetailDto;
+  }
 
   const best = pickBestCandidate(detail.candidates);
   if (!best) throw new Error('该作品没有可下载的视频流（可能是图文作品）');
@@ -155,15 +204,33 @@ async function downloadVideo(awemeId: string): Promise<{ filePath: string; bytes
   fs.mkdirSync(dir, { recursive: true });
   const filePath = path.join(dir, `${awemeId}.mp4`);
 
-  const task = taskManager.create('download', `下载 ${awemeId}`);
+  const task = taskManager.create('download', '正在下载', { progressKnown: false, stage: '正在下载' });
   try {
     const r = await downloadFile(best.url, filePath, {
       onProgress: (p) => {
-        taskManager.progress(task.id, p.percent, `下载中 ${p.percent.toFixed(0)}%`);
+        if (p.total > 0) {
+          const pct = Math.min(99, p.percent);
+          taskManager.progress(
+            task.id,
+            pct,
+            `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`,
+            { progressKnown: true, stage: '正在下载' }
+          );
+        } else {
+          taskManager.progress(task.id, 0, `正在下载 ${formatBytes(p.received)}`, {
+            progressKnown: false,
+            stage: '正在下载',
+          });
+        }
       },
     });
-    taskManager.succeed(task.id, `下载完成 ${(r.bytes / 1048576).toFixed(1)} MB`);
-    return r;
+    taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
+    const ff = detectFfmpeg(loadSettings().ffmpegPath);
+    if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+    mediaLibrary.add(r.filePath);
+    const media = await probeMedia(ff.path, r.filePath);
+    taskManager.succeed(task.id, `下载完成 ${formatBytes(r.bytes)}`);
+    return { ...r, media };
   } catch (e) {
     taskManager.fail(task.id, e instanceof Error ? e.message : String(e));
     throw e;
@@ -186,18 +253,28 @@ function registerIpc(): void {
     return videoTarget ?? null;
   });
   handle(IPC.mediaExportText, async (_e, format: TranscriptFormat, source: string, content: string) => {
+    const suffixes: Record<TranscriptFormat, string> = { srt: '.srt', txt: '.txt', markdown: '.md', aiMarkdown: '.ai.md' };
+    if (!Object.hasOwn(suffixes, format)) return { ok: false, error: '不支持的导出格式' };
+    const base = path.parse(source).name || '转写';
+    const suffix = suffixes[format];
+    let partial: string | undefined;
     try {
-      const suffixes = { srt: '.srt', txt: '.txt', markdown: '.md', aiMarkdown: '.ai.md' };
-      if (!Object.hasOwn(suffixes, format)) throw new Error('不支持的导出格式');
-      const base = path.parse(source).name || '转写';
-      const result = await dialog.showSaveDialog(mainWindow!, { title: '导出转写稿',
-        defaultPath: path.join(loadSettings().outputDir || app.getPath('documents'), base + suffixes[format]),
-        filters: [{ name: format, extensions: [suffixes[format].split('.').pop()!] }] });
+      const result = await dialog.showSaveDialog(mainWindow!, {
+        title: '导出转写稿',
+        defaultPath: path.join(loadSettings().outputDir || app.getPath('documents'), base + suffix),
+        filters: [{ name: format, extensions: [suffix.split('.').pop()!] }],
+      });
       if (result.canceled || !result.filePath) return { ok: true, data: null };
-      await fs.promises.writeFile(result.filePath, content, 'utf8');
-      return { ok: true, data: result.filePath };
+      const target = path.resolve(result.filePath);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      partial = path.join(path.dirname(target), '.' + randomUUID() + suffix);
+      await fs.promises.writeFile(partial, content, 'utf8');
+      await fs.promises.rename(partial, target);
+      return { ok: true, data: target };
     } catch (error) {
-      return { ok: false, error: String(error) };
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      if (partial) await fs.promises.rm(partial, { force: true }).catch(() => undefined);
     }
   });
   handle(IPC.settingsGet, (): AppSettings => settingsForEditor());
@@ -223,7 +300,7 @@ function registerIpc(): void {
   });
 
   handle(IPC.douyinResolve, async (_e, input: string) => {
-    const task = taskManager.create('parse', '解析链接');
+    const task = taskManager.create('parse', '正在解析', { progressKnown: false, stage: '正在解析' });
     try {
       const d = await resolveVideo(input);
       taskManager.succeed(task.id, '解析成功');
@@ -261,10 +338,7 @@ function registerIpc(): void {
     try {
       if (!/^\d{5,25}$/.test(awemeId)) throw new Error('作品编号无效');
       const r = await downloadVideo(awemeId);
-      mediaLibrary.add(r.filePath);
-      const ff = detectFfmpeg(loadSettings().ffmpegPath);
-      const media = ff ? await probeMedia(ff.path, r.filePath) : null;
-      return { ok: true as const, data: { ...r, media } };
+      return { ok: true as const, data: r };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
@@ -284,7 +358,7 @@ function registerIpc(): void {
   });
 
   handle(IPC.mediaRender, async (_e, inputPath: string, outputPath: string, opts: ClipOptionsDto) => {
-    const task = taskManager.create('render', '渲染剪辑');
+    const task = taskManager.create('render', '正在导出 MP4', { progressKnown: true, stage: '正在导出 MP4' });
     try {
       const ff = detectFfmpeg(loadSettings().ffmpegPath);
       if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
@@ -292,15 +366,63 @@ function registerIpc(): void {
       if (!videoTarget || outputPath !== videoTarget) throw new Error('请先选择导出位置');
       videoTarget = undefined;
       const r = await renderClip(ff.path, inputPath, outputPath, opts, (pct) =>
-        taskManager.progress(task.id, pct, `渲染中 ${pct.toFixed(0)}%`)
+        taskManager.progress(task.id, pct, `正在导出 MP4 ${pct.toFixed(0)}%`, { progressKnown: true, stage: '正在导出 MP4' })
       );
       mediaLibrary.add(r.filePath);
-      taskManager.succeed(task.id, `渲染完成 ${(r.bytes / 1048576).toFixed(1)} MB`);
+      taskManager.succeed(task.id, `导出完成 ${formatBytes(r.bytes)}`);
       return { ok: true as const, data: r };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       taskManager.fail(task.id, msg);
       return { ok: false as const, error: msg };
+    }
+  });
+
+  handle(IPC.mediaExportMedia, async (_e, inputPath: string, category: 'video' | 'audio', preset: MediaExportPreset, opts: ClipOptionsDto) => {
+    try {
+      const categorySpecs = Object.hasOwn(EXPORT_PRESETS, category) ? EXPORT_PRESETS[category] : null;
+      const spec = categorySpecs && Object.hasOwn(categorySpecs, preset) ? categorySpecs[preset] : null;
+      if (!spec) throw new Error(`不支持的导出预设：${category}/${preset}`);
+
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+      mediaLibrary.url(inputPath);
+      const info = await probeMedia(ff.path, inputPath);
+      if (category === 'video' && !info.videoCodec) throw new Error('素材没有视频轨道');
+      if (category === 'audio' && !info.hasAudio) throw new Error('素材没有音频轨道');
+
+      const base = path.parse(inputPath).name || 'clip';
+      const defaultDir = loadSettings().outputDir || path.dirname(inputPath);
+      const result = await dialog.showSaveDialog(mainWindow!, {
+        title: spec.title,
+        defaultPath: path.join(defaultDir, `${base}_edited.${spec.ext}`),
+        filters: [{ name: spec.filterName, extensions: [spec.ext] }],
+      });
+      if (result.canceled || !result.filePath) return { ok: true as const, data: null };
+      if (path.resolve(inputPath).toLowerCase() === path.resolve(result.filePath).toLowerCase()) {
+        throw new Error('导出位置与原片相同');
+      }
+
+      const label = preset.toUpperCase();
+      const stage = `正在导出 ${label}`;
+      const task = taskManager.create('render', `${stage} 0%`, { progressKnown: true, stage });
+      try {
+        const onProgress = (pct: number) =>
+          taskManager.progress(task.id, pct, `${stage} ${pct.toFixed(0)}%`, { progressKnown: true, stage });
+        const r =
+          category === 'video'
+            ? await renderClip(ff.path, inputPath, result.filePath, opts, onProgress)
+            : await renderAudio(ff.path, inputPath, result.filePath, preset as AudioExportPreset, opts, onProgress);
+        mediaLibrary.add(r.filePath);
+        taskManager.succeed(task.id, `导出完成 ${formatBytes(r.bytes)}`);
+        return { ok: true as const, data: r };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        taskManager.fail(task.id, msg);
+        return { ok: false as const, error: msg };
+      }
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
   });
 
@@ -350,7 +472,7 @@ function registerIpc(): void {
   });
 
   handle(IPC.aiGenerate, async (_e, task: string, payload: Record<string, unknown>) => {
-    const t = taskManager.create('ai', 'AI 生成中');
+    const t = taskManager.create('ai', 'AI 生成中', { progressKnown: false, stage: 'AI 生成中' });
     try {
       const s = loadSettings();
       const r = await runAiTask({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek }, task as any, payload as any);
@@ -395,10 +517,13 @@ function registerIpc(): void {
   handle(IPC.asrDownloadModel, async (_e, name: string) => {
     const info = ASR_MODELS.find((m) => m.name === name);
     if (!info) return { ok: false as const, error: `未知模型：${name}` };
-    const task = taskManager.create('ai', `下载模型 ${info.name}`);
+    const task = taskManager.create('ai', `下载模型 ${info.name}`, { progressKnown: true, stage: '下载模型' });
     try {
       const r = await downloadModel(info, (p) =>
-        taskManager.progress(task.id, p.percent, `下载 ${info.name} ${p.percent.toFixed(0)}%`)
+        taskManager.progress(task.id, p.percent, `下载 ${info.name} ${p.percent.toFixed(0)}%`, {
+          progressKnown: true,
+          stage: '下载模型',
+        })
       );
       taskManager.succeed(task.id, `模型下载完成 ${(r.bytes / 1048576).toFixed(0)} MB`);
       return { ok: true as const, data: r };
@@ -414,7 +539,7 @@ function registerIpc(): void {
     if (recognition) return { ok: false, error: '已有转写任务正在执行' };
     const controller = new AbortController();
     recognition = controller;
-    const task = taskManager.create('asr', '准备转写');
+    const task = taskManager.create('asr', '准备转写', { progressKnown: false, stage: '准备转写' });
     let temp: string | undefined;
     try {
       mediaLibrary.url(file);
@@ -424,16 +549,18 @@ function registerIpc(): void {
       if (cfg.asrEngine === 'faster') {
         const resources = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked') : app.getAppPath();
         result = await faster.transcribe(path.join(resources, 'resources', 'python', 'worker.py'),
-          cfg, file, language, message => taskManager.progress(task.id, 0, message));
+          cfg, file, language, message => taskManager.progress(task.id, 0, message, { progressKnown: false, stage: message }));
       } else {
         const { cliPath, modelPath } = detectAsr();
         const ff = detectFfmpeg(cfg.ffmpegPath);
         if (!cliPath || !modelPath || !ff) throw new Error('请检查 FFmpeg、whisper.cpp 和本地模型');
         temp = fs.mkdtempSync(path.join(app.getPath('temp'), 'clipscribe-asr-'));
         const wav = path.join(temp, 'audio.wav');
+        taskManager.progress(task.id, 0, '提取音频中', { progressKnown: false, stage: '提取音频中' });
         await extractAudio(ff.path, file, wav, controller.signal);
+        taskManager.progress(task.id, 0, '识别中', { progressKnown: false, stage: '识别中' });
         const r = await transcribe(wav, { cliPath, modelPath, language, threads: opts?.threads,
-          signal: controller.signal, onProgress: sec => taskManager.progress(task.id, 0, '已识别 ' + sec.toFixed(1) + ' 秒') });
+          signal: controller.signal, onProgress: sec => taskManager.progress(task.id, 0, '已识别 ' + sec.toFixed(1) + ' 秒', { progressKnown: false, stage: '识别中' }) });
         result = { language: r.language, segments: r.segments.map((s, i) =>
           ({ index: i + 1, start: s.start, end: s.end, text: s.text })) };
       }
@@ -442,7 +569,7 @@ function registerIpc(): void {
       return { ok: true, data: result };
     } catch (e) {
       const message = controller.signal.aborted ? '转写已取消' : e instanceof Error ? e.message : String(e);
-      if (controller.signal.aborted) taskManager.update(task.id, { status: 'cancelled', message, endedAt: Date.now() });
+      if (controller.signal.aborted) taskManager.update(task.id, { status: 'cancelled', progressKnown: false, message, endedAt: Date.now() });
       else taskManager.fail(task.id, message);
       return { ok: false, error: message };
     } finally {
@@ -455,6 +582,11 @@ function registerIpc(): void {
 // ---------------- 生命周期 ----------------
 app.whenReady().then(() => {
   protocol.handle('media', request => mediaLibrary.serve(request));
+  taskManager.on('update', (task) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.evtTaskUpdate, task);
+    }
+  });
   registerIpc();
   createWindow();
 

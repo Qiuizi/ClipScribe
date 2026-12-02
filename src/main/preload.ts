@@ -2,7 +2,7 @@
  * Preload —— 通过 contextBridge 暴露最小 API 面
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import { IPC, type DyVideoApi } from '../shared/ipc.js';
+import { IPC, type DyVideoApi, type TaskState } from '../shared/ipc.js';
 
 const api: DyVideoApi = {
   settings: {
@@ -24,6 +24,8 @@ const api: DyVideoApi = {
     download: (awemeId) => ipcRenderer.invoke(IPC.mediaDownload, awemeId),
     probe: (filePath) => ipcRenderer.invoke(IPC.mediaProbe, filePath),
     render: (inputPath, outputPath, opts) => ipcRenderer.invoke(IPC.mediaRender, inputPath, outputPath, opts),
+    exportMedia: (inputPath, category, preset, opts) =>
+      ipcRenderer.invoke(IPC.mediaExportMedia, inputPath, category, preset, opts),
     toPlayableUrl: (filePath) => ipcRenderer.invoke(IPC.mediaPlayableUrl, filePath),
     parseSubtitle: (filePath) => ipcRenderer.invoke(IPC.mediaParseSubtitle, filePath),
     openSubtitleFile: () => ipcRenderer.invoke(IPC.mediaOpenSubtitleFile),
@@ -35,6 +37,11 @@ const api: DyVideoApi = {
   },
   tasks: {
     list: () => ipcRenderer.invoke(IPC.tasksList),
+    onUpdate: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, task: TaskState) => listener(task);
+      ipcRenderer.on(IPC.evtTaskUpdate, handler);
+      return () => ipcRenderer.removeListener(IPC.evtTaskUpdate, handler);
+    },
   },
   asr: {
     cancel: () => ipcRenderer.invoke(IPC.asrCancel),

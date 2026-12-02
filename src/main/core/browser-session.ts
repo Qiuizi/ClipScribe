@@ -9,6 +9,8 @@
  *  - ChromeBrowserSession：使用系统已安装的 Chrome/Edge（开发/备用环境）
  */
 
+import { isDouyinHost } from '../../shared/douyinLink.js';
+
 export interface BrowserSession {
   /** 在抖音站点页面上下文中执行函数（自动带上页面 cookie 与 SDK 环境） */
   evaluateInDouyin<T>(fn: string, arg: unknown): Promise<T>;
@@ -103,8 +105,14 @@ export const HOT_LIST_FN = `async (arg) => {
 
 export const HOT_LIST_URL = 'https://www.douyin.com/hot';
 
-/** 从浏览器最终 URL 中提取 aweme_id */
+/** 从浏览器最终 URL 中提取 aweme_id（仅限抖音域名） */
 export function extractAwemeIdFromUrl(url: string): string | null {
+  try {
+    const u = new URL(url, 'https://www.douyin.com');
+    if (!isDouyinHost(u.hostname)) return null;
+  } catch {
+    return null;
+  }
   const m =
     url.match(/\/(?:video|note|slides)\/(\d{15,25})/) ||
     url.match(/[?&](?:modal_id|aweme_id)=(\d{15,25})/) ||

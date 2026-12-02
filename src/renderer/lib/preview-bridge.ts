@@ -44,6 +44,7 @@ function stubApi(): DyVideoApi {
       download: () => fail('浏览器预览模式下无法下载'),
       probe: () => fail('浏览器预览模式下无法探测媒体'),
       render: () => fail('浏览器预览模式下无法渲染'),
+      exportMedia: () => fail('浏览器预览模式下无法导出媒体'),
       toPlayableUrl: (p) => Promise.resolve(p),
       parseSubtitle: () => fail('浏览器预览模式下无法解析字幕'),
       openSubtitleFile: () => Promise.resolve(null),
@@ -55,6 +56,7 @@ function stubApi(): DyVideoApi {
     },
     tasks: {
       list: () => Promise.resolve([]),
+      onUpdate: () => () => {},
     },
     asr: {
       cancel: async () => {},

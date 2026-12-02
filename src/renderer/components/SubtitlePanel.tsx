@@ -36,7 +36,8 @@ export function SubtitlePanel({
   style,
   onStyle,
   onPickFile,
-  onExport,
+  onOpenExport,
+  onCopy,
   language,
   setLanguage,
   onCancel,
@@ -60,7 +61,8 @@ export function SubtitlePanel({
   style: SubtitleStyleDto;
   onStyle: (p: Partial<SubtitleStyleDto>) => void;
   onPickFile: () => void;
-  onExport: (format: TranscriptFormat | 'copy' | 'copyAi') => void;
+  onOpenExport: (format: TranscriptFormat) => void;
+  onCopy: (format: 'copy' | 'copyAi') => void;
   language: AsrLanguage;
   setLanguage: (value: AsrLanguage) => void;
   onCancel: () => void;
@@ -134,8 +136,8 @@ export function SubtitlePanel({
           <Select value={format} onChange={setFormat} options={[
             { value: 'srt', label: 'SRT' }, { value: 'txt', label: 'TXT' },
             { value: 'markdown', label: 'Markdown' }, { value: 'aiMarkdown', label: 'AI Markdown' }]} />
-          <Button size="sm" icon={<Save size={13} />} onClick={() => onExport(format)} disabled={!total}>导出</Button>
-          <Button size="sm" onClick={() => onExport(format === 'aiMarkdown' ? 'copyAi' : 'copy')} disabled={!total}>{format === 'aiMarkdown' ? '复制 AI 稿' : '复制'}</Button>
+          <Button size="sm" icon={<Save size={13} />} onClick={() => onOpenExport(format)} disabled={!total}>导出…</Button>
+          <Button size="sm" onClick={() => onCopy(format === 'aiMarkdown' ? 'copyAi' : 'copy')} disabled={!total}>{format === 'aiMarkdown' ? '复制 AI 稿' : '复制'}</Button>
         </div>
 
         {!asrReady && asrModels.length === 0 && <p className="text-xs text-warn">请在设置中检查转写引擎与模型路径。</p>}

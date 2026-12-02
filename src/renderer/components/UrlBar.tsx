@@ -1,8 +1,8 @@
 /**
- * 顶部链接输入栏 —— 应用主入口
+ * 顶部链接输入栏 —— 支持抖音链接或整段分享文案一次导入
  */
 import { useState } from 'react';
-import { Link2, Sparkles, Loader2, ClipboardPaste } from 'lucide-react';
+import { Link2, Sparkles, ClipboardPaste } from 'lucide-react';
 import { Button } from './ui';
 
 export function UrlBar({
@@ -10,12 +10,14 @@ export function UrlBar({
   onChange,
   onSubmit,
   loading,
+  stageLabel,
   onPasteFromClipboard,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSubmit: () => void;
   loading: boolean;
+  stageLabel?: string | null;
   onPasteFromClipboard: () => void;
 }) {
   const [focused, setFocused] = useState(false);
@@ -36,10 +38,13 @@ export function UrlBar({
           onKeyDown={(e) => {
             if (e.key === 'Enter') onSubmit();
           }}
-          placeholder="粘贴抖音链接：v.douyin.com/... 或 douyin.com/video/..."
+          placeholder="粘贴抖音链接或整段分享文案：v.douyin.com/... 或 douyin.com/video/..."
           className="flex-1 bg-transparent text-[13px] text-fg placeholder:text-fg-subtle focus:outline-none"
           spellCheck={false}
         />
+        {stageLabel && loading && (
+          <span className="shrink-0 rounded bg-brand/15 px-2 py-0.5 text-[11px] text-brand">{stageLabel}</span>
+        )}
         <button
           type="button"
           onClick={onPasteFromClipboard}
@@ -51,7 +56,7 @@ export function UrlBar({
       </div>
 
       <Button variant="primary" onClick={onSubmit} loading={loading} icon={<Sparkles size={15} />}>
-        解析
+        导入
       </Button>
     </div>
   );

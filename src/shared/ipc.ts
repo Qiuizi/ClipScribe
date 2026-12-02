@@ -61,6 +61,11 @@ export interface MediaInfoDto {
 }
 
 export type TranscriptFormat = 'txt' | 'srt' | 'markdown' | 'aiMarkdown';
+export type ExportCategory = 'video' | 'audio' | 'text';
+export type VideoExportPreset = 'mp4';
+export type AudioExportPreset = 'mp3' | 'm4a' | 'wav';
+export type MediaExportPreset = VideoExportPreset | AudioExportPreset;
+export type TextExportScope = 'full' | 'clip';
 export type AsrLanguage = 'auto' | 'en' | 'zh';
 export interface AppSettings {
   asrEngine: 'cpp' | 'faster';
@@ -84,6 +89,8 @@ export interface TaskState {
   kind: 'parse' | 'download' | 'render' | 'ai' | 'asr';
   status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled';
   progress: number;
+  progressKnown?: boolean;
+  stage?: string;
   message: string;
   startedAt: number;
   endedAt?: number;
@@ -132,6 +139,13 @@ export interface DyVideoApi {
       outputPath: string,
       opts: ClipOptionsDto
     ): Promise<ApiResult<{ filePath: string; bytes: number }>>;
+    /** 统一媒体导出（选择输出文件 + 预设编码 + 原子提交；取消返回 null） */
+    exportMedia(
+      inputPath: string,
+      category: 'video' | 'audio',
+      preset: MediaExportPreset,
+      opts: ClipOptionsDto
+    ): Promise<ApiResult<{ filePath: string; bytes: number } | null>>;
     /** 本地文件 -> 可播放 URL（供 <video> 预览） */
     toPlayableUrl(filePath: string): Promise<string>;
     /** 解析字幕文件 */
@@ -147,6 +161,7 @@ export interface DyVideoApi {
   };
   tasks: {
     list(): Promise<TaskState[]>;
+    onUpdate(listener: (task: TaskState) => void): () => void;
   };
   asr: {
     cancel(): Promise<void>;
@@ -223,6 +238,7 @@ export const IPC = {
   mediaDownload: 'media:download',
   mediaProbe: 'media:probe',
   mediaRender: 'media:render',
+  mediaExportMedia: 'media:exportMedia',
   mediaPlayableUrl: 'media:playableUrl',
   mediaParseSubtitle: 'media:parseSubtitle',
   mediaOpenSubtitleFile: 'media:openSubtitleFile',
