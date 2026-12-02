@@ -376,7 +376,7 @@ async function main() {
     await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '文本', exact: true }).click();
-    await exportDlg.getByRole('button', { name: '跟随剪辑选区', exact: true }).click();
+    await exportDlg.getByRole('tab', { name: '跟随剪辑选区', exact: true }).click();
     const clipSrtPath = path.join(work, 'clip.srt');
     await saveAs(clipSrtPath);
     await exportDlg.getByRole('button', { name: '导出文稿…', exact: true }).click();
@@ -389,7 +389,7 @@ async function main() {
     await button('导出').click();
     exportDlg = page.getByRole('dialog', { name: '导出' });
     await exportDlg.getByRole('tab', { name: '文本', exact: true }).click();
-    await exportDlg.getByRole('button', { name: '跟随剪辑选区', exact: true }).click();
+    await exportDlg.getByRole('tab', { name: '跟随剪辑选区', exact: true }).click();
     await exportDlg.getByRole('button', { name: 'Markdown .md', exact: true }).click();
     const clipMdPath = path.join(work, 'clip.md');
     await saveAs(clipMdPath);

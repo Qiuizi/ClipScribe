@@ -381,3 +381,6 @@ input[type='range']:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+/* 时间轴上的「N 秒」标签一旦被双击选中，再拖手柄就会变成浏览器原生的文字拖拽（pointercancel），手柄卡住；轨道内不允许选中文字。 */
+.track-hatch, .track-hatch * { user-select: none; }
