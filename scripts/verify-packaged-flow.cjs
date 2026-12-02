@@ -107,7 +107,7 @@ async function main() {
     assert.ok(outT > 13.5 && outT < 16.5, 'drag out ~15s, got ' + outT);
 
     // 键盘 I / O：把播放头移到 8s 设入点、18s 设出点
-    const seek = async (t) => { await page.evaluate((x) => { const v = document.querySelector('video'); v.currentTime = x; }, t); await page.waitForTimeout(300); };
+    const seek = async (t) => { await page.evaluate((x) => { const v = document.querySelector('video'); v.currentTime = x; }, t); const mm = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0'); await page.waitForFunction((s) => (document.querySelector('[data-testid="timeline-time"]')?.textContent ?? '').includes(s), mm); await page.waitForTimeout(300); };
     await seek(8); await page.keyboard.press('i');
     await seek(18); await page.keyboard.press('o');
     await page.waitForTimeout(200);

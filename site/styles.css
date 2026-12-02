@@ -192,10 +192,13 @@ footer.foot {
   padding: 40px 0 56px;
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   color: var(--fg-subtle);
   font-size: 14px;
 }
+footer.foot a { color: var(--accent-text); }
 
 @media (max-width: 860px) {
   h1 { font-size: 36px; }

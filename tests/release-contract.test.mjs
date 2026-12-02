@@ -6,12 +6,12 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const site = fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
 
-const setup = 'https://github.com/Qiuizi/ClipScribe/releases/download/v1.0.0/ClipScribe-Setup-1.0.0.exe';
-const release = 'https://github.com/Qiuizi/ClipScribe/releases/tag/v1.0.0';
+const setup = 'https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe';
+const release = 'https://github.com/Qiuizi/ClipScribe/releases/tag/v0.1.0';
 const repo = 'https://github.com/Qiuizi/ClipScribe';
 
-test('1.0.0 installer name is stable across package, readme and site', () => {
-  assert.equal(pkg.version, '1.0.0');
+test('0.1.0 installer name is stable across package, readme and site', () => {
+  assert.equal(pkg.version, '0.1.0');
   assert.equal(pkg.build.nsis.artifactName, 'ClipScribe-Setup-${version}.exe');
   assert.equal(pkg.build.win.icon, 'build/icon.ico');
   assert.equal(pkg.build.nsis.installerIcon, 'build/icon.ico');
@@ -35,4 +35,14 @@ test('marketing screenshots and icon masters exist', () => {
   for (const size of [16, 24, 32, 48, 64, 128, 256, 512, 1024]) {
     assert.ok(fs.statSync(new URL(`../build/icons/icon-${size}.png`, import.meta.url)).size > 50, String(size));
   }
+});
+
+test('license files exist and ship in the installer', () => {
+  for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/GPL-3.0.txt', 'licenses/whisper.cpp-MIT.txt']) {
+    assert.ok(fs.statSync(new URL('../' + f, import.meta.url)).size > 500, f);
+  }
+  const targets = pkg.build.extraResources.map((r) => r.to);
+  assert.ok(targets.includes('licenses') && targets.includes('licenses/THIRD_PARTY_NOTICES.md'));
+  assert.ok(fs.readFileSync(new URL('../THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8').includes('GPL'));
+  assert.ok(readme.includes('THIRD_PARTY_NOTICES.md'));
 });
