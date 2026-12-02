@@ -72,6 +72,7 @@ export function Input({
   mono,
   className = '',
   onKeyDown,
+  ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -80,9 +81,11 @@ export function Input({
   mono?: boolean;
   className?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  ariaLabel?: string;
 }) {
   return (
     <input
+      aria-label={ariaLabel}
       type={type}
       value={value}
       placeholder={placeholder}

@@ -1,6 +1,5 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -69,9 +68,9 @@ async function main() {
     const fakeKey = 'clipscribe-test-credential';
     const view = await page.evaluate(async (key) => {
       const cfg = await window.api.settings.get();
-      return window.api.settings.set({ deepseek: { ...cfg.deepseek, apiKey: key } });
+      return window.api.settings.set({ ai: { ...cfg.ai, apiKey: key } });
     }, fakeKey);
-    assert.ok(view.deepseek.apiKey && view.deepseek.apiKey !== fakeKey);
+    assert.ok(view.ai.apiKey && view.ai.apiKey !== fakeKey);
     const profile = await app.evaluate(({ app }) => app.getPath('userData'));
     assert.ok(!fs.readFileSync(path.join(profile, 'settings.json'), 'utf8').includes(fakeKey));
 
@@ -468,20 +467,14 @@ async function main() {
     await page.getByRole('alert').getByText(/无法解码音视频文件/).waitFor();
     assert.equal(await page.locator('button.truncate').count(), 3);
 
-    // 模拟抖音分享文案一次导入（本地 HTTP 服务替身）：
+    // 模拟抖音分享文案一次导入（link:import 替身）：
     // A. 失败保稿；B. 切换本地素材后忽略迟到链接结果；C. 粘贴整段分享文案重复点击只解析 1 次并成功替换
-    const server = http.createServer((_req, res) => {
-      const stat = fs.statSync(sampleMp4);
-      res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': 'video/mp4', ETag: '"mock1"' });
-      fs.createReadStream(sampleMp4).pipe(res);
-    });
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const mockUrl = `http://127.0.0.1:${server.address().port}/mock.mp4`;
     try {
-      await app.evaluate(({ ipcMain }, { url, localMp4, mediaInfo }) => {
+      // 链接导入统一走 link:import（yt-dlp + 抖音后备）；这里用替身替换整个通道
+      await app.evaluate(({ ipcMain }, { localMp4, bytes, mediaInfo }) => {
         globalThis.__mockResolveCount = 0;
-        ipcMain.removeHandler('douyin:resolve');
-        ipcMain.handle('douyin:resolve', async (_e, input) => {
+        ipcMain.removeHandler('link:import');
+        ipcMain.handle('link:import', async (_e, input) => {
           globalThis.__mockResolveCount++;
           const text = String(input);
           if (text.includes('failLink')) {
@@ -495,26 +488,28 @@ async function main() {
           return {
             ok: true,
             data: {
-              awemeId: '7408653711063969563',
-              desc: 'Mock Douyin Share Clip',
-              author: 'MockAuthor',
-              authorId: 'u1',
-              duration: Math.round(mediaInfo.duration * 1000),
-              cover: '',
-              candidates: [{ quality: '1080p', bitrate: 1000, url, width: 320, height: 240, codec: 'h264' }],
-              isImage: false,
-              images: [],
-              stats: { likes: 1, comments: 0, shares: 0, collects: 0 },
+              filePath: localMp4,
+              bytes,
+              media: mediaInfo,
+              title: 'Mock Douyin Share Clip',
+              platform: 'douyin',
+              via: 'douyin',
+              detail: {
+                awemeId: '7408653711063969563',
+                desc: 'Mock Douyin Share Clip',
+                author: 'MockAuthor',
+                authorId: 'u1',
+                duration: Math.round(mediaInfo.duration * 1000),
+                cover: '',
+                candidates: [],
+                isImage: false,
+                images: [],
+                stats: { likes: 1, comments: 0, shares: 0, collects: 0 },
+              },
             },
           };
         });
-        ipcMain.removeHandler('media:download');
-        ipcMain.handle('media:download', async () => {
-          const res = await fetch(url);
-          const buf = Buffer.from(await res.arrayBuffer());
-          return { ok: true, data: { filePath: localMp4, bytes: buf.length, media: mediaInfo } };
-        });
-      }, { url: mockUrl, localMp4: sampleMp4, mediaInfo: { ...probeWithFfmpeg(ff.path, sampleMp4), width: 320, height: 240, fps: 20, bitrate: 100000 } });
+      }, { localMp4: sampleMp4, bytes: fs.statSync(sampleMp4).size, mediaInfo: { ...probeWithFfmpeg(ff.path, sampleMp4), width: 320, height: 240, fps: 20, bitrate: 100000 } });
 
       const shareInput = page.locator('input[placeholder*="抖音"]');
       if (!(await shareInput.isVisible())) await button('粘贴链接').click();
@@ -549,7 +544,7 @@ async function main() {
       const totalResolves = await app.evaluate(() => globalThis.__mockResolveCount);
       assert.equal(totalResolves - prevCount, 1, 'duplicate click should trigger exactly 1 resolve');
     } finally {
-      server.close();
+      /* 替身不需要清理 */
     }
 
     console.log(JSON.stringify({

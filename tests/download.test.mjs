@@ -67,3 +67,41 @@ test('retry appends the exact remainder and cache reuse requires server validati
   assert.equal((await downloadFile(url, file)).skipped, true);
   assert.equal(headers[2]['if-none-match'], '"v1"');
 });
+
+test('a stalled stream is aborted, resumed once with Range, and finally reported as stalled', async t => {
+  const data = 'abcdefghij';
+  const ranges = [];
+  const { file, url } = await fixture(t, (req, res) => {
+    ranges.push(req.headers.range || '');
+    const from = req.headers.range ? Number(/bytes=(\d+)-/.exec(req.headers.range)[1]) : 0;
+    const head = { 'content-length': data.length - from, etag: '"v1"', 'accept-ranges': 'bytes' };
+    if (from) { head['content-range'] = 'bytes ' + from + '-' + (data.length - 1) + '/' + data.length; res.writeHead(206, head); }
+    else res.writeHead(200, head);
+    res.write(data.slice(from, from + 4)); // 然后不再出数据
+  });
+  const t0 = Date.now();
+  await assert.rejects(downloadFile(url, file, { stallMs: 300, maxRetries: 1 }), err => err.name === 'DownloadStalledError' && /停滞/.test(err.message));
+  assert.ok(Date.now() - t0 < 5000);
+  assert.equal(ranges.length, 2);
+  assert.equal(ranges[0], '');
+  assert.equal(ranges[1], 'bytes=4-');
+  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), []);
+});
+
+test('a stall that recovers on the retry completes with the exact bytes', async t => {
+  const data = 'abcdefghij';
+  let n = 0;
+  const { file, url } = await fixture(t, (req, res) => {
+    n++;
+    const from = req.headers.range ? Number(/bytes=(\d+)-/.exec(req.headers.range)[1]) : 0;
+    const head = { 'content-length': data.length - from, etag: '"v1"', 'accept-ranges': 'bytes' };
+    if (from) { head['content-range'] = 'bytes ' + from + '-' + (data.length - 1) + '/' + data.length; res.writeHead(206, head); }
+    else res.writeHead(200, head);
+    if (n === 1) { res.write(data.slice(0, 4)); return; }
+    res.end(data.slice(from));
+  });
+  const r = await downloadFile(url, file, { stallMs: 300, maxRetries: 1 });
+  assert.equal(r.bytes, data.length);
+  assert.equal(fs.readFileSync(file, 'utf8'), data);
+});

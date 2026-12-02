@@ -15,7 +15,7 @@ function stubApi(): DyVideoApi {
     settings: {
       get: () =>
         Promise.resolve({
-          deepseek: {
+          ai: {
             apiKey: '',
             baseUrl: 'https://api.deepseek.com',
             model: 'deepseek-chat',
@@ -26,6 +26,7 @@ function stubApi(): DyVideoApi {
           outputDir: '',
           ffmpegPath: '',
           browserEngine: 'auto' as const,
+          linkCookies: { mode: 'none' as const, browser: 'firefox' as const, file: '' },
         }),
       set: async (patch) => ({ ...(await stubApi().settings.get()), ...patch }),
       pickOutputDir: () => Promise.resolve(null),
@@ -35,6 +36,11 @@ function stubApi(): DyVideoApi {
       resolve: () => fail('浏览器预览模式下无法访问抖音接口，请在桌面应用中使用'),
       hotWords: () => fail('浏览器预览模式下无法访问抖音接口'),
       hotVideos: () => fail('浏览器预览模式下无法访问抖音接口'),
+    },
+    link: {
+      import: () => fail('浏览器预览模式下无法下载链接'),
+      cancel: async () => {},
+      pickCookiesFile: async () => null,
     },
     media: {
       pickLocal: async () => null,
@@ -49,7 +55,15 @@ function stubApi(): DyVideoApi {
       parseSubtitle: () => fail('浏览器预览模式下无法解析字幕'),
       openSubtitleFile: () => Promise.resolve(null),
     },
+    project: {
+      save: () => fail('浏览器预览模式下无法保存项目'),
+      open: () => fail('浏览器预览模式下无法打开项目'),
+      recent: () => Promise.resolve([]),
+      autosave: async () => {},
+      readAutosave: () => Promise.resolve(null),
+    },
     ai: {
+      suggestCuts: () => fail('浏览器预览模式下无法调用 AI 接口'),
       test: () => fail('浏览器预览模式下无法调用 AI 接口'),
       chat: () => fail('浏览器预览模式下无法调用 AI 接口'),
       generate: () => fail('浏览器预览模式下无法调用 AI 接口'),

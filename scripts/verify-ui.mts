@@ -92,7 +92,7 @@ check('预览与时间轴分两行', cols.length > 0 && !cols.includes('0px'), c
 await page.getByRole('button', { name: /设置/ }).first().click();
 await page.waitForTimeout(500);
 const dialogText = (await page.textContent('body')) ?? '';
-check('设置弹窗打开', dialogText.includes('DeepSeek API') && dialogText.includes('浏览器引擎'));
+check('设置弹窗打开', dialogText.includes('AI 模型') && dialogText.includes('浏览器引擎'));
 check('设置弹窗含 API Key 输入', (await page.locator('input[type="password"]').count()) > 0);
 
 // 关闭

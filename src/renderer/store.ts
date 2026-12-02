@@ -8,6 +8,31 @@ import type {
   TranscriptFormat,
   VideoDetailDto,
 } from '@shared/ipc';
+import type { SubtitleCueDto } from '@shared/ipc';
+import {
+  emptyHistory,
+  initialSegments,
+  moveSegment,
+  pushHistory,
+  redoHistory,
+  removeSegment,
+  removeSourceRange,
+  splitAt,
+  undoHistory,
+  type History,
+  type Segment,
+  type TimeRange,
+} from '@shared/edit';
+
+/** 撤销栈里的一步：片段、剪辑参数和字幕 */
+export interface EditSnapshot {
+  segments: Segment[];
+  clip: ClipOptionsDto;
+  subtitles: SubtitleCueDto[];
+}
+
+/** 连续的小改动（拖手柄、连续打字）合并成一步撤销 */
+const COALESCE_MS = 700;
 
 export type Stage = 'input' | 'ready' | 'downloaded' | 'edited';
 export type PreviewMode = 'source' | 'output';
@@ -59,6 +84,30 @@ export function computeMarkOut(time: number, currentStart: number, duration: num
 }
 
 interface AppState {
+  /** 多片段：成片按这个顺序拼接原片区间 */
+  segments: Segment[];
+  selectedSegmentId: string | null;
+  selectSegment: (id: string | null) => void;
+  /** 在原片时间 t 处分割；返回是否分割成功 */
+  splitAtTime: (t: number) => boolean;
+  deleteSegment: (id: string) => void;
+  moveSegment: (from: number, to: number) => void;
+  /** 按原片区间删除（按字幕删句） */
+  cutSourceRanges: (ranges: TimeRange[]) => void;
+  history: History<EditSnapshot>;
+  lastRecordAt: number;
+  /** 记录改动前的状态；coalesce 为真时与上一步合并 */
+  record: (coalesce?: boolean) => void;
+  undo: () => boolean;
+  redo: () => boolean;
+  /** 打开项目时整体恢复 */
+  restoreEdit: (snap: EditSnapshot) => void;
+  /** 当前项目文件路径（没保存过为 null） */
+  projectPath: string | null;
+  setProjectPath: (p: string | null) => void;
+  /** 片段、剪辑参数或字幕改过之后自增，用于自动保存 */
+  editRevision: number;
+
   /** 输入框内容 */
   input: string;
   setInput: (v: string) => void;
@@ -85,11 +134,11 @@ interface AppState {
 
   /** 剪辑参数 */
   clip: ClipOptionsDto;
-  setClip: (patch: Partial<ClipOptionsDto> | ((c: ClipOptionsDto) => ClipOptionsDto)) => void;
+  setClip: (patch: Partial<ClipOptionsDto> | ((c: ClipOptionsDto) => ClipOptionsDto), record?: boolean) => void;
 
   /** 字幕 */
   subtitles: { index: number; start: number; end: number; text: string }[];
-  setSubtitles: (v: { index: number; start: number; end: number; text: string }[]) => void;
+  setSubtitles: (v: { index: number; start: number; end: number; text: string }[], record?: boolean) => void;
 
   subtitleStyle: {
     fontFamily: string;
@@ -155,7 +204,72 @@ const DEFAULT_CLIP: ClipOptionsDto = {
   quality: 'medium',
 };
 
-export const useApp = create<AppState>((set) => ({
+const snapshot = (s: AppState): EditSnapshot => ({ segments: s.segments, clip: s.clip, subtitles: s.subtitles });
+
+export const useApp = create<AppState>((set, get) => ({
+  segments: [],
+  selectedSegmentId: null,
+  selectSegment: (selectedSegmentId) => set({ selectedSegmentId }),
+  splitAtTime: (t) => {
+    const s = get();
+    const next = splitAt(s.segments, t);
+    if (next === s.segments) return false;
+    s.record();
+    const added = next.find((x) => !s.segments.some((y) => y.id === x.id));
+    set((st) => ({ segments: next, selectedSegmentId: added?.id ?? st.selectedSegmentId, editRevision: st.editRevision + 1 }));
+    return true;
+  },
+  deleteSegment: (id) => {
+    const s = get();
+    if (!s.segments.some((x) => x.id === id)) return;
+    s.record();
+    const idx = s.segments.findIndex((x) => x.id === id);
+    const next = removeSegment(s.segments, id);
+    set((st) => ({ segments: next, selectedSegmentId: next[Math.min(idx, next.length - 1)]?.id ?? null, editRevision: st.editRevision + 1 }));
+  },
+  moveSegment: (from, to) => {
+    const s = get();
+    const next = moveSegment(s.segments, from, to);
+    if (next === s.segments) return;
+    s.record();
+    set((st) => ({ segments: next, editRevision: st.editRevision + 1 }));
+  },
+  cutSourceRanges: (ranges) => {
+    const s = get();
+    let next = s.segments;
+    for (const r of ranges) next = removeSourceRange(next, r.start, r.end);
+    if (next === s.segments) return;
+    s.record();
+    set((st) => ({ segments: next, selectedSegmentId: null, editRevision: st.editRevision + 1 }));
+  },
+  history: emptyHistory<EditSnapshot>(),
+  lastRecordAt: 0,
+  record: (coalesce = false) =>
+    set((s) => {
+      const now = Date.now();
+      if (coalesce && now - s.lastRecordAt < COALESCE_MS) return { lastRecordAt: now };
+      return { history: pushHistory(s.history, snapshot(s)), lastRecordAt: coalesce ? now : 0 };
+    }),
+  undo: () => {
+    const s = get();
+    const r = undoHistory(s.history, snapshot(s));
+    if (!r) return false;
+    set((st) => ({ history: r.history, ...r.state, lastRecordAt: 0, editRevision: st.editRevision + 1 }));
+    return true;
+  },
+  redo: () => {
+    const s = get();
+    const r = redoHistory(s.history, snapshot(s));
+    if (!r) return false;
+    set((st) => ({ history: r.history, ...r.state, lastRecordAt: 0, editRevision: st.editRevision + 1 }));
+    return true;
+  },
+  restoreEdit: (snap) =>
+    set((st) => ({ ...snap, history: emptyHistory<EditSnapshot>(), lastRecordAt: 0, selectedSegmentId: null, editRevision: st.editRevision + 1 })),
+  projectPath: null,
+  setProjectPath: (projectPath) => set({ projectPath }),
+  editRevision: 0,
+
   input: '',
   setInput: (input) => set({ input }),
 
@@ -185,6 +299,11 @@ export const useApp = create<AppState>((set) => ({
         error: null,
         subtitles: [],
         clip: { ...DEFAULT_CLIP, start: range.start, end: range.end },
+        segments: initialSegments(duration),
+        selectedSegmentId: null,
+        history: emptyHistory<EditSnapshot>(),
+        lastRecordAt: 0,
+        projectPath: null,
       };
     }),
   sourcePath: null,
@@ -198,7 +317,8 @@ export const useApp = create<AppState>((set) => ({
     })),
 
   clip: { ...DEFAULT_CLIP },
-  setClip: (patch) =>
+  setClip: (patch, record = true) => {
+    if (record && get().sourcePath) get().record(true);
     set((s) => {
       const next = typeof patch === 'function' ? patch(s.clip) : { ...s.clip, ...patch };
       const duration = s.media?.duration ?? (s.detail ? s.detail.duration / 1000 : 0);
@@ -207,11 +327,15 @@ export const useApp = create<AppState>((set) => ({
         next.start = clamped.start;
         next.end = clamped.end;
       }
-      return { clip: next };
-    }),
+      return { clip: next, editRevision: s.editRevision + 1 };
+    });
+  },
 
   subtitles: [],
-  setSubtitles: (subtitles) => set({ subtitles }),
+  setSubtitles: (subtitles, record = true) => {
+    if (record && get().sourcePath) get().record(true);
+    set((s) => ({ subtitles, editRevision: s.editRevision + 1 }));
+  },
 
   subtitleStyle: {
     fontFamily: 'Microsoft YaHei',

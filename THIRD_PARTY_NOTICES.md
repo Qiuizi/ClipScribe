@@ -8,6 +8,8 @@ ClipScribe 本身以 MIT 协议发布（见 `LICENSE`）。安装包里还带有
 - `LICENSE-ClipScribe-MIT.txt`：ClipScribe 的 MIT 许可证
 - `GPL-3.0.txt`：GNU GPL v3 全文（适用于随包的 FFmpeg）
 - `whisper.cpp-MIT.txt`：whisper.cpp / ggml 的 MIT 许可证
+- `yt-dlp-Unlicense.txt`：yt-dlp 的 Unlicense
+- `yt-dlp-THIRD_PARTY_LICENSES.txt`：yt-dlp.exe 内打包的 Python 及各依赖的许可证全文（来自 yt-dlp 官方发布）
 
 ## FFmpeg（GPL v3）
 
@@ -40,6 +42,21 @@ ClipScribe 的 MIT 许可证只覆盖 ClipScribe 自己的代码，不改变 FFm
 | 许可证 | MIT，Copyright (c) 2023-2026 The ggml authors。全文见 `whisper.cpp-MIT.txt` |
 
 识别模型（例如 `ggml-base.bin`、`ggml-small.bin`）**不在安装包里**，需要用户在应用内下载。模型文件有各自的来源和许可条款，请参阅模型发布页。
+
+## yt-dlp（Unlicense）
+
+| | |
+| --- | --- |
+| 随包文件 | `resources\yt-dlp\yt-dlp.exe`（安装后在 `resources\yt-dlp\yt-dlp.exe`） |
+| 版本 | 2026.11.23（`yt-dlp.exe --version`） |
+| 构建来源 | yt-dlp 官方发布的 Windows x64 单文件程序，未经 ClipScribe 修改：<https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23>。SHA256 `622ED48023CAC1DAA52A3BF3A6AC38F03514DE214B5F0FA069389FD0F6D17E5C` |
+| 许可证 | yt-dlp 本身是 **Unlicense**（公有领域），全文见 `yt-dlp-Unlicense.txt` |
+| 内含组件 | 该单文件程序由 PyInstaller 打包，内含 Python 解释器（PSF-2.0）及 OpenSSL、curl_cffi、certifi（MPL-2.0）、requests、urllib3、websockets、mutagen（GPL-2.0-or-later）、yt-dlp-ejs 等依赖，各自的许可证全文见 `yt-dlp-THIRD_PARTY_LICENSES.txt`（取自同一版本的 `yt-dlp_win.zip`）。按该文件说明，这些组件的源码可从各项目获得，也可邮件 maintainers@yt-dlp.org 索取 |
+| 源代码 | <https://github.com/yt-dlp/yt-dlp/archive/refs/tags/2026.11.23.tar.gz> |
+
+**使用方式。** 粘贴链接导入时，ClipScribe 以独立子进程运行 `yt-dlp.exe` 下载视频，并通过 `--ffmpeg-location` 让它调用随包的 `ffmpeg.exe` 合并音视频；YouTube 的签名脚本由 yt-dlp 交给 ClipScribe 自带的 Electron（以 Node 模式运行）执行。ClipScribe 不链接 yt-dlp 的代码，你可以用新版 `yt-dlp.exe` 替换这个文件。
+
+下载的内容受各网站的服务条款和版权约束，请只下载你有权使用的视频。
 
 ## Electron 与 Chromium
 

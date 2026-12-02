@@ -1,6 +1,6 @@
 {
   "name": "clipscribe",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "本地音视频转写、字幕编辑与轻剪辑",
   "author": "Qiuizi",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "verify:packaged": "node scripts/verify-desktop.cjs --packaged",
     "verify:packaged-flow": "node scripts/verify-packaged-flow.cjs",
     "verify:file-drop": "node scripts/verify-file-drop.cjs",
+    "verify:edit-flow": "node scripts/verify-edit-flow.cjs",
     "verify:asr": "npx tsx scripts/verify-asr.mts",
     "verify:ui-asr": "npx tsx scripts/verify-ui-asr.mts",
     "test": "tsx --test tests/*.test.mjs",
@@ -61,6 +62,7 @@
       "resources/**/*",
       "package.json",
       "!resources/asr/models/**",
+      "!resources/yt-dlp/**",
       "!**/__pycache__/**",
       "!**/*.pyc"
     ],
@@ -89,6 +91,13 @@
     "electronDist": "node_modules/electron/dist",
     "publish": null,
     "extraResources": [
+      {
+        "from": "resources/yt-dlp",
+        "to": "yt-dlp",
+        "filter": [
+          "yt-dlp.exe"
+        ]
+      },
       {
         "to": "licenses",
         "from": "licenses",

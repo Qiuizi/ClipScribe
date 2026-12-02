@@ -16,6 +16,11 @@ const api: DyVideoApi = {
     hotWords: () => ipcRenderer.invoke(IPC.douyinHotWords),
     hotVideos: (word) => ipcRenderer.invoke(IPC.douyinHotVideos, word),
   },
+  link: {
+    import: (input) => ipcRenderer.invoke(IPC.linkImport, input),
+    cancel: () => ipcRenderer.invoke(IPC.linkCancel),
+    pickCookiesFile: () => ipcRenderer.invoke(IPC.linkPickCookies),
+  },
   media: {
     pickLocal: () => ipcRenderer.invoke(IPC.mediaPickLocal),
     droppedPath: (file) => webUtils.getPathForFile(file),
@@ -30,7 +35,15 @@ const api: DyVideoApi = {
     parseSubtitle: (filePath) => ipcRenderer.invoke(IPC.mediaParseSubtitle, filePath),
     openSubtitleFile: () => ipcRenderer.invoke(IPC.mediaOpenSubtitleFile),
   },
+  project: {
+    save: (filePath, json) => ipcRenderer.invoke(IPC.projectSave, filePath, json),
+    open: (filePath) => ipcRenderer.invoke(IPC.projectOpen, filePath ?? null),
+    recent: () => ipcRenderer.invoke(IPC.projectRecent),
+    autosave: (json) => ipcRenderer.invoke(IPC.projectAutosave, json),
+    readAutosave: () => ipcRenderer.invoke(IPC.projectReadAutosave),
+  },
   ai: {
+    suggestCuts: (cues) => ipcRenderer.invoke(IPC.aiSuggestCuts, cues),
     test: () => ipcRenderer.invoke(IPC.aiTest),
     chat: (messages) => ipcRenderer.invoke(IPC.aiChat, messages),
     generate: (task, payload) => ipcRenderer.invoke(IPC.aiGenerate, task, payload),

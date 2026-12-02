@@ -71,6 +71,11 @@ const SHORTCUTS: [string, string][] = [
   ['空格', '播放 / 暂停'],
   ['I', '设为入点'],
   ['O', '设为出点'],
+  ['S', '在播放头处分割'],
+  ['Delete', '删除选中的片段'],
+  ['Ctrl + Z', '撤销'],
+  ['Ctrl + Shift + Z', '重做'],
+  ['Ctrl + S', '保存项目'],
   ['← →', '每次 0.5 秒'],
   ['Shift + ← →', '每次 5 秒'],
   ['Home / End', '到开头 / 结尾'],
@@ -93,6 +98,13 @@ export function VideoPlayer({
   onTrimChange,
   modalOpen = false,
   emptyState,
+  playRanges,
+  removed,
+  splits,
+  outputSeconds,
+  segmentCount,
+  seekRequest,
+  editBar,
 }: {
   url: string | null;
   poster?: string;
@@ -108,6 +120,19 @@ export function VideoPlayer({
   onTrimChange?: (patch: { start?: number; end?: number }) => void;
   modalOpen?: boolean;
   emptyState?: ReactNode;
+  /** 多片段时「预览成片」按这些区间顺序播放 */
+  playRanges?: { start: number; end: number }[];
+  /** 已剪掉的原片区间（时间轴上画成暗色） */
+  removed?: { start: number; end: number }[];
+  /** 片段分界点 */
+  splits?: number[];
+  /** 成片时长（秒，已按倍速换算）；多片段时由外部算 */
+  outputSeconds?: number;
+  segmentCount?: number;
+  /** 外部要求播放头跳到某处（nonce 变化才执行） */
+  seekRequest?: { time: number; nonce: number } | null;
+  /** 时间轴下方的片段条 */
+  editBar?: ReactNode;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -115,6 +140,7 @@ export function VideoPlayer({
   const dragHandleRef = useRef<{ which: 'start' | 'end'; pointerId: number } | null>(null);
   const overviewDrag = useRef<{ pointerId: number; originX: number; originStart: number } | null>(null);
   const previewSelRef = useRef(false);
+  const previewRangeIdx = useRef(0);
   const zoomRef = useRef(1);
   const viewStartRef = useRef(0);
 
@@ -206,7 +232,23 @@ export function VideoPlayer({
       setTime(t);
       onTimeUpdate?.(t);
       if (!v.paused) revealTime(t);
-      if (previewSelRef.current && mode === 'source' && t >= safeEnd - 0.03) {
+      if (previewSelRef.current && mode === 'source' && playRanges?.length) {
+        const cur = playRanges[previewRangeIdx.current];
+        if (cur && t >= cur.end - 0.03) {
+          previewRangeIdx.current += 1;
+          const next = playRanges[previewRangeIdx.current];
+          if (next) {
+            try {
+              v.currentTime = next.start;
+            } catch {
+              /* ignore */
+            }
+          } else {
+            v.pause();
+            setPreviewSel(false);
+          }
+        }
+      } else if (previewSelRef.current && mode === 'source' && t >= safeEnd - 0.03) {
         v.pause();
         try {
           v.currentTime = safeEnd;
@@ -255,7 +297,7 @@ export function VideoPlayer({
       v.removeEventListener('ended', onEnd);
       v.removeEventListener('error', onError);
     };
-  }, [url, mode, safeEnd, hasVideoTrack, onTimeUpdate, onDuration, setPreviewSel, revealTime]);
+  }, [url, mode, safeEnd, hasVideoTrack, onTimeUpdate, onDuration, setPreviewSel, revealTime, playRanges]);
 
   const toggle = useCallback(() => {
     const v = ref.current;
@@ -277,11 +319,21 @@ export function VideoPlayer({
       return;
     }
     if (mediaError) return;
+    const first = playRanges?.length ? playRanges[0].start : safeStart;
+    previewRangeIdx.current = 0;
     setPreviewSel(true);
-    seekTo(safeStart);
-    revealTime(safeStart);
+    seekTo(first);
+    revealTime(first);
     void v.play().catch(() => setPreviewSel(false));
-  }, [url, mode, effectiveDuration, mediaError, safeStart, seekTo, setPreviewSel, revealTime]);
+  }, [url, mode, effectiveDuration, mediaError, safeStart, seekTo, setPreviewSel, revealTime, playRanges]);
+
+  useEffect(() => {
+    if (!seekRequest) return;
+    setPreviewSel(false);
+    seekTo(seekRequest.time);
+    revealTime(seekRequest.time);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seekRequest?.nonce]);
 
   const markIn = useCallback(
     (targetTime = time) => {
@@ -409,6 +461,8 @@ export function VideoPlayer({
   const onHandlePointerDown = (which: 'start' | 'end') => (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!url || mode !== 'source' || !(effectiveDuration > 0) || e.button !== 0) return;
+    // 不让按下触发浏览器默认的文字选择 / 原生拖拽，否则后续指针事件会被 pointercancel 截断
+    e.preventDefault();
     setPreviewSel(false);
     dragHandleRef.current = { which, pointerId: e.pointerId };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -418,8 +472,12 @@ export function VideoPlayer({
   const onHandlePointerMove = (which: 'start' | 'end') => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!dragHandleRef.current || dragHandleRef.current.which !== which || dragHandleRef.current.pointerId !== e.pointerId) return;
     e.stopPropagation();
+    applyHandleAt(which, e.clientX);
+  };
+
+  const applyHandleAt = (which: 'start' | 'end', clientX: number) => {
     const minSpan = Math.min(MIN_CLIP_SPAN, effectiveDuration / 2);
-    const t = timeFromClientX(e.clientX);
+    const t = timeFromClientX(clientX);
     if (which === 'start') {
       onTrimChange?.({ start: Math.round(Math.max(0, Math.min(safeEnd - minSpan, t)) * 100) / 100 });
     } else {
@@ -431,6 +489,8 @@ export function VideoPlayer({
     if (!dragHandleRef.current || dragHandleRef.current.which !== which || dragHandleRef.current.pointerId !== e.pointerId) return;
     e.stopPropagation();
     dragHandleRef.current = null;
+    // 松手位置也算一次：主线程忙时中间的 pointermove 可能被合并，不能只靠 move 更新
+    if (e.type === 'pointerup') applyHandleAt(which, e.clientX);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
@@ -537,7 +597,9 @@ export function VideoPlayer({
     ? '还没有素材'
     : mode === 'output'
       ? `正在预览上次导出的成片 · 成片总时长 ${fmtTimeDec(effectiveDuration)}`
-      : `选中 ${selectedDuration.toFixed(1)} 秒 速度 ${speed.toFixed(1)}× · 成片 ${retimedDuration.toFixed(1)} 秒`;
+      : `选中 ${selectedDuration.toFixed(1)} 秒 速度 ${speed.toFixed(1)}× · 成片 ${(outputSeconds ?? retimedDuration).toFixed(1)} 秒${
+          segmentCount && segmentCount > 1 ? ` · ${segmentCount} 段` : ''
+        }`;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
@@ -667,7 +729,7 @@ export function VideoPlayer({
                   设为出点<span className="kbd">O</span>
                 </Button>
                 <Button variant="ghost" disabled={!url || !!mediaError || !ready} onClick={toggleSelectionPreview} title="从入点播放到出点">
-                  {previewSelection ? '停止预览' : '预览选区'}
+                  {previewSelection ? '停止预览' : playRanges && playRanges.length > 1 ? '预览成片' : '预览选区'}
                 </Button>
               </>
             ) : (
@@ -800,9 +862,32 @@ export function VideoPlayer({
           onWheel={onTrackWheel}
           className={`track-hatch mt-1 cursor-pointer touch-none focus:outline-none ${ready ? '' : 'is-empty'}`}
         >
+          {ready &&
+            mode === 'source' &&
+            removed?.map((r) => {
+              const a = percentInView(visibleStart, span, r.start);
+              const b = percentInView(visibleStart, span, r.end);
+              if (b <= 0 || a >= 100) return null;
+              return (
+                <div
+                  key={`${r.start}-${r.end}`}
+                  className="track-cut"
+                  data-testid="timeline-cut"
+                  style={{ left: `${Math.max(0, a)}%`, width: `${Math.min(100, b) - Math.max(0, a)}%` }}
+                  title={`已剪掉 ${fmtTimeDec(r.start)} – ${fmtTimeDec(r.end)}`}
+                />
+              );
+            })}
+          {ready &&
+            mode === 'source' &&
+            splits?.map((t) => {
+              const x = percentInView(visibleStart, span, t);
+              if (x <= 0 || x >= 100) return null;
+              return <span key={t} className="track-split" style={{ left: `${x}%` }} />;
+            })}
           {ready && mode === 'source' && (
             <div className="track-sel" style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}>
-              {endPct - startPct > 12 && <span className="track-dur tnum">{selectedDuration.toFixed(1)} 秒</span>}
+              {endPct - startPct > 12 && <span className="track-dur tnum">{outputSeconds !== undefined ? `成片 ${outputSeconds.toFixed(1)}` : selectedDuration.toFixed(1)} 秒</span>}
             </div>
           )}
           {showStartHandle && (
@@ -856,6 +941,8 @@ export function VideoPlayer({
             </>
           )}
         </div>
+
+        {editBar}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-fg-muted">
           {mode === 'source' && ready && (

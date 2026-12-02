@@ -27,6 +27,8 @@ export interface DownloadOptions {
   timeoutMs?: number;
   /** 忽略本地已有文件，强制重下 */
   force?: boolean;
+  /** 连续这么多毫秒没有收到新字节就中止本次尝试（并按重试次数断点续传），0 表示不检测 */
+  stallMs?: number;
   onProgress?: (p: DownloadProgress) => void;
   signal?: AbortSignal;
 }
@@ -34,7 +36,16 @@ export interface DownloadOptions {
 const DEFAULTS: Required<Omit<DownloadOptions, 'onProgress' | 'signal' | 'force'>> = {
   maxRetries: 6,
   timeoutMs: 0,
+  stallMs: 0,
 };
+
+/** 下载连续一段时间没有新增字节。重试用尽后抛出。 */
+export class DownloadStalledError extends Error {
+  constructor(public readonly stallMs: number, public readonly received: number) {
+    super('下载停滞：' + Math.round(stallMs / 1000) + ' 秒没有收到新数据');
+    this.name = 'DownloadStalledError';
+  }
+}
 
 function isRetryable(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string }; name?: string; message?: string };
@@ -93,10 +104,21 @@ export async function downloadFile(url: string, destPath: string, opts: Download
   let expected = 0;
   const retries = opts.maxRetries ?? DEFAULTS.maxRetries;
   const timeout = opts.timeoutMs ?? DEFAULTS.timeoutMs;
+  const stallMs = opts.stallMs ?? DEFAULTS.stallMs;
   try {
     for (let attempt = 0; ; attempt++) {
       opts.signal?.throwIfAborted();
-      const signal = retrySignal(opts.signal, timeout);
+      const attemptCtl = new AbortController();
+      const base = retrySignal(opts.signal, timeout);
+      const signal = base ? AbortSignal.any([base, attemptCtl.signal]) : attemptCtl.signal;
+      let stalled = false;
+      let watchdog: NodeJS.Timeout | undefined;
+      const kick = () => {
+        if (!stallMs) return;
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => { stalled = true; attemptCtl.abort(); }, stallMs);
+      };
+      kick();
       let offset = tag && fs.existsSync(partial) ? fs.statSync(partial).size : 0;
       const headers = baseHeaders();
       headers['Accept-Encoding'] = 'identity';
@@ -136,6 +158,7 @@ export async function downloadFile(url: string, destPath: string, opts: Download
         let lastEmit = 0;
         const meter = new Transform({ transform(chunk, _enc, done) {
           received += chunk.length;
+          kick();
           if (Date.now() - lastEmit > 200) {
             lastEmit = Date.now();
             opts.onProgress?.({ received, total: expected, percent: expected ? Math.min(99, received * 100 / expected) : 0 });
@@ -153,8 +176,11 @@ export async function downloadFile(url: string, destPath: string, opts: Download
         return { filePath: dest, bytes: received };
       } catch (err) {
         opts.signal?.throwIfAborted();
-        if (attempt >= retries || (!isRetryable(err) && !signal?.aborted)) throw err;
+        if (stalled && attempt >= retries) throw new DownloadStalledError(stallMs, fs.existsSync(partial) ? fs.statSync(partial).size : 0);
+        if (attempt >= retries || (!isRetryable(err) && !signal.aborted)) throw err;
         await sleep(Math.min(8000, 600 * 2 ** attempt));
+      } finally {
+        clearTimeout(watchdog);
       }
     }
   } finally {

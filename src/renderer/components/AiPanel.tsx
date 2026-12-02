@@ -74,7 +74,7 @@ export function AiPanel({
       {(!douyin || !hasKey) && (
         <div className="mx-3 mt-3 rounded-md bg-surface-2 px-3 py-2.5 text-[12.5px] leading-relaxed text-fg-muted">
           {!douyin && <p>仅抖音来源可用。创作建议和对话只根据抖音作品的标题和描述生成，不读取本地音视频。</p>}
-          {!hasKey && <p className={douyin ? '' : 'mt-1.5'}>尚未配置 DeepSeek API Key。</p>}
+          {!hasKey && <p className={douyin ? '' : 'mt-1.5'}>尚未配置 AI 模型 API Key。</p>}
           {!hasKey && (
             <Button size="sm" variant="quiet" className="mt-2 w-full" onClick={onOpenSettings}>
               去设置
@@ -93,7 +93,7 @@ export function AiPanel({
                 variant="quiet"
                 disabled={blocked || generating}
                 loading={generating}
-                title={blocked ? '仅抖音来源可用，且需要 DeepSeek API Key' : '根据当前抖音作品的文案生成，不读取音频'}
+                title={blocked ? '仅抖音来源可用，且需要 AI 模型 API Key' : '根据当前抖音作品的文案生成，不读取音频'}
                 onClick={() => onGenerate(action.key)}
               >
                 {action.label}
@@ -194,7 +194,7 @@ export function AiPanel({
               className="w-full"
               disabled={!chatInput.trim() || blocked}
               loading={chatLoading}
-              title={blocked ? '仅抖音来源可用，且需要 DeepSeek API Key' : '围绕当前抖音作品的文案回答'}
+              title={blocked ? '仅抖音来源可用，且需要 AI 模型 API Key' : '围绕当前抖音作品的文案回答'}
               onClick={onChat}
             >
               发送

@@ -17,6 +17,7 @@ import {
   type SubtitleCueDto,
   type VideoDetailDto,
   type TranscriptFormat,
+  type LinkImportDto,
 } from '../shared/ipc.js';
 import { loadSettings, saveSettings, settingsForEditor, detectFfmpeg } from './core/settings.js';
 import { taskManager } from './core/tasks.js';
@@ -24,11 +25,16 @@ import { extractLink, resolveShortLink } from './core/douyin-link.js';
 import { DETAIL_FN, DOUYIN_BASE_PARAMS, HOT_LIST_FN, HOTWORD_FN } from './core/browser-session.js';
 import { ElectronBrowserSession } from './core/electron-session.js';
 import { ChromeBrowserSession } from './core/chrome-session.js';
-import { downloadFile, pickBestCandidate } from './core/downloader.js';
+import { DownloadStalledError, pickBestCandidate } from './core/downloader.js';
+import { downloadMultiSource } from './core/multi-download.js';
 import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
-import { chat, testConnection, DEFAULT_DEEPSEEK_CONFIG } from './core/deepseek.js';
-import { runAiTask } from './core/ai.js';
+import { chat, testConnection, DEFAULT_AI_CONFIG } from './core/llm.js';
+import { runAiTask, suggestCuts } from './core/ai.js';
+import { autosaveFile, isProjectPath, listRecent, readProjectText, rememberRecent, writeAtomic } from './core/projects.js';
+import { PROJECT_EXT } from '../shared/project.js';
+import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
+import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -38,6 +44,7 @@ const faster = new FasterWorker();
 let recognition: AbortController | undefined;
 let approvedSubtitle: string | undefined;
 let videoTarget: string | undefined;
+let linkJob: AbortController | undefined;
 const resolvedDetails = new Map<string, VideoDetailDto>();
 
 function formatBytes(bytes: number): string {
@@ -210,7 +217,7 @@ async function resolveVideo(input: string): Promise<VideoDetailDto> {
   return detail;
 }
 
-async function downloadVideo(awemeId: string) {
+async function downloadVideo(awemeId: string, signal?: AbortSignal) {
   let detail = resolvedDetails.get(awemeId);
   if (!detail) {
     const session = await getBrowserSession();
@@ -228,22 +235,20 @@ async function downloadVideo(awemeId: string) {
 
   const task = taskManager.create('download', '正在下载', { progressKnown: false, stage: '正在下载' });
   try {
-    const r = await downloadFile(best.url, filePath, {
+    // 抖音同一作品有多个清晰度、多个 CDN 地址，速度差异很大：先测速挑最快的一组镜像，再 4 路分块下载；
+    // 单块 20 秒无新字节换镜像重下这一块，整体 60 秒无新字节中止
+    const r = await downloadMultiSource(detail.candidates, filePath, {
+      signal,
+      stallMs: 60_000,
+      onStage: (msg) => taskManager.progress(task.id, 0, msg, { progressKnown: false, stage: '正在下载' }),
       onProgress: (p) => {
-        if (p.total > 0) {
-          const pct = Math.min(99, p.percent);
-          taskManager.progress(
-            task.id,
-            pct,
-            `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`,
-            { progressKnown: true, stage: '正在下载' }
-          );
-        } else {
-          taskManager.progress(task.id, 0, `正在下载 ${formatBytes(p.received)}`, {
-            progressKnown: false,
-            stage: '正在下载',
-          });
-        }
+        const pct = Math.min(99, p.percent);
+        taskManager.progress(
+          task.id,
+          pct,
+          `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`,
+          { progressKnown: true, stage: '正在下载' }
+        );
       },
     });
     taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
@@ -256,6 +261,82 @@ async function downloadVideo(awemeId: string) {
   } catch (e) {
     taskManager.fail(task.id, e instanceof Error ? e.message : String(e));
     throw e;
+  }
+}
+
+function linkDir(): string {
+  return path.join(outputDir(), '链接下载');
+}
+
+/**
+ * 统一的链接导入：先交给 yt-dlp；抖音链接如果 yt-dlp 失败（常见原因是要新鲜 cookies），
+ * 再走原来的内置抖音通路。
+ */
+async function importLink(input: string, signal: AbortSignal): Promise<LinkImportDto> {
+  const link = extractMediaLink(input);
+  if (!link) throw new Error('没有在这段文字里找到视频链接。请粘贴 http(s) 开头的视频页地址或 App 里的分享文案。');
+  const ff = detectFfmpeg(loadSettings().ffmpegPath);
+  if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+  const label = platformLabel(link.platform);
+  const task = taskManager.create('download', `正在解析${label}链接`, { progressKnown: false, stage: '正在解析' });
+  let ytError: LinkDownloadError | Error | undefined;
+  try {
+    const r = await ytDlpDownload({
+      url: link.url,
+      outDir: linkDir(),
+      ffmpegPath: ff.path,
+      cookies: loadSettings().linkCookies,
+      signal,
+      onProgress: (p) => {
+        if (p.percent !== null) {
+          const pct = Math.min(99, p.percent);
+          const size = p.total ? ` · ${formatBytes(p.downloaded ?? 0)} / ${formatBytes(p.total)}` : '';
+          taskManager.progress(task.id, pct, `${p.stage} ${pct.toFixed(0)}%${size}`, { progressKnown: true, stage: p.stage });
+        } else {
+          taskManager.progress(task.id, 0, p.stage, { progressKnown: false, stage: p.stage });
+        }
+      },
+    });
+    taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
+    mediaLibrary.add(r.filePath);
+    const media = await probeMedia(ff.path, r.filePath);
+    taskManager.succeed(task.id, `下载完成 ${formatBytes(r.bytes)}`);
+    return { filePath: r.filePath, bytes: r.bytes, media, title: r.title, platform: link.platform, via: 'yt-dlp', detail: null };
+  } catch (e) {
+    const cancelled = signal.aborted || (e instanceof LinkDownloadError && e.kind === 'cancelled');
+    if (cancelled) {
+      taskManager.update(task.id, { status: 'cancelled', progressKnown: false, message: '已取消下载', endedAt: Date.now() });
+      throw new Error('已取消下载');
+    }
+    ytError = e instanceof Error ? e : new Error(String(e));
+    const detail = ytError instanceof LinkDownloadError && ytError.detail ? `（${ytError.detail}）` : '';
+    if (link.platform !== 'douyin') {
+      taskManager.fail(task.id, ytError.message + detail);
+      // 错误条上带一小段原始信息，方便用户判断或反馈
+      throw new Error(ytError.message + (detail ? ' 原始信息：' + detail.slice(1, -1).slice(0, 160) : ''));
+    }
+    taskManager.fail(task.id, 'yt-dlp 没能下载这个抖音作品，改用内置抖音通路' + detail);
+  }
+
+  // 抖音后备通路
+  const parseTask = taskManager.create('download', '正在解析抖音链接（较慢，通常 1–3 分钟，请耐心等待）', { progressKnown: false, stage: '正在解析抖音链接' });
+  let parsed = false;
+  try {
+    const detail = await resolveVideo(link.url);
+    taskManager.succeed(parseTask.id, '解析完成');
+    parsed = true;
+    signal.throwIfAborted();
+    const r = await downloadVideo(detail.awemeId, signal);
+    signal.throwIfAborted();
+    return { filePath: r.filePath, bytes: r.bytes, media: r.media, title: detail.desc, platform: 'douyin', via: 'douyin', detail };
+  } catch (e) {
+    if (!parsed) taskManager.fail(parseTask.id, '解析失败');
+    if (signal.aborted) throw new Error('已取消下载');
+    const msg = e instanceof Error ? e.message : String(e);
+    if (e instanceof DownloadStalledError) {
+      throw new Error('抖音下载中断：' + Math.round(e.stallMs / 1000) + ' 秒没有收到新数据（已自动换线路、分块续传重试）。可能是网络不稳或抖音限速，请稍后重试；也可以在「粘贴链接」里导入浏览器 cookies.txt 后再试。');
+    }
+    throw new Error(`${ytError?.message ?? '下载失败'} 内置抖音通路也失败了：${msg}。抖音常常需要新鲜 cookies，可在「粘贴链接」里导入 cookies 后重试。`);
   }
 }
 
@@ -377,6 +458,35 @@ function registerIpc(): void {
     }
   });
 
+  handle(IPC.linkImport, async (_e, input: string) => {
+    if (linkJob) return { ok: false as const, error: '已有链接正在下载，请等它完成或先取消' };
+    const controller = new AbortController();
+    linkJob = controller;
+    try {
+      const data = await importLink(String(input ?? ''), controller.signal);
+      return { ok: true as const, data };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      if (linkJob === controller) linkJob = undefined;
+    }
+  });
+
+  handle(IPC.linkCancel, () => {
+    linkJob?.abort();
+  });
+
+  handle(IPC.linkPickCookies, async () => {
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: '选择 cookies.txt',
+      properties: ['openFile'],
+      filters: [{ name: 'cookies.txt（Netscape 格式）', extensions: ['txt'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    saveSettings({ linkCookies: { ...loadSettings().linkCookies, mode: 'file', file: res.filePaths[0] } });
+    return res.filePaths[0];
+  });
+
   handle(IPC.mediaProbe, async (_e, filePath: string) => {
     try {
       const ff = detectFfmpeg(loadSettings().ffmpegPath);
@@ -485,7 +595,7 @@ function registerIpc(): void {
   handle(IPC.aiTest, async () => {
     const s = loadSettings();
     try {
-      const r = await testConnection({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek });
+      const r = await testConnection({ ...DEFAULT_AI_CONFIG, ...s.ai });
       return r.ok
         ? { ok: true as const, data: { message: r.message, latencyMs: r.latencyMs } }
         : { ok: false as const, error: r.message };
@@ -497,7 +607,7 @@ function registerIpc(): void {
   handle(IPC.aiChat, async (_e, messages: { role: any; content: string }[]) => {
     try {
       const s = loadSettings();
-      const r = await chat({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek }, messages as any);
+      const r = await chat({ ...DEFAULT_AI_CONFIG, ...s.ai }, messages as any);
       return { ok: true as const, data: { content: r.content } };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
@@ -508,13 +618,96 @@ function registerIpc(): void {
     const t = taskManager.create('ai', 'AI 生成中', { progressKnown: false, stage: 'AI 生成中' });
     try {
       const s = loadSettings();
-      const r = await runAiTask({ ...DEFAULT_DEEPSEEK_CONFIG, ...s.deepseek }, task as any, payload as any);
+      const r = await runAiTask({ ...DEFAULT_AI_CONFIG, ...s.ai }, task as any, payload as any);
       taskManager.succeed(t.id, 'AI 生成完成');
       return { ok: true as const, data: { content: r.content } };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       taskManager.fail(t.id, msg);
       return { ok: false as const, error: msg };
+    }
+  });
+
+  handle(IPC.aiSuggestCuts, async (_e, cues: { index: number; text: string }[]) => {
+    const t = taskManager.create('ai', 'AI 正在找可删的句子', { progressKnown: false, stage: 'AI 分析中' });
+    try {
+      if (!Array.isArray(cues) || !cues.length) throw new Error('还没有字幕，先转写或导入 SRT');
+      const s = loadSettings();
+      const list = await suggestCuts({ ...DEFAULT_AI_CONFIG, ...s.ai }, cues.slice(0, 1500));
+      taskManager.succeed(t.id, `AI 建议删除 ${list.length} 句`);
+      return { ok: true as const, data: list };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      taskManager.fail(t.id, msg);
+      return { ok: false as const, error: msg };
+    }
+  });
+
+  // ---------------- 项目文件 ----------------
+  handle(IPC.projectSave, async (_e, filePath: string | null, json: string) => {
+    try {
+      let target = filePath;
+      if (!target) {
+        const res = await dialog.showSaveDialog(mainWindow!, {
+          title: '保存项目',
+          defaultPath: path.join(outputDir(), '未命名项目.' + PROJECT_EXT),
+          filters: [{ name: 'ClipScribe 项目', extensions: [PROJECT_EXT] }],
+        });
+        if (res.canceled || !res.filePath) return { ok: true as const, data: null };
+        target = res.filePath;
+        if (path.extname(target).toLowerCase() !== '.' + PROJECT_EXT) target += '.' + PROJECT_EXT;
+      }
+      if (!isProjectPath(target)) throw new Error('项目文件必须以 .' + PROJECT_EXT + ' 结尾');
+      if (typeof json !== 'string' || json.length > 50 * 1024 * 1024) throw new Error('项目内容无效');
+      writeAtomic(target, json);
+      rememberRecent(target);
+      return { ok: true as const, data: target };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  handle(IPC.projectOpen, async (_e, filePath?: string | null) => {
+    try {
+      let target = filePath || null;
+      if (!target) {
+        const res = await dialog.showOpenDialog(mainWindow!, {
+          title: '打开项目',
+          properties: ['openFile'],
+          filters: [{ name: 'ClipScribe 项目', extensions: [PROJECT_EXT] }],
+        });
+        if (res.canceled || !res.filePaths[0]) return { ok: true as const, data: null };
+        target = res.filePaths[0];
+      }
+      if (!isProjectPath(target)) throw new Error('请选择 .' + PROJECT_EXT + ' 项目文件');
+      if (!fs.existsSync(target)) throw new Error('项目文件不存在：' + target);
+      const text = readProjectText(target);
+      rememberRecent(target);
+      return { ok: true as const, data: { filePath: target, text } };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  handle(IPC.projectRecent, () => listRecent());
+
+  handle(IPC.projectAutosave, (_e, json: string) => {
+    if (typeof json !== 'string' || json.length > 50 * 1024 * 1024) return;
+    // 传空串表示内容已经存进项目文件，清掉自动保存
+    if (!json) {
+      fs.rmSync(autosaveFile(), { force: true });
+      return;
+    }
+    writeAtomic(autosaveFile(), json);
+  });
+
+  handle(IPC.projectReadAutosave, () => {
+    try {
+      const f = autosaveFile();
+      if (!fs.existsSync(f)) return null;
+      return { text: readProjectText(f), savedAt: fs.statSync(f).mtimeMs };
+    } catch {
+      return null;
     }
   });
 
@@ -634,4 +827,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => { cancelRecognition(); resetBrowserSession(); });
+app.on('before-quit', () => { cancelRecognition(); linkJob?.abort(); resetBrowserSession(); });
