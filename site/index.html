@@ -26,9 +26,10 @@
         </a>
         <nav>
           <a href="#steps">怎么用</a>
+          <a href="#edit">多片段</a>
           <a href="#formats">格式</a>
           <a href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
-          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe">下载 Windows 版</a>
+          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.3.0/ClipScribe-Setup-0.3.0.exe">下载 Windows 版</a>
         </nav>
       </header>
 
@@ -36,18 +37,18 @@
         <h1>拖进来，选<span class="q">「</span>一段<span class="q">」</span>，带走视频、声音或文字</h1>
         <div>
           <p class="lede">
-            ClipScribe 是 Windows 上的轻量剪辑工具。打开或拖入一段视频或音频，在底部时间轴上拖出要留下的部分，再导出视频、音频或文字。
+            ClipScribe 是 Windows 上的轻量剪辑工具。打开或拖入一段视频或音频，也可以粘贴哔哩哔哩、YouTube、抖音的链接；在底部时间轴上拖出要留下的部分，分割成多段、删掉或重排，再导出视频、音频或文字。
           </p>
           <div class="actions">
-            <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe">
+            <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.3.0/ClipScribe-Setup-0.3.0.exe">
               <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
               下载安装包
             </a>
             <a class="btn btn-line" href="https://github.com/Qiuizi/ClipScribe">GitHub 源代码</a>
           </div>
           <p class="fine">
-            0.2.0 新界面 · Windows x64 · 约 128 MB · <span class="t">ClipScribe-Setup-0.2.0.exe</span> ·
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.2.0">Release 说明</a>
+            0.3.0 · Windows x64 · 约 __MB__ MB · <span class="t">ClipScribe-Setup-0.3.0.exe</span> ·
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.3.0">Release 说明</a>
           </p>
           <p class="fine">
             安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选「更多信息 → 仍要运行」即可。也可以到 Release 页核对 SHA256。
@@ -72,6 +73,7 @@
             <p>打开或拖入视频、音频。</p>
             <ul>
               <li>把文件拖进窗口，或点「打开」选择本地文件</li>
+              <li>点「粘贴链接」，贴入哔哩哔哩、YouTube、抖音的链接或分享文案，下载完自动载入</li>
               <li>视频 MP4、MOV、M4V、WebM、MKV、AVI</li>
               <li>音频 MP3、M4A、WAV、FLAC、OGG、Opus、AAC、WMA、AIFF；字幕可以再导入 SRT</li>
             </ul>
@@ -110,6 +112,43 @@
           </div>
           <div class="shot">
             <img src="./screenshots/darkroom-export.png" width="1359" height="840" alt="新版界面：导出对话框，可以选择视频、音频或文字" />
+          </div>
+        </div>
+      </section>
+
+      <section class="steps" id="edit">
+        <div class="sh">
+          <h2>0.3.0 新增：多片段、项目文件、链接导入</h2>
+          <p>下面每一项都在 Windows 打包版上自动化核对过</p>
+        </div>
+
+        <div class="step flip">
+          <div class="copy">
+            <h3>分割、删除、重排</h3>
+            <p>在播放头按 <span class="kbd">S</span> 切一刀，选中片段按 <span class="kbd">Delete</span> 删掉，拖动片段条重排。导出时按顺序拼接，字幕时间跟着成片走。</p>
+            <ul>
+              <li><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销，<span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">Z</span> 重做</li>
+              <li>在「字幕」页勾选句子或点剪刀，按文字剪掉对应的画面和声音</li>
+              <li>项目存成 <span class="t">.clipscribe</span>，自动保存，首页列出最近项目</li>
+            </ul>
+          </div>
+          <div class="shot">
+            <img src="./screenshots/darkroom-edit.png" width="1359" height="840" alt="多片段：在时间轴上分割，删掉的部分显示为斜线，下方是片段条" />
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="copy">
+            <h3>粘贴链接</h3>
+            <p>贴入链接或整段分享文案，显示进度，可以取消。需要登录、地区限制、不支持的链接会给出中文提示。</p>
+            <ul>
+              <li>本版实测成功：哔哩哔哩、YouTube、抖音</li>
+              <li>抖音通常走应用内置的下载通路，速度较慢</li>
+              <li>下载用随包的 yt-dlp（Unlicense）</li>
+            </ul>
+          </div>
+          <div class="shot">
+            <img src="./screenshots/darkroom-link.png" width="1359" height="840" alt="粘贴链接：输入框里是一段哔哩哔哩分享文案" />
           </div>
         </div>
       </section>
@@ -167,16 +206,16 @@
 
       <section class="dl">
         <div>
-          <h2>下载 ClipScribe 0.2.0</h2>
+          <h2>下载 ClipScribe 0.3.0</h2>
           <p>
-            安装包文件名是 <span class="t">ClipScribe-Setup-0.2.0.exe</span>，约 128 MB，需要 64 位 Windows。安装时可以选择目录，并创建桌面快捷方式。
+            安装包文件名是 <span class="t">ClipScribe-Setup-0.3.0.exe</span>，约 __MB__ MB，需要 64 位 Windows。安装时可以选择目录，并创建桌面快捷方式。
             安装包未签名，首次运行时 SmartScreen 可能拦截，选「更多信息 → 仍要运行」，也可以到
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.2.0">Release 页</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.3.0">Release 页</a>
             核对 SHA256。
           </p>
         </div>
         <div class="actions">
-          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe">
+          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.3.0/ClipScribe-Setup-0.3.0.exe">
             <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
             下载安装包
           </a>
@@ -187,7 +226,7 @@
       <footer class="foot">
         <span>ClipScribe · Qiuizi</span>
         <span>
-          MIT 协议。随包 FFmpeg 为 GPL v3 构建，详见
+          MIT 协议。随包 FFmpeg 为 GPL v3 构建，yt-dlp 为 Unlicense，详见
           <a href="https://github.com/Qiuizi/ClipScribe/blob/main/THIRD_PARTY_NOTICES.md">第三方组件声明</a>。
         </span>
         <a href="https://github.com/Qiuizi/ClipScribe">github.com/Qiuizi/ClipScribe</a>

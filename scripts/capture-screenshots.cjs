@@ -1,5 +1,5 @@
 /**
- * 用 Windows 打包版截取宣传页截图 → site/screenshots/{import,select,export,hero}.png
+ * 用 Windows 打包版截取宣传页截图 → site/screenshots/darkroom-{import,select,export,hero,edit,link}.png
  * 截图为 CSS 像素尺寸（1x），避免高 DPI 屏幕产生过大文件。
  */
 const fs = require('node:fs');
@@ -29,7 +29,7 @@ const { _electron } = require('playwright-core');
     const page = await app.firstWindow(); page.setDefaultTimeout(60000);
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(1360, 840); w.center(); });
     const btn = (n) => page.getByRole('button', { name: n, exact: true });
-    const shot = (n) => page.screenshot({ path: path.join(out, n + '.png'), scale: 'css' });
+    const shot = (n) => page.screenshot({ path: path.join(out, 'darkroom-' + n + '.png'), scale: 'css' });
     await page.getByText('把视频或音频拖进来', { exact: true }).waitFor();
     await page.waitForTimeout(800);
     await shot('import');
@@ -64,6 +64,27 @@ const { _electron } = require('playwright-core');
     await btn('导出').click();
     const dlg = page.getByRole('dialog', { name: '导出' }); await dlg.waitFor(); await page.waitForTimeout(500);
     await shot('export');
+    await page.keyboard.press('Escape');
+    await dlg.waitFor({ state: 'hidden' });
+    // 多片段：在 18s、26s 各分一刀，删掉中间一段；再按文字剪掉第 3 句
+    await page.getByRole('button', { name: '适合窗口' }).click().catch(() => {});
+    const blur = () => page.evaluate(() => document.activeElement?.blur?.());
+    await seek(18); await blur(); await page.keyboard.press('s');
+    await seek(26); await blur(); await page.keyboard.press('s');
+    await page.getByTestId('segment-chip').nth(1).click();
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="segment-chip"]').length === 2);
+    await page.getByRole('button', { name: 'Then export video, audio or text.' }).locator('..').getByRole('button', { name: '剪掉这句' }).click();
+    await seek(30);
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(4500);
+    console.log('edit', (await page.getByTestId('timeline-selection-summary').textContent()).trim());
+    await shot('edit');
+    // 链接入口：只把分享文案贴进输入框，不发起下载
+    await page.getByRole('button', { name: /粘贴链接/ }).first().click();
+    await page.getByLabel('视频链接').fill('【钱塘江冰冻潮汐树】 https://www.bilibili.com/video/BV1Hw411E77C/?share_source=copy_web');
+    await page.waitForTimeout(500);
+    await shot('link');
     console.log('ok');
   } finally { await app.close().catch(() => {}); fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }); }
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

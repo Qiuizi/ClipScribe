@@ -6,12 +6,12 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const site = fs.readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
 
-const setup = 'https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe';
-const release = 'https://github.com/Qiuizi/ClipScribe/releases/tag/v0.2.0';
+const setup = 'https://github.com/Qiuizi/ClipScribe/releases/download/v0.3.0/ClipScribe-Setup-0.3.0.exe';
+const release = 'https://github.com/Qiuizi/ClipScribe/releases/tag/v0.3.0';
 const repo = 'https://github.com/Qiuizi/ClipScribe';
 
-test('0.2.0 installer name is stable across package, readme and site', () => {
-  assert.equal(pkg.version, '0.2.0');
+test('0.3.0 installer name is stable across package, readme and site', () => {
+  assert.equal(pkg.version, '0.3.0');
   assert.equal(pkg.build.nsis.artifactName, 'ClipScribe-Setup-${version}.exe');
   assert.equal(pkg.build.win.icon, 'build/icon.ico');
   assert.equal(pkg.build.nsis.installerIcon, 'build/icon.ico');
@@ -25,7 +25,7 @@ test('0.2.0 installer name is stable across package, readme and site', () => {
 });
 
 test('marketing screenshots and icon masters exist', () => {
-  for (const name of ['import.png', 'select.png', 'export.png', 'hero.png']) {
+  for (const name of ['darkroom-import.png', 'darkroom-select.png', 'darkroom-export.png', 'darkroom-hero.png', 'darkroom-edit.png', 'darkroom-link.png']) {
     const file = new URL('../site/screenshots/' + name, import.meta.url);
     assert.ok(fs.statSync(file).size > 1000, name);
   }
