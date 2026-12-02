@@ -887,7 +887,7 @@ export function VideoPlayer({
             })}
           {ready && mode === 'source' && (
             <div className="track-sel" style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}>
-              {endPct - startPct > 12 && <span className="track-dur tnum">{selectedDuration.toFixed(1)} 秒</span>}
+              {endPct - startPct > 12 && <span className="track-dur tnum">{outputSeconds !== undefined ? `成片 ${outputSeconds.toFixed(1)}` : selectedDuration.toFixed(1)} 秒</span>}
             </div>
           )}
           {showStartHandle && (

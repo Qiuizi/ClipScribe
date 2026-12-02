@@ -104,6 +104,9 @@ async function main() {
       await dlg.getByRole('button', { name: kind === 'mp3' ? '导出 MP3…' : '导出 MP4…' }).click();
       await dlg.waitFor({ state: 'hidden', timeout: 180000 });
       assert.ok(fs.existsSync(file), file);
+      // 导出后会切到「上次导出」预览，切回原片继续剪
+      await page.getByRole('button', { name: /切回原片裁剪/ }).click();
+      await page.getByTestId('segment-strip').waitFor();
       return probe(ffmpeg, file);
     };
     const exportSrt = async (file) => {
@@ -236,6 +239,11 @@ async function main() {
     saved = { chips: await h.chips(), summary: await h.summary(), cues: proj.subtitles.length, segs: proj.segments.length };
     step('saveProject', saved);
     await page.screenshot({ path: path.join(shots, 'edit-hero.png') });
+  } catch (e) {
+    await page.screenshot({ path: path.join(shots, 'fail-1.png') }).catch(() => {});
+    report.failDom = await page.evaluate(() => document.body.innerText.slice(0, 1500)).catch(() => null);
+    console.error(JSON.stringify(report, null, 2));
+    throw e;
   } finally {
     await app.close().catch(() => {});
   }
@@ -271,4 +279,4 @@ async function main() {
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 500).unref());

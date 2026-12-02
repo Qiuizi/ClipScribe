@@ -556,7 +556,7 @@ export function App() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.sourcePath, s.clip, s.subtitles, s.subtitleStyle, exporting, s.segments]
+    [s.sourcePath, s.clip, s.subtitles, s.subtitleStyle, exporting, multiSegment, editRanges]
   );
 
   const handleExportText = useCallback(
@@ -599,7 +599,7 @@ export function App() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.sourcePath, s.clip, s.subtitles, sourceDuration, transcriptInfo]
+    [s.sourcePath, s.clip, s.subtitles, sourceDuration, transcriptInfo, multiSegment, editRanges]
   );
 
   const handleQuickCopy = useCallback(

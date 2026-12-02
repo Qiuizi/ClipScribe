@@ -105,7 +105,7 @@ export function SegmentStrip({
         {segments.map((seg, i) => {
           const len = seg.end - seg.start;
           return (
-            <li key={seg.id} className="min-w-0" style={{ flex: `${Math.max(len / total, 0.04)} 1 0` }}>
+            <li key={seg.id} className="min-w-[56px]" style={{ flex: `${Math.max(len / total, 0.04)} 1 0` }}>
               <button
                 type="button"
                 draggable={!disabled}
