@@ -83,7 +83,8 @@ export function buildYtDlpArgs(job: { url: string; outDir: string; tempDir: stri
     '--no-colors',
     '--progress',
     '--encoding', 'utf-8',
-    '--socket-timeout', '20',
+    '--socket-timeout', '30',
+    '--extractor-retries', '2',
     '--retries', '3',
     '--fragment-retries', '3',
     '--ffmpeg-location', job.ffmpegPath,
@@ -140,8 +141,14 @@ export async function ytDlpDownload(job: YtDlpJob): Promise<YtDlpResult> {
     await new Promise<void>((resolve, reject) => {
       const child = spawn(exe, args, {
         windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', ELECTRON_RUN_AS_NODE: '1' },
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', ELECTRON_RUN_AS_NODE: '1' },
       });
+      const logFile = process.env.CLIPSCRIBE_YTDLP_LOG;
+      const t0 = Date.now();
+      const log = (tag: string, text: string) => {
+        if (logFile) fs.appendFileSync(logFile, `${((Date.now() - t0) / 1000).toFixed(1)} ${tag} ${text}\n`);
+      };
+      log('ARGS', JSON.stringify(args));
       const onAbort = () => {
         killTree(child.pid);
         reject(new LinkDownloadError('cancelled', '已取消下载'));
@@ -150,50 +157,66 @@ export async function ytDlpDownload(job: YtDlpJob): Promise<YtDlpResult> {
         if (job.signal.aborted) return onAbort();
         job.signal.addEventListener('abort', onAbort, { once: true });
       }
-      let buf = '';
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk: string) => {
-        buf += chunk;
-        const lines = buf.split(/\r?\n/);
-        buf = lines.pop() ?? '';
-        for (const raw of lines) {
-          const line = raw.trim();
-          if (line.startsWith('CSMETA ')) {
-            const [extractor = '', id = '', ...title] = line.slice(7).split('\t');
-            meta = { extractor, id, title: title.join('\t') };
-            job.onProgress?.({ stage: '准备下载', percent: null });
-          } else if (line.startsWith('CSFILE ')) {
-            filePath = line.slice(7).trim();
-          } else if (line.startsWith('CSPOST ')) {
-            const pp = line.slice(7);
-            job.onProgress?.({ stage: /Merger/i.test(pp) ? '合并音视频' : '整理文件', percent: null });
-          } else {
-            const p = parseYtDlpProgress(line);
-            if (!p) continue;
-            if (p.percent !== null && p.percent + 5 < lastPercent) partIndex += 1; // 视频流下完开始下音频流
-            lastPercent = p.percent ?? lastPercent;
-            job.onProgress?.({
-              stage: partIndex > 0 ? '下载音频流' : '正在下载',
-              percent: p.percent,
-              downloaded: p.downloaded,
-              total: p.total,
-              speed: p.speed,
-            });
-          }
+      // yt-dlp 在用了 --print 时把进度写到 stderr，其余情况写到 stdout；两路都按行解析
+      const onLine = (raw: string) => {
+        const line = raw.trim();
+        if (!line) return true;
+        if (line.startsWith('CSMETA ')) {
+          const [extractor = '', id = '', ...title] = line.slice(7).split('\t');
+          meta = { extractor, id, title: title.join('\t') };
+          job.onProgress?.({ stage: '准备下载', percent: null });
+        } else if (line.startsWith('CSFILE ')) {
+          filePath = line.slice(7).trim();
+        } else if (line.startsWith('CSPOST ')) {
+          const pp = line.slice(7);
+          job.onProgress?.({ stage: /Merger/i.test(pp) ? '合并音视频' : '整理文件', percent: null });
+        } else {
+          const p = parseYtDlpProgress(line);
+          if (!p) return false;
+          if (p.percent !== null && p.percent + 5 < lastPercent) partIndex += 1; // 视频流下完开始下音频流
+          lastPercent = p.percent ?? lastPercent;
+          job.onProgress?.({
+            stage: partIndex > 0 ? '下载音频流' : '正在下载',
+            percent: p.percent,
+            downloaded: p.downloaded,
+            total: p.total,
+            speed: p.speed,
+          });
         }
-      });
+        return true;
+      };
+      const lineReader = (tag: string, keepStderr: boolean) => {
+        let buf = '';
+        return (chunk: string) => {
+          buf += chunk;
+          const lines = buf.split(/\r?\n/);
+          buf = lines.pop() ?? '';
+          for (const l of lines) {
+            const handled = onLine(l);
+            if (!/^CSPROG /.test(l.trim())) log(tag, l);
+            if (keepStderr && !handled) stderr = (stderr + l + '\n').slice(-20000);
+          }
+        };
+      };
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', lineReader('OUT', false));
       child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (chunk: string) => {
-        stderr = (stderr + chunk).slice(-20000);
-      });
+      child.stderr.on('data', lineReader('ERR', true));
       child.on('error', (err) => reject(new LinkDownloadError('missing', 'yt-dlp 启动失败：' + err.message)));
-      child.on('close', (code) => {
+      let finished = false;
+      const finish = (code: number | null) => {
+        if (finished) return;
+        finished = true;
+        log('EXIT', String(code));
         job.signal?.removeEventListener('abort', onAbort);
         if (job.signal?.aborted) return;
         if (code === 0) return resolve();
         const e = classifyYtDlpError(stderr);
         reject(new LinkDownloadError(e.kind, e.message, e.detail));
-      });
+      };
+      child.on('close', finish);
+      // 'close' 要等所有继承了管道的孙进程退出；进程本身退出后最多再等 1.5 秒把输出读完
+      child.on('exit', (code) => setTimeout(() => finish(code), 1500));
     });
 
     if (!filePath || !fs.existsSync(filePath)) {
@@ -206,7 +229,9 @@ export async function ytDlpDownload(job: YtDlpJob): Promise<YtDlpResult> {
     if (!filePath || !fs.existsSync(filePath)) {
       throw new LinkDownloadError('unknown', '下载结束了，但没有找到生成的视频文件', lastLines(stderr));
     }
-    return { filePath, bytes: fs.statSync(filePath).size, ...meta };
+    // Windows 控制台编码可能把标题弄成乱码，标题以磁盘上的文件名为准
+    const title = path.parse(filePath).name.replace(/\s*\[[^\]]+\]$/, '') || meta.title;
+    return { filePath, bytes: fs.statSync(filePath).size, ...meta, title };
   } finally {
     await fs.promises.rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => undefined);
   }

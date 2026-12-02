@@ -98,13 +98,21 @@ async function main() {
       await page.mouse.up();
       await page.waitForTimeout(150);
     };
+    // 记录拖动期间的指针事件；偶发失败时把现场一起报出来
+    await page.evaluate(() => {
+      window.__dragEvents = [];
+      for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture', 'dragstart']) {
+        document.addEventListener(t, (e) => window.__dragEvents.push(`${t}:${e.target?.dataset?.testid || e.target?.tagName}@${Math.round(e.clientX || 0)}`), true);
+      }
+    });
     await drag('trim-start-handle', 0.2);
     await drag('trim-end-handle', 0.5);
     let inT = await handleVal('trim-start-handle');
     let outT = await handleVal('trim-end-handle');
     report.dragSelection = { in: inT, out: outT, summary: await summary() };
-    assert.ok(inT > 4.5 && inT < 7.5, 'drag in ~6s, got ' + inT);
-    assert.ok(outT > 13.5 && outT < 16.5, 'drag out ~15s, got ' + outT);
+    const dragEvents = async () => JSON.stringify(await page.evaluate(() => window.__dragEvents));
+    if (!(inT > 4.5 && inT < 7.5)) assert.fail('drag in ~6s, got ' + inT + ' events ' + (await dragEvents()));
+    if (!(outT > 13.5 && outT < 16.5)) assert.fail('drag out ~15s, got ' + outT + ' events ' + (await dragEvents()));
 
     // 键盘 I / O：把播放头移到 8s 设入点、18s 设出点
     const seek = async (t) => { await page.evaluate((x) => { const v = document.querySelector('video'); v.currentTime = x; }, t); const mm = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0'); await page.waitForFunction((s) => (document.querySelector('[data-testid="timeline-time"]')?.textContent ?? '').includes(s), mm); await page.waitForTimeout(300); };

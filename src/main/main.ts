@@ -312,7 +312,8 @@ async function importLink(input: string, signal: AbortSignal): Promise<LinkImpor
     const detail = ytError instanceof LinkDownloadError && ytError.detail ? `（${ytError.detail}）` : '';
     if (link.platform !== 'douyin') {
       taskManager.fail(task.id, ytError.message + detail);
-      throw ytError;
+      // 错误条上带一小段原始信息，方便用户判断或反馈
+      throw new Error(ytError.message + (detail ? ' 原始信息：' + detail.slice(1, -1).slice(0, 160) : ''));
     }
     taskManager.fail(task.id, 'yt-dlp 没能下载这个抖音作品，改用内置抖音通路' + detail);
   }

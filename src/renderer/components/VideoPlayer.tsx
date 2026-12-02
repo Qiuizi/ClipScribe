@@ -409,6 +409,8 @@ export function VideoPlayer({
   const onHandlePointerDown = (which: 'start' | 'end') => (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!url || mode !== 'source' || !(effectiveDuration > 0) || e.button !== 0) return;
+    // 不让按下触发浏览器默认的文字选择 / 原生拖拽，否则后续指针事件会被 pointercancel 截断
+    e.preventDefault();
     setPreviewSel(false);
     dragHandleRef.current = { which, pointerId: e.pointerId };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -418,8 +420,12 @@ export function VideoPlayer({
   const onHandlePointerMove = (which: 'start' | 'end') => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!dragHandleRef.current || dragHandleRef.current.which !== which || dragHandleRef.current.pointerId !== e.pointerId) return;
     e.stopPropagation();
+    applyHandleAt(which, e.clientX);
+  };
+
+  const applyHandleAt = (which: 'start' | 'end', clientX: number) => {
     const minSpan = Math.min(MIN_CLIP_SPAN, effectiveDuration / 2);
-    const t = timeFromClientX(e.clientX);
+    const t = timeFromClientX(clientX);
     if (which === 'start') {
       onTrimChange?.({ start: Math.round(Math.max(0, Math.min(safeEnd - minSpan, t)) * 100) / 100 });
     } else {
@@ -431,6 +437,8 @@ export function VideoPlayer({
     if (!dragHandleRef.current || dragHandleRef.current.which !== which || dragHandleRef.current.pointerId !== e.pointerId) return;
     e.stopPropagation();
     dragHandleRef.current = null;
+    // 松手位置也算一次：主线程忙时中间的 pointermove 可能被合并，不能只靠 move 更新
+    if (e.type === 'pointerup') applyHandleAt(which, e.clientX);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
