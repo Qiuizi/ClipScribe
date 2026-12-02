@@ -128,7 +128,7 @@ async function main() {
 
     // 3) 导出 MP4
     await btn('导出').click();
-    const dlg = page.getByRole('dialog', { name: '导出' });
+    const dlg = page.getByRole('region', { name: '导出' });
     await dlg.waitFor();
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(shots, 'export.png') });
@@ -144,11 +144,10 @@ async function main() {
 
     // 4) 导出音频 WAV + MP3
     report.audio = {};
-    for (const [label, ext, codec] of [['WAV (.wav)', 'wav', 'pcm_s16le'], ['MP3 (.mp3)', 'mp3', 'mp3']]) {
+    for (const [label, ext, codec] of [['WAV', 'wav', 'pcm_s16le'], ['MP3', 'mp3', 'mp3']]) {
       await btn('导出').click();
       await dlg.waitFor();
-      await dlg.getByRole('tab', { name: '音频' }).click();
-      await dlg.getByRole('button', { name: new RegExp('^' + label.replace(/[().]/g, '\\$&')) }).click();
+      await dlg.getByRole('radio', { name: label, exact: true }).click();
       const target = path.join(work, 'out audio.' + ext);
       await saveAs(target);
       const before = await page.getByText(/^导出完成/).count();
@@ -165,7 +164,7 @@ async function main() {
 
     // 5) 真实转写（语音样例）+ 字幕编辑 + 导出 SRT / TXT
     await choose(speech);
-    await page.getByRole('tab', { name: /^字幕/ }).click();
+    await page.getByRole('tab', { name: /^字幕(?!样式)/ }).click();
     const asrBtn = btn('语音转写');
     report.asrEnabled = await asrBtn.isEnabled();
     if (report.asrEnabled) {
@@ -173,7 +172,7 @@ async function main() {
       await asrBtn.click();
       await page.getByText(/转写完成.*条字幕/).first().waitFor({ timeout: 300000 });
       report.asr = { ms: Math.round(performance.now() - ta), cues: Number(((await page.locator('body').textContent()).match(/(\d+)\s*条字幕/) || [])[1] || 0) };
-      await page.locator('button.truncate').first().click();
+      await page.locator('[data-testid="cue-text"]').first().click();
       const editor = page.locator('textarea').first();
       report.asr.firstCue = (await editor.inputValue()).trim();
       await editor.fill('Edited by packaged verification.');
@@ -189,8 +188,7 @@ async function main() {
     for (const [label, ext] of [['SRT 字幕', 'srt'], ['TXT 纯文本', 'txt']]) {
       await btn('导出').click();
       await dlg.waitFor();
-      await dlg.getByRole('tab', { name: '文本' }).click();
-      await dlg.getByRole('button', { name: new RegExp('^' + label) }).click();
+      await dlg.getByRole('radio', { name: label, exact: true }).click();
       const target = path.join(work, 'out text.' + ext);
       await saveAs(target);
       await dlg.getByRole('button', { name: '导出文稿…' }).click();

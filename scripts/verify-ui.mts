@@ -66,7 +66,7 @@ check('页面标题', (await page.title()) === 'ClipScribe', await page.title())
 
 const text = await page.textContent('body') ?? '';
 check('应用名渲染', text.includes('ClipScribe'));
-check('链接输入框存在', (await page.locator('input[placeholder*="抖音"]').count()) > 0);
+check('链接输入框存在', (await page.getByLabel('视频链接').count()) > 0);
 check('导入按钮存在', (await page.getByRole('button', { name: '导入', exact: true }).count()) > 0);
 check('时间轴区域存在', (await page.getByTestId('timeline-track').count()) > 0);
 check('统一导出按钮存在', (await page.getByRole('button', { name: '导出', exact: true }).count()) > 0);
@@ -77,10 +77,16 @@ check('时间轴缩放', (await page.getByTestId('timeline-zoom').count()) > 0);
 
 // 样式落地检查
 const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-check('暗色主题背景', /^rgb\(1[0-9], 1[0-5], 1[0-4]\)$/.test(bg) || bg.startsWith('oklch(0.17'), bg);
+const bgDark = await page.evaluate(() => {
+  const value = getComputedStyle(document.body).backgroundColor;
+  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (match) return Number(match[1]) < 48 && Number(match[2]) < 48 && Number(match[3]) < 48;
+  return value.includes('oklch(0.1');
+});
+check('暗色主题背景', bgDark, bg);
 
 const fontSize = await page.evaluate(() => getComputedStyle(document.body).fontSize);
-check('基础字号 14px', fontSize === '14px', fontSize);
+check('基础字号 13px', fontSize === '13px', fontSize);
 
 const cols = await page.evaluate(() => {
   const el = document.querySelector('section');

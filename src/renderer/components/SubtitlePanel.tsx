@@ -1,11 +1,9 @@
 /**
  * 字幕页：本地转写、逐句编辑、选区内标记。文字导出走统一对话框。
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Scissors, Sparkles, Trash2 } from 'lucide-react';
-import { Button } from './ui';
-import { mapSegmentsToClip } from '@shared/exportFormat';
-import { Disclosure, Select, Textarea, Toggle } from './ui';
+import { Button, Select, Textarea, Toggle } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
 import type { SubtitleCueDto, AsrLanguage } from '@shared/ipc';
 
@@ -32,8 +30,6 @@ export const DEFAULT_STYLE: SubtitleStyleDto = {
   marginV: 220,
   bold: true,
 };
-
-const ALIGN_LABEL = { bottom: '底部', middle: '居中', top: '顶部' } as const;
 
 export function SubtitlePanel({
   cues,
@@ -69,6 +65,7 @@ export function SubtitlePanel({
   onSuggestCuts,
   suggesting = false,
   canSuggest = false,
+  onPickedChange,
 }: {
   cues: SubtitleCueDto[];
   onCues: (c: SubtitleCueDto[]) => void;
@@ -105,8 +102,15 @@ export function SubtitlePanel({
   onSuggestCuts?: () => void;
   suggesting?: boolean;
   canSuggest?: boolean;
+  /** 勾选的句子，时间轴字幕轨用来描边 */
+  onPickedChange?: (indexes: number[]) => void;
 }) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    onPickedChange?.([...picked]);
+    // 只跟随勾选变化。父组件传入的回调常常是内联函数，放进依赖会来回 setState。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
   const isCut = (c: SubtitleCueDto) => removed.some((r) => c.start >= r.start - 0.02 && c.end <= r.end + 0.02);
   const pickedList = [...picked].filter((i) => i < cues.length && !isCut(cues[i]));
   const [editing, setEditing] = useState<number | null>(null);
@@ -134,13 +138,6 @@ export function SubtitlePanel({
       : cues.length > 0
         ? '重新做本地语音转写'
         : '本地语音转写';
-
-  const styleSummary = [
-    style.fontFamily === 'Microsoft YaHei' ? '微软雅黑' : style.fontFamily,
-    String(style.fontSize),
-    ALIGN_LABEL[style.alignment],
-    style.bold ? '加粗' : '常规',
-  ].join(' · ');
 
   return (
     <div className="flex h-full flex-col">
@@ -255,9 +252,15 @@ export function SubtitlePanel({
         ) : (
           <>
             {onCutCues && (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2" data-testid="text-cut-bar">
-                <span className="mr-auto text-[12px] text-fg-subtle">
-                  按文字剪{pickedList.length ? <>：已选 <span className="tnum">{pickedList.length}</span> 句</> : '：勾选句子后剪掉'}
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-accent-soft px-4 py-2.5" data-testid="text-cut-bar">
+                <span className="mr-auto text-[13px] text-fg">
+                  {pickedList.length ? (
+                    <>
+                      已选 <b className="tnum text-accent">{pickedList.length}</b> 句
+                    </>
+                  ) : (
+                    '勾选句子后剪掉'
+                  )}
                 </span>
                 <Button
                   size="sm"
@@ -302,14 +305,9 @@ export function SubtitlePanel({
                 const open = editing === i;
                 const cut = isCut(c);
                 return (
-                  <div
-                    key={`${i}-${c.start}`}
-                    className={`grid grid-cols-[100px_minmax(0,1fr)] gap-2.5 border-l-2 py-2 pr-4 pl-3.5 ${
-                      open ? 'border-accent bg-surface-2' : inside ? 'border-accent-line' : 'border-transparent'
-                    }`}
-                  >
-                    <span className={`tnum flex items-start gap-1.5 pt-0.5 text-[11.5px] ${inside ? 'text-fg-muted' : 'text-fg-subtle'}`}>
-                      {onCutCues && (
+                  <div key={`${i}-${c.start}`} className={open ? 'rounded-md bg-surface-2' : ''}>
+                    <div className="cue-row grid grid-cols-[16px_52px_minmax(0,1fr)_auto] items-start gap-2 px-2 py-1.5">
+                      {onCutCues ? (
                         <input
                           type="checkbox"
                           className="mt-0.5 accent-[var(--accent)]"
@@ -325,41 +323,50 @@ export function SubtitlePanel({
                             })
                           }
                         />
+                      ) : (
+                        <span />
                       )}
-                      {fmtTimeDec(c.start)}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-start gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setEditing(open ? null : i)}
-                          className={`truncate text-left text-[13.5px] leading-relaxed ${cut ? 'text-fg-subtle line-through' : inside || open ? 'text-fg' : 'text-fg-subtle'}`}
-                          title={cut ? '这句已从成片里剪掉（Ctrl+Z 撤销）' : undefined}
-                        >
-                          {c.text}
-                        </button>
-                        {onCutCues && !cut && (
-                          <button
-                            type="button"
-                            onClick={() => onCutCues([i])}
-                            className="shrink-0 rounded p-0.5 text-fg-subtle hover:text-accent"
-                            title="从成片里剪掉这句"
-                            aria-label="剪掉这句"
-                          >
-                            <Scissors size={12} aria-hidden />
-                          </button>
+                      <span className={`tnum pt-0.5 text-[12px] ${inside ? 'text-fg-muted' : 'text-fg-subtle'}`}>{fmtTimeDec(c.start)}</span>
+                      <button
+                        type="button"
+                        data-testid="cue-text"
+                        onClick={() => setEditing(open ? null : i)}
+                        className={`truncate text-left text-[13px] leading-relaxed ${cut ? 'text-fg-off line-through' : inside || open ? 'text-fg' : 'text-fg-subtle'}`}
+                        title={cut ? '这句已从成片里剪掉（Ctrl+Z 撤销）' : c.text}
+                      >
+                        {c.text}
+                      </button>
+                      <span className="cue-acts flex shrink-0 gap-0.5">
+                        {cut ? (
+                          <span className="text-[12px] text-fg-subtle">已剪</span>
+                        ) : (
+                          <>
+                            {onCutCues && (
+                              <button
+                                type="button"
+                                onClick={() => onCutCues([i])}
+                                className="grid h-6 w-6 shrink-0 place-items-center rounded text-fg-subtle hover:text-accent"
+                                title="从成片里剪掉这句"
+                                aria-label="剪掉这句"
+                              >
+                                <Scissors size={13} aria-hidden />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onCues(cues.filter((_, j) => j !== i))}
+                              className="grid h-6 w-6 shrink-0 place-items-center rounded text-fg-subtle hover:text-danger"
+                              title="只删字幕文字，不剪画面"
+                              aria-label="删除这句字幕"
+                            >
+                              <Trash2 size={13} aria-hidden />
+                            </button>
+                          </>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onCues(cues.filter((_, j) => j !== i))}
-                          className="shrink-0 rounded p-0.5 text-fg-subtle hover:text-danger"
-                          title="只删字幕文字，不剪画面"
-                          aria-label="删除这句字幕"
-                        >
-                          <Trash2 size={12} aria-hidden />
-                        </button>
-                      </div>
-                      {open && (
+                      </span>
+                    </div>
+                    {open && (
+                      <div className="px-2 pb-2">
                         <div className="mt-2">
                           <div className="mb-2 flex gap-1.5">
                             <input
@@ -395,8 +402,8 @@ export function SubtitlePanel({
                             }}
                           />
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -405,60 +412,72 @@ export function SubtitlePanel({
         )}
       </div>
 
-      {total > 0 && (
-        <Disclosure title="字幕样式" summary={styleSummary}>
-          <div className="space-y-3">
-            <label className="block">
-              <span className="mb-1.5 flex items-baseline justify-between text-[12.5px] text-fg-muted">
-                字号
-                <b className="tnum font-medium text-fg">{style.fontSize}</b>
-              </span>
-              <input
-                type="range"
-                min={28}
-                max={96}
-                step={2}
-                value={style.fontSize}
-                onChange={(e) => onStyle({ fontSize: Number(e.target.value) })}
-                className="w-full"
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label>
-                <span className="mb-1.5 block text-[12px] text-fg-subtle">文字色</span>
-                <input
-                  type="color"
-                  value={style.primaryColor}
-                  onChange={(e) => onStyle({ primaryColor: e.target.value })}
-                  className="h-8 w-full cursor-pointer rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]"
-                />
-              </label>
-              <label>
-                <span className="mb-1.5 block text-[12px] text-fg-subtle">描边色</span>
-                <input
-                  type="color"
-                  value={style.outlineColor}
-                  onChange={(e) => onStyle({ outlineColor: e.target.value })}
-                  className="h-8 w-full cursor-pointer rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]"
-                />
-              </label>
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-[12px] text-fg-subtle">位置</span>
-              <Select
-                value={style.alignment}
-                onChange={(v) => onStyle({ alignment: v })}
-                options={[
-                  { value: 'bottom', label: '底部' },
-                  { value: 'middle', label: '居中' },
-                  { value: 'top', label: '顶部' },
-                ]}
-              />
-            </label>
-            <Toggle checked={style.bold} onChange={(v) => onStyle({ bold: v })} label="加粗" />
-          </div>
-        </Disclosure>
-      )}
+    </div>
+  );
+}
+
+/** 右栏「字幕样式」。控件和原来折叠块里的一样。 */
+export function SubtitleStylePanel({
+  style,
+  onStyle,
+}: {
+  style: SubtitleStyleDto;
+  onStyle: (p: Partial<SubtitleStyleDto>) => void;
+}) {
+  return (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <label className="block">
+        <span className="mb-1.5 flex items-baseline justify-between text-[13px] text-fg-muted">
+          字号
+          <b className="tnum font-medium text-fg">{style.fontSize}</b>
+        </span>
+        <input
+          type="range"
+          min={28}
+          max={96}
+          step={2}
+          value={style.fontSize}
+          onChange={(e) => onStyle({ fontSize: Number(e.target.value) })}
+          className="w-full"
+        />
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label>
+          <span className="mb-1.5 block text-[12px] text-fg-subtle">文字色</span>
+          <input
+            type="color"
+            value={style.primaryColor}
+            onChange={(e) => onStyle({ primaryColor: e.target.value })}
+            className="h-8 w-full cursor-pointer rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]"
+          />
+        </label>
+        <label>
+          <span className="mb-1.5 block text-[12px] text-fg-subtle">描边色</span>
+          <input
+            type="color"
+            value={style.outlineColor}
+            onChange={(e) => onStyle({ outlineColor: e.target.value })}
+            className="h-8 w-full cursor-pointer rounded-md bg-bg shadow-[inset_0_0_0_1px_var(--line)]"
+          />
+        </label>
+      </div>
+      <label className="block">
+        <span className="mb-1.5 block text-[12px] text-fg-subtle">位置</span>
+        <Select
+          value={style.alignment}
+          onChange={(v) => onStyle({ alignment: v })}
+          options={[
+            { value: 'bottom', label: '底部' },
+            { value: 'middle', label: '居中' },
+            { value: 'top', label: '顶部' },
+          ]}
+        />
+      </label>
+      <Toggle checked={style.bold} onChange={(v) => onStyle({ bold: v })} label="加粗" />
+      <p className="text-[12px] text-fg-subtle">
+        字体 {style.fontFamily === 'Microsoft YaHei' ? '微软雅黑' : style.fontFamily}
+        {style.bold ? ' · 加粗' : ''}
+      </p>
     </div>
   );
 }
