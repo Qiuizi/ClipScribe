@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
-  <rect width="1024" height="1024" rx="224" fill="#6366F1"/>
-  <rect x="128" y="384" width="128" height="256" rx="64" fill="#F4F6FF"/>
-  <rect x="320" y="256" width="128" height="512" rx="64" fill="#F4F6FF"/>
-  <rect x="704" y="320" width="128" height="384" rx="64" fill="#F4F6FF"/>
-  <rect x="480" y="128" width="96" height="768" rx="48" fill="#FFC44D"/>
-  <circle cx="528" cy="160" r="72" fill="#FFC44D"/>
+  <!-- 概念一「引号选段」：「」既是入点出点，也是引用一段话 -->
+  <rect x="8" y="8" width="1008" height="1008" rx="224" fill="#25221f"/>
+  <rect x="8" y="8" width="1008" height="1008" rx="224" stroke="#3d3934" stroke-width="6"/>
+  <path d="M248 600V248H496" stroke="#f3ae51" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M776 424V776H528" stroke="#f3ae51" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="360" y="404" width="304" height="76" rx="38" fill="#f7f4ef"/>
+  <rect x="360" y="540" width="232" height="44" rx="22" fill="#8e8982"/>
+  <rect x="360" y="624" width="148" height="44" rx="22" fill="#8e8982"/>
 </svg>

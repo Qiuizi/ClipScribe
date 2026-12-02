@@ -66,18 +66,18 @@ check('页面标题', (await page.title()) === 'ClipScribe', await page.title())
 
 const text = await page.textContent('body') ?? '';
 check('应用名渲染', text.includes('ClipScribe'));
-check('链接输入框存在', (await page.locator('input[placeholder*="抖音链接"]').count()) > 0);
+check('链接输入框存在', (await page.locator('input[placeholder*="抖音"]').count()) > 0);
 check('导入按钮存在', (await page.getByRole('button', { name: '导入', exact: true }).count()) > 0);
 check('时间轴区域存在', (await page.getByTestId('timeline-track').count()) > 0);
-check('统一导出按钮存在', (await page.getByRole('button', { name: '导出…', exact: true }).count()) > 0);
-check('空状态引导', text.includes('把素材拖到这里'));
+check('统一导出按钮存在', (await page.getByRole('button', { name: '导出', exact: true }).count()) > 0);
+check('空状态引导', text.includes('把视频或音频拖进来'));
 check('三步说明', text.includes('选段') && text.includes('导出'));
-check('打开音视频', (await page.getByRole('button', { name: '打开音视频', exact: true }).count()) > 0);
+check('打开音视频', (await page.getByRole('button', { name: '打开音视频文件', exact: true }).count()) > 0);
 check('时间轴缩放', (await page.getByTestId('timeline-zoom').count()) > 0);
 
 // 样式落地检查
 const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-check('暗色主题背景', bg === 'rgb(11, 13, 18)', bg);
+check('暗色主题背景', /^rgb\(1[0-9], 1[0-5], 1[0-4]\)$/.test(bg) || bg.startsWith('oklch(0.17'), bg);
 
 const fontSize = await page.evaluate(() => getComputedStyle(document.body).fontSize);
 check('基础字号 14px', fontSize === '14px', fontSize);
@@ -100,7 +100,7 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(400);
 check('Esc 关闭弹窗', !((await page.textContent('body')) ?? '').includes('浏览器引擎'));
 
-check('入点出点按钮', ((await page.textContent('body')) ?? '').includes('设为入点 I'));
+check('入点出点按钮', ((await page.textContent('body')) ?? '').includes('设为入点'));
 
 // 截图
 const shot = path.resolve('.verify/ui-smoke.png');

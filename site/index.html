@@ -3,135 +3,195 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ClipScribe — 导入，选一段，导出</title>
+    <title>ClipScribe：拖进来，选一段，带走视频、声音或文字</title>
     <meta
       name="description"
-      content="Windows 轻量剪辑工具。把视频或音频拖进来，在时间轴上选一段，导出 MP4、MP3、M4A、WAV 或字幕文本。转写在本机完成。"
+      content="Windows 轻量剪辑工具。打开或拖入视频、音频，在时间轴上选一段，导出 MP4、WAV、MP3、M4A 或 SRT、TXT、MD。"
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header class="top">
-      <a class="brand" href="./">
-        <img src="./favicon.svg" width="28" height="28" alt="" />
-        ClipScribe
-      </a>
-      <nav>
-        <a href="#steps">怎么用</a>
-        <a href="#formats">格式</a>
-        <a href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
-        <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe">下载 Windows 版</a>
-      </nav>
-    </header>
+    <div class="wrap">
+      <header class="top">
+        <a class="brand" href="./">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="var(--graphite)" />
+            <path d="M5.5 14V5.5h6" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            <path d="M18.5 10v8.5h-6" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            <rect x="8.5" y="10.6" width="7" height="2.8" rx="1.4" fill="var(--surface)" />
+          </svg>
+          ClipScribe
+        </a>
+        <nav>
+          <a href="#steps">怎么用</a>
+          <a href="#formats">格式</a>
+          <a href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
+          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe">下载 Windows 版</a>
+        </nav>
+      </header>
 
-    <main>
       <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Windows · 0.1.0 首个公开版本</p>
-          <h1>把素材拖进来，选一段，带走视频、声音或文字。</h1>
+        <h1>拖进来，选<span class="q">「</span>一段<span class="q">」</span>，带走视频、声音或文字</h1>
+        <div>
           <p class="lede">
-            ClipScribe 是本地轻量剪辑工具。预览在窗口里，入点和出点在底部时间轴上，导出只问你要视频、音频还是文稿。语音转写在本机运行，不上传原片。
+            ClipScribe 是 Windows 上的轻量剪辑工具。打开或拖入一段视频或音频，在底部时间轴上拖出要留下的部分，再导出视频、音频或文字。
           </p>
           <div class="actions">
-            <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe">下载 ClipScribe-Setup-0.1.0.exe</a>
-            <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.1.0">查看 v0.1.0 Release</a>
+            <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe">
+              <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
+              下载安装包
+            </a>
+            <a class="btn btn-line" href="https://github.com/Qiuizi/ClipScribe">GitHub 源代码</a>
           </div>
-          <p class="fine">Windows x64 安装包，约 128 MB。安装时可选择目录，并创建桌面快捷方式。安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选「更多信息 → 仍要运行」即可。</p>
+          <p class="fine">
+            0.2.0 新界面 · Windows x64 · 约 128 MB · <span class="t">ClipScribe-Setup-0.2.0.exe</span> ·
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.2.0">Release 说明</a>
+          </p>
+          <p class="fine">
+            安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选「更多信息 → 仍要运行」即可。也可以到 Release 页核对 SHA256。
+          </p>
         </div>
-        <figure>
-          <img src="./screenshots/hero.png" alt="ClipScribe 主界面：预览、底部时间轴上的入点出点和播放头，以及右侧剪辑参数" />
-        </figure>
       </section>
 
-      <section id="steps" class="steps">
-        <h2>三步完成</h2>
-        <ol>
-          <li>
-            <img src="./screenshots/import.png" alt="第一次打开：把素材拖到窗口中央，或点击打开音视频" />
-            <h3>1. 导入</h3>
-            <p>把视频或音频拖进窗口，或点「打开音视频」。</p>
-          </li>
-          <li>
-            <img src="./screenshots/select.png" alt="时间轴放大到选区，两端是入点和出点手柄，中间是金色播放头" />
-            <h3>2. 选段</h3>
-            <p>在底部时间轴拖两端手柄，或把播放头移过去后按 I / O。滚轮缩放，点「缩放到选区」看清这一段。选区外仍然可以自由定位。</p>
-          </li>
-          <li>
-            <img src="./screenshots/export.png" alt="导出对话框，视频页显示 MP4、H.264 加 AAC，以及当前选区时长" />
-            <h3>3. 导出</h3>
-            <p>点「导出」。视频是 MP4，音频是 MP3、M4A 或 WAV，文字是 TXT、SRT、Markdown 或 AI Markdown。只导出你选中的那一段。</p>
-          </li>
-        </ol>
-      </section>
+      <div class="shot heroshot">
+        <img src="./screenshots/darkroom-hero.png" width="1359" height="840" alt="新版界面：预览、底部时间轴上的入点和出点，以及右侧剪辑或字幕页" />
+      </div>
 
-      <section id="formats">
-        <h2>实际能进出的格式</h2>
-        <p class="lede narrow">
-          在 Windows 打包版上，用 FFmpeg 回读过导出的 MP4、MP3、WAV 的时长和编码，M4A 和文字格式也跑过导出。导入清单是文件选择器按扩展名接收的类型，实测打开过 H.264/AAC 的 MP4 和 16 位 WAV；其他格式能不能预览和转写，要看文件里的编码。
-        </p>
-        <div class="tables">
-          <article>
+      <section class="steps" id="steps">
+        <div class="sh">
+          <h2>三步：导入、选段、导出</h2>
+          <p>第一次打开，照着这三步就能用</p>
+        </div>
+
+        <div class="step">
+          <div class="copy">
+            <span class="num">1</span>
             <h3>导入</h3>
-            <table>
-              <tbody>
-                <tr>
-                  <th>视频</th>
-                  <td>MP4、MOV、M4V、WebM、MKV、AVI</td>
-                </tr>
-                <tr>
-                  <th>音频</th>
-                  <td>MP3、M4A、WAV、FLAC、OGG、Opus、AAC、WMA、AIFF</td>
-                </tr>
-                <tr>
-                  <th>字幕</th>
-                  <td>SRT，可再编辑每一句的文字和时间</td>
-                </tr>
-              </tbody>
-            </table>
-          </article>
-          <article>
+            <p>打开或拖入视频、音频。</p>
+            <ul>
+              <li>把文件拖进窗口，或点「打开」选择本地文件</li>
+              <li>视频 MP4、MOV、M4V、WebM、MKV、AVI</li>
+              <li>音频 MP3、M4A、WAV、FLAC、OGG、Opus、AAC、WMA、AIFF；字幕可以再导入 SRT</li>
+            </ul>
+          </div>
+          <div class="shot">
+            <img src="./screenshots/darkroom-import.png" width="1359" height="840" alt="新版界面：第一次打开，把素材拖进窗口，或点击打开" />
+          </div>
+        </div>
+
+        <div class="step flip">
+          <div class="copy">
+            <span class="num">2</span>
+            <h3>选段</h3>
+            <p>在底部时间轴上拖动两端的手柄，框出要留下的部分。</p>
+            <ul>
+              <li>把播放头移到位置，按 <span class="kbd">I</span> 设入点、<span class="kbd">O</span> 设出点</li>
+              <li>滚轮缩放时间轴，「缩放到选区」让这一段铺满</li>
+              <li>「预览选区」从入点播到出点，<span class="kbd">空格</span> 播放和暂停。选区以外仍然可以定位</li>
+            </ul>
+          </div>
+          <div class="shot">
+            <img src="./screenshots/darkroom-select.png" width="1359" height="840" alt="新版界面：时间轴放大到选区，两端是引号形入点和出点" />
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="copy">
+            <span class="num">3</span>
             <h3>导出</h3>
-            <table>
-              <tbody>
-                <tr>
-                  <th>视频</th>
-                  <td>MP4，H.264。素材有音轨时附 AAC；没有音轨则只有画面。</td>
-                </tr>
-                <tr>
-                  <th>音频</th>
-                  <td>MP3、M4A（AAC）、WAV（16 位 PCM）。按当前选区、速度和导出音量，只保留音轨。</td>
-                </tr>
-                <tr>
-                  <th>文字</th>
-                  <td>UTF-8 的 TXT、SRT、Markdown，以及带段级时间戳的 AI Markdown。可选原片全文，或按选区换算时间。</td>
-                </tr>
-              </tbody>
-            </table>
-          </article>
+            <p>点右上角「导出」。成片按当前入点、出点和速度生成。</p>
+            <ul>
+              <li>视频 MP4（H.264 + AAC）</li>
+              <li>音频 WAV、MP3、M4A</li>
+              <li>文字 SRT、TXT、MD。可以先导入 SRT，改字后再导出</li>
+            </ul>
+          </div>
+          <div class="shot">
+            <img src="./screenshots/darkroom-export.png" width="1359" height="840" alt="新版界面：导出对话框，可以选择视频、音频或文字" />
+          </div>
         </div>
-        <ul class="notes">
-          <li>选区、倍速和烧录字幕使用同一套时间：原片第 12–14 秒，从第 10 秒起以 2 倍速导出时，成片里是第 1–2 秒。</li>
-          <li>纯音频不能导出视频，没有音轨的视频不能导出音频，没有稿件时不能导出文字。对话框会写明原因。</li>
-          <li>语音转写在本机运行，使用随应用提供的 whisper.cpp。<strong>首次使用需要在应用内下载识别模型</strong>，模型不在安装包里，下载需要联网。</li>
-          <li>试听静音只影响预览。导出音量以剪辑栏里的设置为准，音量设为 0 会写出静音音轨。</li>
-        </ul>
       </section>
 
-      <section class="download">
-        <h2>下载 0.1.0</h2>
-        <p>安装包文件名是 <code>ClipScribe-Setup-0.1.0.exe</code>。需要 64 位 Windows。安装包未签名，首次运行时 SmartScreen 可能拦截，可以到 Release 页核对 SHA256。</p>
+      <!-- BEGIN removable-section: local-transcription
+           这一段单独成节，整段删除（从本注释到 END）即可从宣传页去掉本地转写。
+           页面其他地方不写这项。 -->
+      <section class="local" id="local-transcription">
+        <h2>本地转写</h2>
+        <div class="facts">
+          <div class="fact">
+            <h4>在这台电脑上识别</h4>
+            <p>Windows 上已用内置的 whisper.cpp、ggml-small 模型实测通过。识别结果可以逐句改字和起止时间。转写不上传原片。</p>
+          </div>
+          <div class="fact">
+            <h4>首次使用需在应用内下载模型</h4>
+            <p>模型不在安装包里，下载需要联网。载入素材后，在「字幕」页下载。没有模型时不能开始转写。</p>
+          </div>
+        </div>
+      </section>
+      <!-- END removable-section: local-transcription -->
+
+      <section class="formats" id="formats">
+        <div class="sh">
+          <h2>能进能出的格式</h2>
+          <p>导入按扩展名接收。下面的导出格式是已经核对过的</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>导入</th>
+              <th>导出</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>视频</th>
+              <td class="f">MP4、MOV、M4V、WebM、MKV、AVI</td>
+              <td>MP4（H.264 + AAC）</td>
+            </tr>
+            <tr>
+              <th>音频</th>
+              <td class="f">MP3、M4A、WAV、FLAC、OGG、Opus、AAC、WMA、AIFF</td>
+              <td>WAV、MP3、M4A</td>
+            </tr>
+            <tr>
+              <th>文字</th>
+              <td class="f">SRT</td>
+              <td>SRT、TXT、MD</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="dl">
+        <div>
+          <h2>下载 ClipScribe 0.2.0</h2>
+          <p>
+            安装包文件名是 <span class="t">ClipScribe-Setup-0.2.0.exe</span>，约 128 MB，需要 64 位 Windows。安装时可以选择目录，并创建桌面快捷方式。
+            安装包未签名，首次运行时 SmartScreen 可能拦截，选「更多信息 → 仍要运行」，也可以到
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.2.0">Release 页</a>
+            核对 SHA256。
+          </p>
+        </div>
         <div class="actions">
-          <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe">下载安装包</a>
-          <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.1.0">Release 页面</a>
-          <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe">源代码</a>
+          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.2.0/ClipScribe-Setup-0.2.0.exe">
+            <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
+            下载安装包
+          </a>
+          <a class="btn btn-line" href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
         </div>
       </section>
-    </main>
 
-    <footer>
-      <p>ClipScribe · <a href="https://github.com/Qiuizi/ClipScribe">github.com/Qiuizi/ClipScribe</a> · MIT 协议。随包 FFmpeg 为 GPL v3 构建，详见 <a href="https://github.com/Qiuizi/ClipScribe/blob/main/THIRD_PARTY_NOTICES.md">第三方组件声明</a>。</p>
-    </footer>
+      <footer class="foot">
+        <span>ClipScribe · Qiuizi</span>
+        <span>
+          MIT 协议。随包 FFmpeg 为 GPL v3 构建，详见
+          <a href="https://github.com/Qiuizi/ClipScribe/blob/main/THIRD_PARTY_NOTICES.md">第三方组件声明</a>。
+        </span>
+        <a href="https://github.com/Qiuizi/ClipScribe">github.com/Qiuizi/ClipScribe</a>
+      </footer>
+    </div>
   </body>
 </html>

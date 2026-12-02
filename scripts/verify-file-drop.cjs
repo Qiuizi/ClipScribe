@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'); const fs=require('fs'),os=require('o
  const app=await _electron.launch({executablePath:path.join(root,'release/win-unpacked/ClipScribe.exe'),args:['--user-data-dir='+path.join(dir,'profile')],env,timeout:60000});
  try{
   const page=await app.firstWindow(); page.setDefaultTimeout(30000);
-  await page.getByText('把素材拖到这里',{exact:true}).waitFor();
+  await page.getByText('把视频或音频拖进来',{exact:true}).waitFor();
   await app.evaluate(async ({BrowserWindow},f)=>{const wc=BrowserWindow.getAllWindows()[0].webContents; wc.debugger.attach('1.3'); const data={items:[],files:[f],dragOperationsMask:1};
     for(const type of ['dragEnter','dragOver','drop']) await wc.debugger.sendCommand('Input.dispatchDragEvent',{type,x:400,y:300,data});},file);
   await page.getByText('drag-test.mp4',{exact:true}).first().waitFor();

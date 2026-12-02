@@ -78,7 +78,7 @@ await page.waitForTimeout(500);
 const txt = (await page.textContent('body')) ?? '';
 check('显示「语音转写」按钮', txt.includes('语音转写'));
 check('显示「导入 SRT」按钮', txt.includes('导入 SRT'));
-check('显示「AI 断句」按钮', txt.includes('AI 断句'));
+check('显示「用标题生成字幕」按钮', txt.includes('用标题生成字幕'));
 check('ASR 就绪时不显示未就绪警告', !txt.includes('当前未就绪'));
 
 const btn = page.getByRole('button', { name: /语音转写/ }).first();

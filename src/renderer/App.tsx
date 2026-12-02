@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Captions,
   CheckCircle2,
   FolderOpen,
+  Link2,
   Minus,
   Settings as SettingsIcon,
   Square,
@@ -27,16 +27,16 @@ import type {
   TextExportScope,
   TranscriptFormat,
 } from '@shared/ipc';
-import { UrlBar } from './components/UrlBar';
+import { LinkField } from './components/UrlBar';
 import { VideoInfoCard } from './components/VideoInfoCard';
-import { VideoPlayer } from './components/VideoPlayer';
+import { fmtTimeDec, VideoPlayer } from './components/VideoPlayer';
 import { ClipPanel } from './components/ClipPanel';
 import { AiPanel, type AiSuggestion } from './components/AiPanel';
 import { SubtitlePanel } from './components/SubtitlePanel';
-import { TaskLog } from './components/TaskLog';
+import { TASK_STATUS_LABEL, TaskLog } from './components/TaskLog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { ExportDialog } from './components/ExportDialog';
-import { Badge, BrandMark, Button } from './components/ui';
+import { BrandMark, Button, Tabs } from './components/ui';
 import { clampClipRange, useApp } from './store';
 
 declare global {
@@ -67,6 +67,9 @@ export function App() {
   const [dropActive, setDropActive] = useState(false);
   const dragDepth = useRef(0);
   const windowsOverlay = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [taskOpen, setTaskOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<'clip' | 'sub' | 'ai'>('clip');
 
   const toastTimer = useRef<number | null>(null);
   const openingLocalRef = useRef(false);
@@ -189,6 +192,7 @@ export function App() {
         s.replaceSource(res.data, dl.data.filePath, url, media);
         clearContext();
         setFallbackDuration(media.duration || res.data.duration / 1000);
+        setLinkOpen(false);
         toast('ok', `导入完成 ${(dl.data.bytes / 1048576).toFixed(1)} MB`);
       } catch (e) {
         if (seq !== sourceSeqRef.current) return;
@@ -566,9 +570,10 @@ export function App() {
   const activeMedia = s.previewMode === 'output' ? s.outputMedia : s.media;
   const canExport = !!s.sourcePath || s.subtitles.length > 0;
   const modalOpen = s.settingsOpen || s.exportDialog.open;
-
   const showInspector = !!s.sourcePath || !!s.detail;
   const fileName = s.sourcePath ? path2name(s.sourcePath) : null;
+  const clipRange = clampClipRange(s.clip.start, s.clip.end, sourceDuration);
+  const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
 
   return (
     <div
@@ -590,39 +595,79 @@ export function App() {
       }}
     >
       <header
-        className="flex h-10 shrink-0 items-center gap-3 border-b border-border bg-surface px-3"
-        style={{ WebkitAppRegion: 'drag', paddingRight: windowsOverlay ? 148 : 8 } as React.CSSProperties}
+        className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-surface pr-2 pl-3.5"
+        style={{ WebkitAppRegion: 'drag', paddingRight: windowsOverlay ? 140 : 8 } as React.CSSProperties}
       >
-        <div className="flex min-w-0 items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <BrandMark size={22} />
-          <span className="text-[13px] font-semibold tracking-tight">ClipScribe</span>
+        <div className="flex min-w-0 items-center gap-2.5" style={noDrag}>
+          <BrandMark size={20} />
+          <span className="text-[13.5px] font-semibold tracking-tight">ClipScribe</span>
           {fileName && (
-            <span className="truncate font-mono text-[12px] text-fg-muted" title={s.sourcePath ?? fileName}>
-              {fileName}
-            </span>
+            <>
+              <span className="h-4 w-px bg-line-strong" />
+              <span className="flex min-w-0 items-baseline gap-2 text-[13px] text-fg-muted">
+                <b className="truncate font-medium text-fg" title={s.sourcePath ?? fileName}>
+                  {fileName}
+                </b>
+                {sourceDuration > 0 && <span className="tnum shrink-0 text-[12px]">{fmtTimeDec(sourceDuration)}</span>}
+              </span>
+            </>
           )}
-          {s.detail?.author && <Badge tone="brand">{s.detail.author}</Badge>}
         </div>
         <div className="flex-1" />
-        <div className="flex items-center gap-1.5" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <Button size="sm" variant="secondary" disabled={exporting || transcribing} onClick={() => void openLocal()}>
-            打开音视频
+        <div className="flex items-center gap-1.5" style={noDrag}>
+          <div className="relative">
+            <button
+              type="button"
+              className="inline-flex h-[30px] items-center gap-1.5 rounded-md px-2.5 text-[13px] text-fg-muted hover:bg-surface-2 hover:text-fg"
+              aria-expanded={linkOpen}
+              onClick={() => setLinkOpen((v) => !v)}
+            >
+              <Link2 size={15} aria-hidden />
+              粘贴链接
+            </button>
+            {linkOpen && (
+              <div className="absolute top-full right-0 z-30 mt-2 w-[420px] rounded-lg border border-line bg-surface p-3 shadow-lg">
+                <LinkField
+                  value={s.input}
+                  onChange={s.setInput}
+                  onSubmit={() => void importDouyin()}
+                  loading={s.busy && !!importStage}
+                  stageLabel={importStage}
+                  onPasteFromClipboard={() => void pasteFromClipboard()}
+                  autoFocus
+                />
+              </div>
+            )}
+          </div>
+          <Button variant="quiet" disabled={exporting || transcribing} onClick={() => void openLocal()}>
+            打开
           </Button>
-          <Button size="sm" variant="ghost" icon={<SettingsIcon size={14} />} onClick={() => s.toggleSettings()}>
-            设置
-          </Button>
-          <Button size="sm" variant="primary" disabled={!canExport || exporting} loading={exporting} onClick={() => openDefaultExportDialog()}>
+          <button
+            type="button"
+            className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
+            aria-label="设置"
+            onClick={() => s.toggleSettings()}
+          >
+            <SettingsIcon size={16} aria-hidden />
+          </button>
+          <Button
+            variant="primary"
+            disabled={!canExport || exporting}
+            loading={exporting}
+            onClick={() => openDefaultExportDialog()}
+            title={canExport ? '导出视频、音频或文字' : '先导入素材或字幕'}
+          >
             导出
           </Button>
           {!windowsOverlay && (
             <div className="ml-1 flex items-center">
-              <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="最小化" onClick={() => void window.api.window.minimize()}>
+              <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label="最小化" onClick={() => void window.api.window.minimize()}>
                 <Minus size={14} />
               </button>
-              <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-surface-3 hover:text-fg" aria-label="最大化" onClick={() => void window.api.window.toggleMaximize()}>
+              <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label="最大化" onClick={() => void window.api.window.toggleMaximize()}>
                 <Square size={12} />
               </button>
-              <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-danger/20 hover:text-danger" aria-label="关闭" onClick={() => void window.api.window.close()}>
+              <button type="button" className="rounded-md p-1.5 text-fg-subtle hover:bg-danger/15 hover:text-danger" aria-label="关闭" onClick={() => void window.api.window.close()}>
                 <X size={14} />
               </button>
             </div>
@@ -630,47 +675,26 @@ export function App() {
         </div>
       </header>
 
-      <div className="shrink-0 border-b border-border bg-surface/50 px-3 py-2">
-        <UrlBar
-          value={s.input}
-          onChange={s.setInput}
-          onSubmit={() => void importDouyin()}
-          loading={s.busy && !!importStage}
-          stageLabel={importStage}
-          onPasteFromClipboard={pasteFromClipboard}
-        />
-      </div>
-
       {s.error && (
-        <div
-          className="mx-3 mt-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-danger/35 bg-danger/10 px-3.5 py-2 text-[12px] text-fg"
-          role="alert"
-        >
+        <div className="mx-3 mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border border-danger/35 bg-danger/10 px-3.5 py-2 text-[12.5px]" role="alert">
           <div className="flex min-w-0 items-center gap-2">
-            <AlertTriangle size={15} className="shrink-0 text-danger" />
+            <AlertTriangle size={15} className="shrink-0 text-danger" aria-hidden />
             <span className="truncate text-danger" title={s.error}>
               {s.error}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button size="sm" variant="secondary" icon={<FolderOpen size={13} />} onClick={() => void openLocal()}>
+            <Button size="sm" variant="quiet" icon={<FolderOpen size={13} aria-hidden />} onClick={() => void openLocal()}>
               打开本地文件
             </Button>
-            <button
-              type="button"
-              onClick={() => s.setError(null)}
-              className="rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg"
-              aria-label="关闭错误提示"
-            >
+            <button type="button" onClick={() => s.setError(null)} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label="关闭错误提示">
               <X size={13} />
             </button>
           </div>
         </div>
       )}
 
-      <div
-        className={`grid min-h-0 flex-1 ${showInspector ? 'grid-cols-[minmax(0,1fr)_380px]' : 'grid-cols-1'} grid-rows-[minmax(0,1fr)_auto]`}
-      >
+      <div className={`grid min-h-0 flex-1 ${showInspector ? 'grid-cols-[minmax(0,1fr)_360px]' : 'grid-cols-1'}`}>
         <VideoPlayer
           url={activeUrl}
           poster={s.detail?.cover}
@@ -678,8 +702,6 @@ export function App() {
           canSwitchToOutput={!!s.outputUrl}
           onModeChange={s.setPreviewMode}
           media={activeMedia}
-          sourceName={fileName}
-          outputName={s.outputPath ? path2name(s.outputPath) : null}
           onDuration={(d) => {
             if (s.previewMode !== 'source') return;
             if (!s.media?.duration && d > 0) {
@@ -691,159 +713,193 @@ export function App() {
           trimEnd={s.clip.end ?? sourceDuration}
           speed={s.clip.speed ?? 1}
           onTrimChange={s.setClip}
-          onOpenExport={() => openDefaultExportDialog()}
-          canExport={canExport}
-          latestTask={latestTask}
           modalOpen={modalOpen}
           emptyState={
-            <div className="flex h-full flex-col items-center justify-center px-8 text-center">
-              <BrandMark size={72} />
-              <h1 className="mt-5 text-[28px] font-semibold tracking-tight text-fg">把素材拖到这里</h1>
-              <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-fg-muted">
-                导入视频或音频，在底部时间轴上拖出入点和出点，再导出视频、音频或文字。本地剪辑，不需要账号。
-              </p>
-              <div className="mt-5">
-                <Button variant="primary" disabled={exporting || transcribing} onClick={() => void openLocal()}>
-                  打开音视频
-                </Button>
+            <div className="flex h-full flex-col items-center justify-center px-8 py-6">
+              <div className="quote-frame w-full max-w-[860px] px-16 py-14 text-center">
+                <h1 className="text-[30px] leading-tight font-semibold tracking-tight">把视频或音频拖进来</h1>
+                <p className="mx-auto mt-3 max-w-[40em] text-[15px] leading-relaxed text-fg-muted">
+                  选出要留下的一段，导出成视频、音频或文字。剪辑和语音转写都在这台电脑上完成。
+                </p>
+                <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+                  <Button variant="primary" className="h-10 px-4 text-[14px]" disabled={exporting || transcribing} onClick={() => void openLocal()}>
+                    打开音视频文件
+                  </Button>
+                  <span className="text-[13px] text-fg-subtle">或</span>
+                  <div className="w-[380px] max-w-full text-left">
+                    <LinkField
+                      value={s.input}
+                      onChange={s.setInput}
+                      onSubmit={() => void importDouyin()}
+                      loading={s.busy && !!importStage}
+                      stageLabel={importStage}
+                      onPasteFromClipboard={() => void pasteFromClipboard()}
+                    />
+                  </div>
+                </div>
               </div>
-              <ol className="mt-8 grid w-full max-w-3xl grid-cols-3 gap-3 text-left">
+              <ol className="mt-8 grid w-full max-w-[860px] grid-cols-3 border-t border-line text-left">
                 {[
-                  ['1', '导入', '拖入文件，或点按钮选择。抖音链接粘贴到上方输入框后点导入。'],
-                  ['2', '选段', '拖两端手柄，或把播放头移到位置后按 I / O。滚轮可以缩放时间轴。'],
-                  ['3', '导出', '视频 MP4、音频 MP3 / M4A / WAV，或字幕与文本。'],
-                ].map(([n, title, desc]) => (
-                  <li key={n} className="rounded-xl border border-border bg-surface/80 px-3.5 py-3">
-                    <div className="text-[11px] font-medium text-brand">步骤 {n}</div>
-                    <div className="mt-0.5 text-[13px] font-medium text-fg">{title}</div>
-                    <p className="mt-1 text-[12px] leading-relaxed text-fg-subtle">{desc}</p>
+                  ['1', '导入', '拖进窗口、打开文件，或粘贴抖音链接'],
+                  ['2', '选段', '在下方时间轴拖动两端手柄，或在播放头处按 I / O'],
+                  ['3', '导出', '点右上角「导出」，选视频、音频或文字'],
+                ].map(([n, title, desc], index) => (
+                  <li key={n} className={`pt-4 pr-6 ${index > 0 ? 'border-l border-line pl-6' : ''}`}>
+                    <span className="tnum text-[13px] font-semibold text-accent">{n}</span>
+                    <h3 className="ml-2 inline text-[15px] font-semibold">{title}</h3>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">{desc}</p>
                   </li>
                 ))}
               </ol>
-              <p className="mt-4 text-[11px] leading-relaxed text-fg-subtle">
-                视频 MP4、MOV、M4V、WebM、MKV、AVI
-                <span className="px-2 text-border-strong">·</span>
-                音频 MP3、M4A、WAV、FLAC、OGG、Opus、AAC、WMA、AIFF
-                <span className="px-2 text-border-strong">·</span>
-                字幕 SRT
+              <p className="mt-7 text-[12px] text-fg-subtle">
+                <span>
+                  <b className="mr-1.5 font-medium text-fg-muted">视频</b>MP4 MOV M4V WebM MKV AVI
+                </span>
+                <span className="ml-4">
+                  <b className="mr-1.5 font-medium text-fg-muted">音频</b>MP3 M4A WAV FLAC OGG Opus AAC WMA AIFF
+                </span>
+                <span className="ml-4">
+                  <b className="mr-1.5 font-medium text-fg-muted">字幕</b>SRT
+                </span>
               </p>
             </div>
           }
         />
 
         {showInspector && (
-          <aside className="col-start-2 row-start-1 flex min-h-0 flex-col overflow-hidden border-l border-border bg-surface/50">
-            {s.detail && (
-              <div className="shrink-0 border-b border-border p-2">
-                <VideoInfoCard
-                  detail={s.detail}
-                  onDownload={handleDownload}
-                  downloading={downloading}
-                  downloaded={!!s.sourcePath}
-                />
-              </div>
-            )}
-            <div className="h-[42%] min-h-0 shrink-0 overflow-hidden border-b border-border">
-              <div className="flex h-9 items-center gap-2 border-b border-border px-3.5">
-                <span className="text-[12px] font-medium">剪辑</span>
-                {s.sourcePath && <Badge tone="success">就绪</Badge>}
-              </div>
-              <div className="h-[calc(100%-36px)]">
-                <ClipPanel
-                  clip={s.clip}
-                  onChange={s.setClip}
-                  duration={sourceDuration}
-                  hasMedia={!!s.sourcePath && !s.busy}
-                  hasVideoTrack={!!s.media?.videoCodec}
-                />
-              </div>
+          <aside className="flex min-h-0 flex-col border-l border-line bg-surface">
+            <Tabs
+              label="侧栏"
+              value={inspectorTab}
+              onChange={setInspectorTab}
+              tabs={[
+                { value: 'clip', label: '剪辑' },
+                { value: 'sub', label: '字幕', count: s.subtitles.length },
+                { value: 'ai', label: 'AI 助手' },
+              ]}
+            />
+            <div className={inspectorTab === 'clip' ? 'min-h-0 flex-1 overflow-hidden' : 'hidden'}>
+              <ClipPanel
+                clip={s.clip}
+                onChange={s.setClip}
+                duration={sourceDuration}
+                hasMedia={!!s.sourcePath && !s.busy}
+                hasVideoTrack={!!s.media?.videoCodec}
+              />
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3.5">
-                <Captions size={13} className="text-brand" />
-                <span className="text-[12px] font-medium">字幕</span>
-                {s.subtitles.length > 0 && (
-                  <span className="font-mono text-[10px] text-fg-subtle">{s.subtitles.length}</span>
-                )}
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <SubtitlePanel
-                  cues={s.subtitles}
-                  onCues={s.setSubtitles}
-                  style={s.subtitleStyle}
-                  onStyle={s.setSubtitleStyle}
-                  onPickFile={handlePickSubtitle}
-                  onOpenExport={(format) => openDefaultExportDialog('text', format)}
-                  onCopy={handleQuickCopy}
-                  language={language}
-                  setLanguage={setLanguage}
-                  onCancel={() => void window.api.asr.cancel()}
-                  onGenerate={handleGenerateSubtitles}
-                  generating={generating}
-                  canGenerate={hasKey && !!s.detail}
-                  onTranscribe={handleTranscribe}
-                  transcribing={transcribing}
-                  asrReady={usingFaster ? !!s.settings?.pythonPath && !!s.settings.modelPath : asrReady}
-                  hasVideo={!!s.media?.hasAudio && !s.busy}
-                  onPolish={handlePolish}
-                  polishing={polishing}
-                  canPolish={hasKey && s.subtitles.length > 0}
-                  asrModels={usingFaster ? [] : asrModels}
-                  asrModelName={usingFaster ? 'Faster-Whisper' : asrModelName}
-                  onDownloadModel={handleDownloadModel}
-                  downloadingModel={downloadingModel}
-                />
-              </div>
+            <div className={inspectorTab === 'sub' ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'hidden'}>
+              <SubtitlePanel
+                cues={s.subtitles}
+                onCues={s.setSubtitles}
+                style={s.subtitleStyle}
+                onStyle={s.setSubtitleStyle}
+                onPickFile={handlePickSubtitle}
+                onCopy={handleQuickCopy}
+                language={language}
+                setLanguage={setLanguage}
+                onCancel={() => void window.api.asr.cancel()}
+                onGenerate={handleGenerateSubtitles}
+                generating={generating}
+                canGenerate={hasKey && !!s.detail}
+                douyinSource={!!s.detail}
+                hasKey={hasKey}
+                onTranscribe={handleTranscribe}
+                transcribing={transcribing}
+                asrReady={usingFaster ? !!s.settings?.pythonPath && !!s.settings.modelPath : asrReady}
+                hasAudio={!!s.media?.hasAudio && !s.busy}
+                onPolish={handlePolish}
+                polishing={polishing}
+                canPolish={hasKey && s.subtitles.length > 0}
+                asrModels={usingFaster ? [] : asrModels}
+                asrModelName={usingFaster ? 'Faster-Whisper' : asrModelName}
+                onDownloadModel={handleDownloadModel}
+                downloadingModel={downloadingModel}
+                clipStart={clipRange.start}
+                clipEnd={clipRange.end}
+                usingFaster={usingFaster}
+              />
             </div>
-            <details className="shrink-0 border-t border-border">
-              <summary className="cursor-pointer px-3.5 py-2 text-[12px] text-fg-muted">任务</summary>
-              <div className="max-h-40 overflow-y-auto">
-                <TaskLog />
-              </div>
-            </details>
-            <details className="shrink-0 border-t border-border">
-              <summary className="cursor-pointer px-3.5 py-2 text-[12px] text-fg-muted">AI 助手</summary>
-              <div className="max-h-72 overflow-y-auto">
-                <AiPanel
-                  detail={s.detail ? { desc: s.detail.desc, author: s.detail.author, awemeId: s.detail.awemeId } : null}
-                  desc={s.detail?.desc ?? ''}
-                  duration={s.detail?.duration ?? 0}
-                  onGenerate={handleGenerate}
-                  generating={generating}
-                  result={aiResult}
-                  onChat={handleChat}
-                  chatMessages={chatMessages}
-                  chatInput={chatInput}
-                  onChatInput={setChatInput}
-                  chatLoading={chatLoading}
-                  hasKey={hasKey}
-                  onOpenSettings={() => s.toggleSettings()}
-                />
-              </div>
-            </details>
+            <div className={inspectorTab === 'ai' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+              {s.detail && (
+                <VideoInfoCard detail={s.detail} onDownload={handleDownload} downloading={downloading} downloaded={!!s.sourcePath} />
+              )}
+              <AiPanel
+                detail={s.detail ? { desc: s.detail.desc, author: s.detail.author, awemeId: s.detail.awemeId } : null}
+                onGenerate={handleGenerate}
+                generating={generating}
+                result={aiResult}
+                onChat={handleChat}
+                chatMessages={chatMessages}
+                chatInput={chatInput}
+                onChatInput={setChatInput}
+                chatLoading={chatLoading}
+                hasKey={hasKey}
+                onOpenSettings={() => s.toggleSettings()}
+              />
+            </div>
           </aside>
         )}
       </div>
 
+      <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-line bg-bg px-3.5 text-[12px] text-fg-subtle">
+        <div data-testid="bottom-task-bar" className="flex min-w-0 flex-1 items-center gap-2">
+          {latestTask ? (
+            <>
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  latestTask.status === 'failed' || latestTask.status === 'cancelled'
+                    ? 'bg-danger'
+                    : latestTask.status === 'success'
+                      ? 'bg-ok'
+                      : 'bg-accent'
+                }`}
+              />
+              <span className="truncate" title={latestTask.message}>
+                {latestTask.message || latestTask.stage || TASK_STATUS_LABEL[latestTask.status]}
+              </span>
+              {latestTask.status === 'running' && latestTask.progressKnown && (
+                <>
+                  <span className="h-1 w-24 overflow-hidden rounded-full bg-surface-3">
+                    <span className="block h-full bg-accent" style={{ width: `${Math.max(0, Math.min(100, latestTask.progress))}%` }} />
+                  </span>
+                  <span className="tnum shrink-0">{Math.round(latestTask.progress)}%</span>
+                </>
+              )}
+            </>
+          ) : (
+            <span>就绪</span>
+          )}
+        </div>
+        {!showInspector && !usingFaster && !asrReady && <span>本地转写模型未下载，载入素材后可在「字幕」页下载</span>}
+        <div className="relative shrink-0">
+          <button type="button" className="text-fg-muted" onClick={() => setTaskOpen((v) => !v)} aria-expanded={taskOpen}>
+            任务 <span className="tnum">{s.tasks.length}</span>
+          </button>
+          {taskOpen && (
+            <div className="absolute right-0 bottom-full z-30 mb-2 max-h-80 w-80 overflow-y-auto rounded-lg border border-line bg-surface shadow-lg">
+              <TaskLog />
+            </div>
+          )}
+        </div>
+      </footer>
+
       {dropActive && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/55">
-          <div className="rounded-2xl border border-brand/50 bg-surface px-8 py-6 text-center shadow-2xl">
+          <div className="quote-frame bg-surface px-16 py-8 text-center">
             <div className="text-[16px] font-semibold">松开即可导入</div>
-            <p className="mt-1 text-[12px] text-fg-subtle">本地视频、音频，或抖音分享链接</p>
+            <p className="mt-1 text-[12.5px] text-fg-subtle">本地视频、音频，或抖音分享链接</p>
           </div>
         </div>
       )}
 
       {s.toast && (
-        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2">
+        <div className="pointer-events-none fixed top-16 left-1/2 z-50 -translate-x-1/2">
           <div
-            className={`fade-up flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] shadow-lg ${
-              s.toast.kind === 'ok'
-                ? 'border-success/30 bg-[#12261f] text-success'
-                : 'border-danger/30 bg-[#2a1618] text-danger'
+            className={`fade-up flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] ${
+              s.toast.kind === 'ok' ? 'border-ok/30 bg-ok/10 text-ok' : 'border-danger/30 bg-danger/10 text-danger'
             }`}
           >
-            {s.toast.kind === 'ok' ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+            {s.toast.kind === 'ok' ? <CheckCircle2 size={15} aria-hidden /> : <XCircle size={15} aria-hidden />}
             {s.toast.text}
           </div>
         </div>

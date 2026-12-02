@@ -125,7 +125,7 @@ function createWindow(): void {
     minWidth: 1120,
     minHeight: 720,
     show: false,
-    backgroundColor: '#0b0d12',
+    backgroundColor: '#181715',
     icon: windowIcon(),
     frame: windowsChrome,
     autoHideMenuBar: true,
@@ -133,9 +133,10 @@ function createWindow(): void {
     ...(windowsChrome
       ? {
           titleBarOverlay: {
-            color: '#0b0d12',
-            symbolColor: '#9aa4b2',
-            height: 40,
+            // 与暗色令牌 --surface / --fg-subtle 一致。亮色主题还没对用户开放。
+            color: '#181715',
+            symbolColor: '#9a9894',
+            height: 44,
           },
         }
       : {}),

@@ -1,45 +1,49 @@
 /**
- * 通用 UI 原子组件
+ * 通用 UI 原子组件。颜色只走语义令牌。
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
 export function Button({
   children,
   onClick,
-  variant = 'secondary',
+  variant = 'quiet',
   size = 'md',
   disabled,
   loading,
   icon,
   className = '',
   title,
+  type = 'button',
 }: {
   children?: ReactNode;
   onClick?: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'quiet' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md';
   disabled?: boolean;
   loading?: boolean;
   icon?: ReactNode;
   className?: string;
   title?: string;
+  type?: 'button' | 'submit';
 }) {
-  const sizes = size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-9 px-3.5 text-[13px]';
+  const sizes = size === 'sm' ? 'h-7 px-2.5 text-[12.5px]' : 'h-[30px] px-3 text-[13px]';
   const variants: Record<string, string> = {
-    primary: 'bg-brand text-white hover:bg-brand-hover active:scale-[0.98]',
-    secondary: 'bg-surface-3 text-fg border border-border hover:border-border-strong hover:bg-[#252b3a]',
-    ghost: 'text-fg-muted hover:text-fg hover:bg-surface-3',
-    danger: 'bg-danger/12 text-danger border border-danger/30 hover:bg-danger/20',
+    primary: 'bg-accent text-accent-ink font-semibold px-3.5',
+    quiet: 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
+    secondary: 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
+    ghost: 'text-fg-muted hover:text-fg hover:bg-surface-2',
+    danger: 'text-danger shadow-[inset_0_0_0_1px_var(--danger)]',
   };
   return (
     <button
+      type={type}
       title={title}
       disabled={disabled || loading}
       onClick={onClick}
-      className={`btn-base ${sizes} ${variants[variant]} disabled:opacity-45 disabled:cursor-not-allowed ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none transition-transform duration-150 ease-[var(--ease)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100 ${sizes} ${variants[variant]} ${className}`}
     >
-      {loading ? <Loader2 size={14} className="animate-spin" /> : icon}
+      {loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : icon}
       {children}
     </button>
   );
@@ -48,14 +52,17 @@ export function Button({
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">{label}</span>
-        {hint && <span className="text-[11px] text-fg-subtle">{hint}</span>}
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <span className="text-[12.5px] text-fg-muted">{label}</span>
+        {hint && <span className="text-[12px] text-fg-subtle">{hint}</span>}
       </div>
       {children}
     </label>
   );
 }
+
+const fieldClass =
+  'h-9 w-full rounded-md bg-bg px-3 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--line-strong)] placeholder:text-fg-subtle';
 
 export function Input({
   value,
@@ -81,7 +88,7 @@ export function Input({
       placeholder={placeholder}
       onKeyDown={onKeyDown}
       onChange={(e) => onChange(e.target.value)}
-      className={`h-9 w-full rounded-lg border border-border bg-bg/60 px-3 text-[13px] text-fg placeholder:text-fg-subtle transition-colors focus:border-brand focus:outline-none ${mono ? 'font-mono text-xs' : ''} ${className}`}
+      className={`${fieldClass} ${mono ? 'tnum text-[12.5px]' : ''} ${className}`}
     />
   );
 }
@@ -103,7 +110,7 @@ export function Textarea({
       rows={rows}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full resize-none rounded-lg border border-border bg-bg/60 px-3 py-2 text-[13px] text-fg placeholder:text-fg-subtle transition-colors focus:border-brand focus:outline-none"
+      className="w-full resize-none rounded-md bg-bg px-3 py-2 text-[13.5px] leading-relaxed text-fg shadow-[inset_0_0_0_1px_var(--line-strong)] placeholder:text-fg-subtle"
     />
   );
 }
@@ -121,7 +128,7 @@ export function Select<T extends string>({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value as T)}
-      className="h-9 w-full rounded-lg border border-border bg-bg/60 px-2.5 text-[13px] text-fg transition-colors focus:border-brand focus:outline-none"
+      className="h-8 w-full rounded-md bg-surface-2 px-2.5 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--line)]"
     >
       {options.map((o) => (
         <option key={o.value} value={o.value} className="bg-surface">
@@ -134,36 +141,26 @@ export function Select<T extends string>({
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <button
-      type="button"
-      onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-3 py-1.5 text-left"
-    >
-      <span className="text-[13px] text-fg-muted">{label}</span>
-      <span
-        className={`relative h-[18px] w-8 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand' : 'bg-surface-3'}`}
-      >
+    <button type="button" onClick={() => onChange(!checked)} className="flex w-full items-center gap-2.5 py-1 text-left text-[13px] text-fg">
+      <span className={`relative h-[18px] w-8 shrink-0 rounded-full ${checked ? 'bg-accent' : 'bg-surface-3'}`}>
         <span
-          className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-transform ${checked ? 'translate-x-[16px]' : 'translate-x-[2px]'}`}
+          className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-accent-ink transition-transform duration-150 ${checked ? 'translate-x-[16px]' : 'translate-x-[2px]'}`}
         />
       </span>
+      <span>{label}</span>
     </button>
   );
 }
 
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'brand' | 'success' | 'warn' | 'danger' }) {
   const tones: Record<string, string> = {
-    neutral: 'bg-surface-3 text-fg-muted border-border',
-    brand: 'bg-brand/12 text-brand border-brand/30',
-    success: 'bg-success/12 text-success border-success/30',
-    warn: 'bg-warn/12 text-warn border-warn/30',
-    danger: 'bg-danger/12 text-danger border-danger/30',
+    neutral: 'bg-surface-3 text-fg-muted',
+    brand: 'bg-accent-soft text-accent',
+    success: 'bg-ok/15 text-ok',
+    warn: 'bg-surface-3 text-fg-muted',
+    danger: 'bg-danger/15 text-danger',
   };
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${tones[tone]}`}>
-      {children}
-    </span>
-  );
+  return <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${tones[tone]}`}>{children}</span>;
 }
 
 export function SegmentedControl<T extends string>({
@@ -176,14 +173,16 @@ export function SegmentedControl<T extends string>({
   options: { value: T; label: string; icon?: ReactNode }[];
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-border bg-bg/50 p-0.5">
+    <div className="inline-flex rounded-md bg-surface-2 p-0.5" role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          role="tab"
+          aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`btn-base h-7 px-2.5 text-xs ${
-            value === o.value ? 'bg-surface-3 text-fg' : 'text-fg-subtle hover:text-fg-muted'
+          className={`inline-flex h-7 items-center gap-1 rounded px-2.5 text-[12.5px] ${
+            value === o.value ? 'bg-surface-3 text-fg' : 'text-fg-subtle'
           }`}
         >
           {o.icon}
@@ -194,24 +193,98 @@ export function SegmentedControl<T extends string>({
   );
 }
 
-export function EmptyState({ icon, title, desc }: { icon?: ReactNode; title: string; desc?: string }) {
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  label,
+  tabs,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  tabs: { value: T; label: string; count?: number }[];
+}) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-      {icon && <div className="mb-1 text-fg-subtle opacity-60">{icon}</div>}
-      <div className="text-[13px] font-medium text-fg-muted">{title}</div>
-      {desc && <div className="max-w-[280px] text-xs leading-relaxed text-fg-subtle">{desc}</div>}
+    <div role="tablist" aria-label={label} className="flex h-11 shrink-0 items-end gap-0.5 border-b border-line px-2">
+      {tabs.map((tab) => {
+        const on = value === tab.value;
+        return (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(tab.value)}
+            className={`relative px-3 pb-2.5 pt-3 text-[13.5px] ${on ? 'font-semibold text-fg' : 'text-fg-subtle'}`}
+          >
+            {tab.label}
+            {typeof tab.count === 'number' && tab.count > 0 ? (
+              <span className="tnum ml-1.5 text-[11.5px] font-normal text-fg-subtle">{tab.count}</span>
+            ) : null}
+            {on && <span className="absolute inset-x-3 bottom-[-1px] h-0.5 rounded-t bg-accent" />}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export function BrandMark({ size = 22 }: { size?: number }) {
+export function Disclosure({
+  title,
+  summary,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
-      <rect width="16" height="16" rx="3.5" fill="#6366F1" />
-      <rect x="2" y="6" width="2" height="4" rx="1" fill="#F4F6FF" />
-      <rect x="5" y="4" width="2" height="8" rx="1" fill="#F4F6FF" />
-      <rect x="11" y="5" width="2" height="6" rx="1" fill="#F4F6FF" />
-      <rect x="7.5" y="2" width="1.5" height="12" rx="0.75" fill="#FFC44D" />
+    <div className="border-t border-line">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-11 w-full items-center gap-2.5 px-4 text-left text-[13px]"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden
+          className={`h-4 w-4 shrink-0 text-fg-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+        <span>{title}</span>
+        {!open && summary && <span className="ml-auto truncate text-[12px] text-fg-subtle">{summary}</span>}
+      </button>
+      {open && <div className="px-4 pb-4">{children}</div>}
+    </div>
+  );
+}
+
+export function EmptyState({ icon, title, desc }: { icon?: ReactNode; title: string; desc?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+      {icon && <div className="mb-1 text-fg-subtle">{icon}</div>}
+      <div className="text-[13px] font-medium text-fg-muted">{title}</div>
+      {desc && <div className="max-w-[280px] text-[12.5px] leading-relaxed text-fg-subtle">{desc}</div>}
+    </div>
+  );
+}
+
+/** 标题栏里的 20px 标记，形状与 build/icons/icon-24.svg 一致，填色走令牌。 */
+export function BrandMark({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="24" height="24" rx="5.5" fill="var(--surface-3)" />
+      <path d="M5.5 14V5.5H11" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d="M18.5 10v8.5H13" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <rect x="8.5" y="10.7" width="7" height="2.6" rx="1.3" fill="var(--fg)" />
     </svg>
   );
 }
@@ -219,8 +292,8 @@ export function BrandMark({ size = 22 }: { size?: number }) {
 export function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-medium uppercase tracking-wider text-fg-subtle">{label}</span>
-      <span className="font-mono text-[13px] text-fg">{value}</span>
+      <span className="text-[12px] text-fg-subtle">{label}</span>
+      <span className="tnum text-[13px] text-fg">{value}</span>
     </div>
   );
 }
