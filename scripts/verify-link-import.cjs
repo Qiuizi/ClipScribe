@@ -176,7 +176,13 @@ async function main() {
           continue;
         }
         const files = leftovers().filter((f) => !f.startsWith('.'));
-        const file = files.map((f) => path.join(dlDir, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+        // yt-dlp 放在「链接下载」；抖音后备通路放在输出目录的其他子目录。取这次导入后最新的视频文件
+        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+          const p = path.join(d, e.name);
+          if (e.isDirectory()) return e.name === 'profile' || e.name.startsWith('.') ? [] : walk(p);
+          return /\.(mp4|mkv|webm|m4a|mp3)$/i.test(e.name) && !e.name.startsWith('out ') ? [p] : [];
+        });
+        const file = walk(work).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
         res.file = { name: path.basename(file), bytes: fs.statSync(file).size, ...probe(ffmpeg, file) };
         res.tempDirsLeft = files.length !== leftovers().length;
         await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 1, null, { timeout: 60000 });
@@ -206,7 +212,8 @@ async function main() {
           await asrBtn.click();
           let outcome = 'timeout';
           while (Date.now() - ta < 900000) {
-            if (await page.getByText(/^转写完成/).first().isVisible().catch(() => false)) { outcome = 'ok'; break; }
+            const doneMsg = page.getByText(/^转写完成/).first();
+            if (await doneMsg.isVisible().catch(() => false)) { outcome = 'ok'; res.asrToast = ((await doneMsg.textContent({ timeout: 1000 }).catch(() => '')) || '').trim(); break; }
             const err = await errorText();
             if (err) { outcome = 'fail: ' + err; break; }
             await page.waitForTimeout(500);
@@ -215,6 +222,7 @@ async function main() {
           res.asr = { outcome, ms: Date.now() - ta, cues: Number((body.match(/(\d+)\s*条字幕/) || [])[1] || 0) };
           const first = page.locator('button.truncate').first();
           if (await first.isVisible().catch(() => false)) res.asr.firstCue = ((await first.textContent()) || '').trim().slice(0, 80);
+          if (!res.asr.cues) res.asr.panel = ((await page.locator('aside, [role="tabpanel"]').last().textContent().catch(() => '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
         }
         if (n === 1) await page.screenshot({ path: path.join(shots, 'link-imported.png') });
 
@@ -223,11 +231,12 @@ async function main() {
         await btn('导出').click();
         await dlg.waitFor();
         await dlg.getByRole('tab', { name: '文本' }).click();
-        await dlg.getByRole('button', { name: /^SRT 字幕/ }).click();
+        // 没有字幕时文本页只有提示，没有格式按钮
+        await dlg.getByRole('button', { name: /^SRT 字幕/ }).click({ timeout: 5000 }).catch(() => {});
         const srt = path.join(work, 'out ' + n + '.srt');
         await saveAs(srt);
         const exportText = dlg.getByRole('button', { name: '导出文稿…' });
-        if (await exportText.isEnabled().catch(() => false)) {
+        if (res.asr?.cues !== 0 && (await exportText.isEnabled().catch(() => false))) {
           await exportText.click();
           await page.getByText('已导出至 ' + srt, { exact: true }).first().waitFor({ timeout: 60000 }).catch(() => {});
         }
@@ -236,7 +245,7 @@ async function main() {
           res.srt = { bytes: Buffer.byteLength(text), cues: (text.match(/-->/g) || []).length, head: text.slice(0, 160) };
         } else {
           res.srt = { missing: true, reason: (await dlg.textContent().catch(() => '')).slice(0, 200) };
-          await btn('取消').click().catch(() => {});
+          await dlg.getByRole('button', { name: '取消', exact: true }).click({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
         }
         await dlg.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
 
