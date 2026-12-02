@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { PeakAccumulator, bucketize, getWaveform, normalizeBuckets } from '../src/main/core/waveform.ts';
 
 const ffmpeg = path.resolve('resources/ffmpeg/ffmpeg.exe');
@@ -49,7 +49,9 @@ test('getWaveform returns null for missing files, bad input and non-media files'
   assert.equal(await getWaveform(ffmpeg, '', 100), null);
   assert.equal(await getWaveform(ffmpeg, os.tmpdir(), 100), null);
   assert.equal(await getWaveform('', 'x.wav', 100), null);
-  const txt = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cs-wave-')), 'fake.wav');
+  const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-wave-'));
+  after(() => fs.rmSync(tdir, { recursive: true, force: true }));
+  const txt = path.join(tdir, 'fake.wav');
   fs.writeFileSync(txt, 'this is not audio');
   assert.equal(await getWaveform(ffmpeg, txt, 100), null);
   assert.equal(await getWaveform(path.join(os.tmpdir(), 'no-ffmpeg.exe'), txt, 100), null);
