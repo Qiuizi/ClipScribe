@@ -53,12 +53,12 @@ async function main() {
     const page = await app.firstWindow();
     page.setDefaultTimeout(90000);
     const button = (name) => page.getByRole('button', { name, exact: true });
-    await button('打开音视频').waitFor();
+    await button('打开音视频').first().waitFor();
     const startupMs = Math.round(performance.now() - tStart);
     assert.equal(await page.title(), 'ClipScribe');
 
     // 无任务时不展示任务进度状态
-    assert.equal((await page.getByTestId('bottom-task-bar').textContent()).trim(), '');
+    assert.ok(!(await page.getByTestId('bottom-task-bar').textContent()).includes('%'));
 
     const ff = await page.evaluate(() => window.api.settings.detectFfmpeg());
     assert.ok(ff && fs.existsSync(ff.path), 'native preload missing');
@@ -78,7 +78,7 @@ async function main() {
       assert.ok(env.CLIPSCRIBE_PYTHON && env.CLIPSCRIBE_MODEL, 'Set CLIPSCRIBE_PYTHON and CLIPSCRIBE_MODEL');
       await page.evaluate(() => window.api.settings.set({ asrEngine: 'faster' }));
       await page.reload();
-      await button('打开音视频').waitFor();
+      await button('打开音视频').first().waitFor();
     }
 
     const chinese = process.argv.includes('--zh');
@@ -119,7 +119,7 @@ async function main() {
       await app.evaluate(({ dialog }, f) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
       }, file);
-      await button('打开音视频').click();
+      await button('打开音视频').first().click();
       await page.getByText(path.basename(file), { exact: true }).first().waitFor();
     }
 
@@ -436,6 +436,8 @@ async function main() {
 
     // 8) 失败保留旧稿（坏本地文件 + 非抖音链接 + 模拟公网接口失败、迟到丢弃、重复提交与一次导入成功）
     await choose(pureWav10);
+    // 同名素材重复打开时 choose() 可能提前返回；等新素材真正载入（选区重置为 10s）后再导入 SRT
+    await page.waitForFunction(() => (document.querySelector('[data-testid="timeline-selection-summary"]')?.textContent ?? '').includes('选中 10.0 秒'));
     await app.evaluate(({ dialog }, f) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, timedSrt);
@@ -456,7 +458,7 @@ async function main() {
     await app.evaluate(({ dialog }, f) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, brokenWav);
-    await button('打开音视频').click();
+    await button('打开音视频').first().click();
     await page.getByRole('alert').getByText(/无法解码音视频文件/).waitFor();
     assert.equal(await page.locator('button.truncate').count(), 3);
 

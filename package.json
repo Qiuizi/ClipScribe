@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "verify:electron": "node scripts/verify-desktop.cjs",
     "verify:packaged": "node scripts/verify-desktop.cjs --packaged",
+    "verify:packaged-flow": "node scripts/verify-packaged-flow.cjs",
     "verify:asr": "npx tsx scripts/verify-asr.mts",
     "verify:ui-asr": "npx tsx scripts/verify-ui-asr.mts",
     "test": "tsx --test tests/*.test.mjs",
