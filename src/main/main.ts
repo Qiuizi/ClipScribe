@@ -1,7 +1,7 @@
 /**
  * 主进程入口
  */
-import { app, BrowserWindow, ipcMain, dialog, protocol, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, dialog, protocol, type IpcMainInvokeEvent } from 'electron';
 import { MediaLibrary, mediaTypes } from './core/media-library.js';
 import { FasterWorker } from './core/faster-worker.js';
 import path from 'node:path';
@@ -105,7 +105,20 @@ function resetBrowserSession(): void {
   p?.then((s) => s.close()).catch(() => undefined);
 }
 
+function windowIcon(): string | undefined {
+  // 安装包里的窗口图标来自 exe。这里只给未打包的开发运行使用，避免把 asar 内路径交给原生图标加载。
+  if (app.isPackaged) return undefined;
+  const candidate = path.join(app.getAppPath(), 'resources', 'icon.png');
+  try {
+    if (fs.existsSync(candidate)) return candidate;
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
 function createWindow(): void {
+  const windowsChrome = process.platform === 'win32';
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -113,12 +126,19 @@ function createWindow(): void {
     minHeight: 720,
     show: false,
     backgroundColor: '#0b0d12',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#0b0d12',
-      symbolColor: '#9aa4b2',
-      height: 40,
-    },
+    icon: windowIcon(),
+    frame: windowsChrome,
+    autoHideMenuBar: true,
+    titleBarStyle: windowsChrome ? 'hidden' : 'default',
+    ...(windowsChrome
+      ? {
+          titleBarOverlay: {
+            color: '#0b0d12',
+            symbolColor: '#9aa4b2',
+            height: 40,
+          },
+        }
+      : {}),
     webPreferences: {
       preload: path.join(appDir, 'preload.js'),
       contextIsolation: true,
@@ -127,6 +147,7 @@ function createWindow(): void {
     },
   });
 
+  mainWindow.setMenuBarVisibility(false);
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', event => event.preventDefault());
   mainWindow.once('ready-to-show', () => mainWindow?.show());
@@ -239,6 +260,17 @@ async function downloadVideo(awemeId: string) {
 
 // ---------------- IPC 注册 ----------------
 function registerIpc(): void {
+  handle(IPC.windowMinimize, () => {
+    mainWindow?.minimize();
+  });
+  handle(IPC.windowToggleMaximize, () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  handle(IPC.windowClose, () => {
+    mainWindow?.close();
+  });
   handle(IPC.mediaPickLocal, async () => {
     const result = await dialog.showOpenDialog(mainWindow!, { properties: ['openFile'],
       filters: [{ name: '音视频素材', extensions: Object.keys(mediaTypes) }] });
@@ -581,6 +613,7 @@ function registerIpc(): void {
 
 // ---------------- 生命周期 ----------------
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   protocol.handle('media', request => mediaLibrary.serve(request));
   taskManager.on('update', (task) => {
     if (mainWindow && !mainWindow.isDestroyed()) {

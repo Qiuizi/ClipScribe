@@ -58,6 +58,11 @@ function stubApi(): DyVideoApi {
       list: () => Promise.resolve([]),
       onUpdate: () => () => {},
     },
+    window: {
+      minimize: async () => {},
+      toggleMaximize: async () => {},
+      close: async () => {},
+    },
     asr: {
       cancel: async () => {},
       status: () =>

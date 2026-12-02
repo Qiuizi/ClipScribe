@@ -25,7 +25,7 @@ export function UrlBar({
   return (
     <div className="flex items-center gap-2">
       <div
-        className={`group relative flex h-11 flex-1 items-center gap-2.5 rounded-xl border bg-bg/50 px-3.5 transition-all ${
+        className={`group relative flex h-9 flex-1 items-center gap-2.5 rounded-xl border bg-bg/50 px-3 transition-all ${
           focused ? 'border-brand shadow-[0_0_0_3px_var(--color-brand-soft)]' : 'border-border'
         }`}
       >

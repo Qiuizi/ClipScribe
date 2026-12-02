@@ -77,6 +77,24 @@ function unAsar(p: string): string {
   return p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 }
 
+function isUsableBinary(filePath: string): boolean {
+  if (!filePath) return false;
+  try {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
+  } catch {
+    return false;
+  }
+  // 仓库里的 ffmpeg.exe 是 Windows 二进制。Linux 上改用系统 ffmpeg，避免探测成功但无法执行。
+  if (process.platform === 'win32') return true;
+  if (filePath.toLowerCase().endsWith('.exe')) return false;
+  try {
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function detectFfmpeg(explicit?: string): { path: string; source: string } | null {
   const candidates: [string, string][] = [];
   if (explicit) candidates.push([explicit, '用户设置']);
@@ -90,17 +108,14 @@ export function detectFfmpeg(explicit?: string): { path: string; source: string 
   candidates.push([path.join(process.resourcesPath || '', 'ffmpeg', 'ffmpeg.exe'), '应用内置']);
   candidates.push([path.join(app.getAppPath(), 'resources', 'ffmpeg', 'ffmpeg.exe'), '应用内置']);
 
+  const pathName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
   for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
-    candidates.push([path.join(dir, 'ffmpeg.exe'), '系统 PATH']);
+    candidates.push([path.join(dir, pathName), '系统 PATH']);
   }
 
   for (const [raw, source] of candidates) {
     const p = unAsar(raw);
-    try {
-      if (p && fs.existsSync(p)) return { path: p, source };
-    } catch {
-      /* ignore */
-    }
+    if (isUsableBinary(p)) return { path: p, source };
   }
   return null;
 }
