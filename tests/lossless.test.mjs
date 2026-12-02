@@ -24,6 +24,7 @@ test('planSegments aligns starts, keeps ends, drops tiny segments and clamps to 
   const segs = planSegments([{ start: 5, end: 9 }, { start: 11, end: 11.01 }, { start: 9.5, end: 99 }], KF, true, 12);
   assert.equal(segs.length, 2);
   assert.deepEqual([segs[0].reqStart, segs[0].start, segs[0].end, segs[0].snapped], [5, 4, 9, true]);
+  assert.ok(segs[0].seek > 4 && segs[0].seek <= 4.5, 'seek is just after the keyframe: ' + segs[0].seek);
   assert.ok(Math.abs(segs[0].shift - 1) < 1e-9);
   assert.deepEqual([segs[1].start, segs[1].end], [8, 12]);
   const audio = planSegments([{ start: 5.5, end: 8 }], [], false, 12);
@@ -49,9 +50,10 @@ test('subtitles are remapped onto the aligned segments', () => {
   assert.deepEqual([out[2].start, out[2].end], [6, 7], 'second segment starts after the first one (5s long)');
 });
 
-test('parseKeyframeLog reads pts_time and subtracts the container start time', () => {
+test('parseKeyframeLog reads pts_time of key frames only', () => {
   const log = '  Duration: 00:00:20.00, start: 0.100000, bitrate: 500 kb/s\n[Parsed_showinfo_0 @ 0x1] n:   0 pts:   1 pts_time:0.1 duration: 1 iskey:1\n[Parsed_showinfo_0 @ 0x1] n:   1 pts: 21 pts_time:2.1 iskey:1\n';
-  assert.deepEqual(parseKeyframeLog(log).keyframes, [0, 2]);
+  assert.deepEqual(parseKeyframeLog(log).keyframes, [0.1, 2.1]);
+  assert.deepEqual(parseKeyframeLog(log + '[Parsed_showinfo_0 @ 0x1] n: 2 pts: 5 pts_time:2.5 iskey:0\n').keyframes, [0.1, 2.1]);
   assert.deepEqual(parseKeyframeLog('nothing').keyframes, []);
   assert.equal(losslessExt('C:\\a\\B.MKV'), 'mkv');
   assert.equal(formatFor('m4a'), 'ipod');
@@ -130,6 +132,33 @@ test('real lossless export: multiple segments are concatenated; audio-only forma
     assert.equal((await planLossless(ffmpeg, path.join(dir, 'x.wma'), { duration: 5, videoCodec: '', hasAudio: true }, { start: 0, end: 5 })).supported, false);
     await assert.rejects(exportLossless(ffmpeg, src, src, plan));
     assert.equal((await planLossless(ffmpeg, path.join(dir, 'a.wav'), { duration: 12, videoCodec: '', hasAudio: true }, { start: 5, end: 5.01 })).supported, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+test('real lossless export: short clips with start offsets / B-frames (mkv, flv, avi, mp4) cut where planned', { skip: !have && 'no ffmpeg' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-ll-'));
+  try {
+    const speech = path.resolve('tests/fixtures/English sample.wav');
+    const formats = {
+      mkv: ['-c:v', 'libx264', '-preset', 'veryfast', '-g', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+      flv: ['-c:v', 'libx264', '-preset', 'veryfast', '-g', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+      avi: ['-c:v', 'mpeg4', '-q:v', '5', '-g', '25', '-c:a', 'libmp3lame'],
+      mp4: ['-c:v', 'libx264', '-preset', 'veryfast', '-g', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+    };
+    for (const [ext, args] of Object.entries(formats)) {
+      const src = gen(dir, 'short.' + ext, ['-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=25', '-i', speech, '-shortest', ...args]);
+      const inf = info(src);
+      const plan = await planLossless(ffmpeg, src, { duration: inf.duration, videoCodec: inf.video, hasAudio: true }, { start: 1.2, end: 3.5 });
+      const seg = plan.segments[0];
+      assert.ok(seg.start < 1.2 + 1e-6 && seg.start > 0.7, `${ext} aligned start ${seg.start}`);
+      const out = path.join(dir, 'o.' + ext);
+      await exportLossless(ffmpeg, src, out, plan);
+      const o = info(out);
+      const expected = 3.5 - seg.start;
+      assert.ok(Math.abs(o.duration - expected) < 0.4, `${ext}: duration ${o.duration}, expected about ${expected} (aligned ${seg.start})`);
+      fs.rmSync(out);
+    }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -28,6 +28,11 @@ export interface LosslessSegment {
   /** 入点往前移了多少秒 */
   shift: number;
   snapped: boolean;
+  /**
+   * 传给 -ss 的位置：关键帧之后一点点（至多半个关键帧间隔，最多 0.5s）。
+   * 各容器的时间基准和 showinfo 差几十毫秒（B 帧延迟、起始偏移），正好踩在关键帧上会退回到更早的一个关键帧。
+   */
+  seek: number;
 }
 
 export interface LosslessPlan {
@@ -72,7 +77,14 @@ export function planSegments(ranges: LosslessRange[], keyframes: number[], hasVi
     if (!(reqEnd - reqStart >= 0.05)) continue;
     const start = hasVideo && keyframes.length ? snapToKeyframe(reqStart, keyframes) : reqStart;
     const shift = Math.max(0, reqStart - start);
-    out.push({ reqStart, reqEnd, start, end: reqEnd, shift, snapped: shift > 0.001 });
+    let seek = start;
+    if (hasVideo) {
+      const next = keyframes.find((k) => k > start + 0.01);
+      const gap = next === undefined ? 2 : next - start;
+      seek = start + Math.min(0.5, gap / 2);
+      seek = Math.min(seek, start + Math.max(0.001, (reqEnd - start) / 2));
+    }
+    out.push({ reqStart, reqEnd, start, end: reqEnd, shift, snapped: shift > 0.001, seek });
   }
   return out;
 }
@@ -96,7 +108,7 @@ export function parseKeyframeLog(stderr: string): { keyframes: number[]; startTi
   for (const line of stderr.split('\n')) {
     if (!/iskey:\s*1/.test(line)) continue;
     const m = /pts_time:\s*(-?\d+(?:\.\d+)?)/.exec(line);
-    if (m) keys.push(Number(m[1]) - startTime);
+    if (m) keys.push(Number(m[1]));
   }
   const uniq = [...new Set(keys.map((k) => Math.round(Math.max(0, k) * 1e6) / 1e6))].sort((a, b) => a - b);
   return { keyframes: uniq, startTime };
@@ -208,7 +220,7 @@ export async function exportLossless(
   try {
     const cut = async (seg: LosslessSegment, out: string, scale: (p: number) => void) => {
       // +1 毫秒：保证 -ss 落在这个关键帧上而不是更早的一个
-      const ss = plan.hasVideo ? seg.start + 0.001 : seg.start;
+      const ss = seg.seek ?? seg.start;
       const dur = Math.max(0.05, seg.end - ss);
       await runFfmpegWithProgress(
         ffmpegPath,

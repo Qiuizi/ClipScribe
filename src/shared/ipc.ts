@@ -155,6 +155,7 @@ export interface LosslessSegmentDto {
   /** 入点往前移了多少秒 */
   shift: number;
   snapped: boolean;
+  seek?: number;
 }
 export interface LosslessPlanDto {
   supported: boolean;
