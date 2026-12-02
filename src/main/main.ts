@@ -25,7 +25,8 @@ import { extractLink, resolveShortLink } from './core/douyin-link.js';
 import { DETAIL_FN, DOUYIN_BASE_PARAMS, HOT_LIST_FN, HOTWORD_FN } from './core/browser-session.js';
 import { ElectronBrowserSession } from './core/electron-session.js';
 import { ChromeBrowserSession } from './core/chrome-session.js';
-import { DownloadStalledError, downloadFile, pickBestCandidate } from './core/downloader.js';
+import { DownloadStalledError, pickBestCandidate } from './core/downloader.js';
+import { downloadMultiSource } from './core/multi-download.js';
 import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
 import { chat, testConnection, DEFAULT_AI_CONFIG } from './core/llm.js';
@@ -234,26 +235,20 @@ async function downloadVideo(awemeId: string, signal?: AbortSignal) {
 
   const task = taskManager.create('download', '正在下载', { progressKnown: false, stage: '正在下载' });
   try {
-    const r = await downloadFile(best.url, filePath, {
+    // 抖音同一作品有多个清晰度、多个 CDN 地址，速度差异很大：先测速挑最快的一组镜像，再 4 路分块下载；
+    // 单块 20 秒无新字节换镜像重下这一块，整体 60 秒无新字节中止
+    const r = await downloadMultiSource(detail.candidates, filePath, {
       signal,
-      // 抖音直链偶尔连上后不再出数据：60 秒没有新字节就中止，断点续传重试一次
       stallMs: 60_000,
-      maxRetries: 1,
+      onStage: (msg) => taskManager.progress(task.id, 0, msg, { progressKnown: false, stage: '正在下载' }),
       onProgress: (p) => {
-        if (p.total > 0) {
-          const pct = Math.min(99, p.percent);
-          taskManager.progress(
-            task.id,
-            pct,
-            `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`,
-            { progressKnown: true, stage: '正在下载' }
-          );
-        } else {
-          taskManager.progress(task.id, 0, `正在下载 ${formatBytes(p.received)}`, {
-            progressKnown: false,
-            stage: '正在下载',
-          });
-        }
+        const pct = Math.min(99, p.percent);
+        taskManager.progress(
+          task.id,
+          pct,
+          `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`,
+          { progressKnown: true, stage: '正在下载' }
+        );
       },
     });
     taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
@@ -334,7 +329,7 @@ async function importLink(input: string, signal: AbortSignal): Promise<LinkImpor
     if (signal.aborted) throw new Error('已取消下载');
     const msg = e instanceof Error ? e.message : String(e);
     if (e instanceof DownloadStalledError) {
-      throw new Error('抖音下载中断：' + Math.round(e.stallMs / 1000) + ' 秒没有收到新数据（已断点续传重试一次）。抖音的链接经常需要新鲜 cookies：请在「粘贴链接」里导入浏览器 cookies.txt 后重试，或稍后再试。');
+      throw new Error('抖音下载中断：' + Math.round(e.stallMs / 1000) + ' 秒没有收到新数据（已自动换线路、分块续传重试）。可能是网络不稳或抖音限速，请稍后重试；也可以在「粘贴链接」里导入浏览器 cookies.txt 后再试。');
     }
     throw new Error(`${ytError?.message ?? '下载失败'} 内置抖音通路也失败了：${msg}。抖音常常需要新鲜 cookies，可在「粘贴链接」里导入 cookies 后重试。`);
   }
