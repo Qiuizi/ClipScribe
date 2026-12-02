@@ -56,12 +56,25 @@ async function main() {
   if (!env.CLIPSCRIBE_MODELS_DIR && fs.existsSync(path.join(root, 'resources/asr/models'))) {
     env.CLIPSCRIBE_MODELS_DIR = path.join(root, 'resources/asr/models');
   }
+  const reportFile = path.join(shots, 'report.json');
+  const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2), 'utf8');
   const report = { exe, ytdlp: path.join(root, 'release/win-unpacked/resources/yt-dlp/yt-dlp.exe'), results: [] };
   report.ytdlpExists = fs.existsSync(report.ytdlp);
 
+  const appLog = path.join(shots, 'app.log');
+  fs.writeFileSync(appLog, '', 'utf8');
+  if (!env.CLIPSCRIBE_YTDLP_LOG) env.CLIPSCRIBE_YTDLP_LOG = path.join(shots, 'yt-dlp.log');
+  const alog = (t) => fs.appendFileSync(appLog, new Date().toISOString() + ' ' + t + '\n', 'utf8');
   const app = await _electron.launch({ executablePath: exe, args: ['--user-data-dir=' + profile], env, timeout: 60000 });
+  app.process().stdout?.on('data', (d) => alog('[main] ' + String(d).trimEnd()));
+  app.process().stderr?.on('data', (d) => alog('[main:err] ' + String(d).trimEnd()));
+  app.process().on('exit', (code, sig) => alog('[main] exit ' + code + ' ' + sig));
   try {
     const page = await app.firstWindow();
+    page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') alog('[renderer:' + m.type() + '] ' + m.text()); });
+    page.on('pageerror', (e) => alog('[renderer:pageerror] ' + e.message));
+    page.on('crash', () => alog('[renderer] CRASH'));
+    page.on('close', () => alog('[renderer] page closed'));
     page.setDefaultTimeout(60000);
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0];
@@ -83,7 +96,13 @@ async function main() {
       }
       return page.getByLabel('视频链接').first();
     };
-    const errorText = async () => ((await page.getByRole('alert').first().textContent().catch(() => '')) || '').trim();
+    // 元素不存在时立即返回空串，不要等默认的 60 秒超时
+    const quickText = async (loc) => ((await loc.count().catch(() => 0)) ? ((await loc.first().textContent({ timeout: 1000 }).catch(() => '')) || '') : '');
+    const errorText = async () => {
+      const alert = page.getByRole('alert').first();
+      if (!(await alert.isVisible().catch(() => false))) return '';
+      return ((await alert.locator('span[title]').first().getAttribute('title').catch(() => '')) || '').trim();
+    };
 
     const runImport = async (url, shotName) => {
       const input = await linkInput();
@@ -91,22 +110,26 @@ async function main() {
       await page.waitForTimeout(250);
       const chip = (await page.getByTestId('link-platform').first().textContent().catch(() => '')) || '';
       if (shotName) await page.screenshot({ path: path.join(shots, shotName + '-pasted.png') });
+      const srcBefore = await page.evaluate(() => document.querySelector('video')?.currentSrc || '').catch(() => '');
       await page.getByRole('button', { name: '导入', exact: true }).first().click();
       const t0 = Date.now();
       const stages = new Set();
       let shotTaken = false;
       for (;;) {
-        const stage = (await page.getByTestId('link-stage').first().textContent().catch(() => '')) || '';
+        const stage = await quickText(page.getByTestId('link-stage'));
         if (stage) stages.add(stage.replace(/\d+%.*$/, '%'));
         if (!shotTaken && shotName && /\d+%/.test(stage)) {
           await page.screenshot({ path: path.join(shots, shotName + '-downloading.png') });
           shotTaken = true;
         }
-        const done = await page.getByText(/^导入完成/).first().isVisible().catch(() => false);
+        // 导入完成的提示只显示几秒；同时用「预览已换成新素材」判断，避免错过提示
+        const done =
+          (await page.getByText(/^导入完成/).first().isVisible().catch(() => false)) ||
+          (await page.evaluate((before) => { const v = document.querySelector('video'); return !!v && !!v.currentSrc && v.currentSrc !== before; }, srcBefore).catch(() => false));
         if (done) return { ok: true, ms: Date.now() - t0, chip, stages: [...stages] };
         const err = await errorText();
         if (err) return { ok: false, ms: Date.now() - t0, chip, stages: [...stages], error: err };
-        if (Date.now() - t0 > 15 * 60000) return { ok: false, ms: Date.now() - t0, chip, stages: [...stages], error: '超过 15 分钟没有完成' };
+        if (Date.now() - t0 > 8 * 60000) return { ok: false, ms: Date.now() - t0, chip, stages: [...stages], error: '超过 8 分钟没有完成' };
         await page.waitForTimeout(400);
       }
     };
@@ -115,6 +138,7 @@ async function main() {
     for (const bad of opt.bad) {
       const r = await runImport(bad, null);
       report.results.push({ kind: 'bad-link', url: bad, ...r });
+      save();
       await page.getByRole('button', { name: '关闭错误提示' }).click().catch(() => {});
     }
 
@@ -126,7 +150,7 @@ async function main() {
       const t0 = Date.now();
       let sawProgress = false;
       while (Date.now() - t0 < 120000) {
-        const stage = (await page.getByTestId('link-stage').first().textContent().catch(() => '')) || '';
+        const stage = await quickText(page.getByTestId('link-stage'));
         if (/\d+%/.test(stage)) { sawProgress = true; break; }
         await page.waitForTimeout(300);
       }
@@ -135,6 +159,7 @@ async function main() {
       const cancelled = await page.getByText('已取消下载', { exact: true }).first().isVisible().catch(() => false);
       await page.waitForTimeout(3000);
       report.results.push({ kind: 'cancel', url: opt.cancel, sawProgress, cancelled, leftovers: leftovers() });
+      save();
     }
 
     // 2) 真实链接：导入 → 选段 → 转写 → 导出 SRT / MP4
@@ -145,6 +170,7 @@ async function main() {
       report.results.push(res);
       try {
         Object.assign(res, await runImport(url, n === 1 ? 'link' : null));
+        save();
         if (!res.ok) {
           await page.getByRole('button', { name: '关闭错误提示' }).click().catch(() => {});
           continue;
@@ -224,6 +250,7 @@ async function main() {
         await dlg.waitFor({ state: 'hidden', timeout: 600000 });
         await page.waitForTimeout(500);
         res.mp4 = fs.existsSync(mp4) ? { bytes: fs.statSync(mp4).size, ...probe(ffmpeg, mp4), expected: Math.round((outT - inT) * 100) / 100 } : { missing: true };
+        save();
         res.mp4ok = !!res.mp4.duration && Math.abs(res.mp4.duration - (outT - inT)) < 0.5 && res.mp4.video === 'h264';
       } catch (e) {
         res.ok = false;
@@ -232,11 +259,13 @@ async function main() {
       }
     }
     report.leftoversInDownloadDir = leftovers();
+    save();
   } finally {
     await app.close().catch(() => {});
     if (!opt.keep) fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
     report.cleaned = !opt.keep && !fs.existsSync(work);
   }
+  save();
   console.log(JSON.stringify(report, null, 2));
 }
 
