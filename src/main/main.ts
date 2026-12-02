@@ -37,6 +37,7 @@ import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { KuaishouError, resolveKuaishou } from './core/kuaishou.js';
 import { getWaveform } from './core/waveform.js';
+import { ThumbnailService } from './core/thumbnails.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -79,6 +80,18 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow: BrowserWindow | null = null;
+
+/** 缩略图和单帧缓存：userData/cache/thumbs，上限 300 MB，LRU 清理 */
+let thumbService: ThumbnailService | undefined;
+function thumbs(): ThumbnailService {
+  if (!thumbService) {
+    thumbService = new ThumbnailService(path.join(app.getPath('userData'), 'cache', 'thumbs'));
+    fs.mkdirSync(thumbService.cacheDir, { recursive: true });
+    thumbService.cleanTemp();
+    thumbService.prune();
+  }
+  return thumbService;
+}
 
 /** 浏览器会话（懒加载，按需在 Electron 内置 Chromium 与系统 Chrome 之间选择） */
 let sessionPromise: Promise<ElectronBrowserSession | ChromeBrowserSession> | null = null;
@@ -545,6 +558,26 @@ function registerIpc(): void {
     }
   });
 
+  const supportedMedia = (filePath: unknown): filePath is string => typeof filePath === 'string' && Object.hasOwn(mediaTypes, path.extname(filePath).slice(1).toLowerCase());
+  handle(IPC.mediaThumbnails, async (_e, filePath: string, opts: unknown) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || !supportedMedia(filePath)) return null;
+      return await thumbs().getThumbnails(ff.path, filePath, opts);
+    } catch {
+      return null;
+    }
+  });
+  handle(IPC.mediaFrameAt, async (_e, filePath: string, timeSec: number, height: number) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || !supportedMedia(filePath)) return null;
+      return await thumbs().getFrameAt(ff.path, filePath, timeSec, height);
+    } catch {
+      return null;
+    }
+  });
+
   handle(IPC.mediaProbe, async (_e, filePath: string) => {
     try {
       const ff = detectFfmpeg(loadSettings().ffmpegPath);
@@ -866,7 +899,7 @@ function registerIpc(): void {
 // ---------------- 生命周期 ----------------
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  protocol.handle('media', request => mediaLibrary.serve(request));
+  protocol.handle('media', (request) => (new URL(request.url).host === 'thumb' ? thumbs().serve(request) : mediaLibrary.serve(request)));
   taskManager.on('update', (task) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC.evtTaskUpdate, task);

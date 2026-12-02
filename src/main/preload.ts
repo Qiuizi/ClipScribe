@@ -29,6 +29,8 @@ const api: DyVideoApi = {
     download: (awemeId) => ipcRenderer.invoke(IPC.mediaDownload, awemeId),
     probe: (filePath) => ipcRenderer.invoke(IPC.mediaProbe, filePath),
     getWaveform: (filePath, buckets) => ipcRenderer.invoke(IPC.mediaWaveform, filePath, buckets).catch(() => null),
+    getThumbnails: (filePath, opts) => ipcRenderer.invoke(IPC.mediaThumbnails, filePath, opts).catch(() => null),
+    getFrameAt: (filePath, timeSec, height) => ipcRenderer.invoke(IPC.mediaFrameAt, filePath, timeSec, height).catch(() => null),
     render: (inputPath, outputPath, opts) => ipcRenderer.invoke(IPC.mediaRender, inputPath, outputPath, opts),
     exportMedia: (inputPath, category, preset, opts) =>
       ipcRenderer.invoke(IPC.mediaExportMedia, inputPath, category, preset, opts),
@@ -73,5 +75,7 @@ const api: DyVideoApi = {
 contextBridge.exposeInMainWorld('api', api);
 const clipscribe: ClipscribeGlobal = {
   getWaveform: (filePath, buckets) => ipcRenderer.invoke(IPC.mediaWaveform, filePath, buckets).catch(() => null),
+  getThumbnails: (filePath, opts) => ipcRenderer.invoke(IPC.mediaThumbnails, filePath, opts).catch(() => null),
+  getFrameAt: (filePath, timeSec, height) => ipcRenderer.invoke(IPC.mediaFrameAt, filePath, timeSec, height).catch(() => null),
 };
 contextBridge.exposeInMainWorld('clipscribe', clipscribe);

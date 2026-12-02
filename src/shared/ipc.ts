@@ -139,6 +139,13 @@ export interface WaveformDto {
   duration: number;
 }
 
+export interface ThumbnailsDto {
+  /** 每张缩略图的时间（秒） */
+  times: number[];
+  /** 和 times 一一对应的 media://thumb/<令牌> 地址，可直接放进 <img src> */
+  urls: string[];
+}
+
 export interface DyVideoApi {
   settings: {
     get(): Promise<AppSettings>;
@@ -176,6 +183,8 @@ export interface DyVideoApi {
     probe(filePath: string): Promise<ApiResult<MediaInfoDto>>;
     /** 同 window.clipscribe.getWaveform */
     getWaveform?(filePath: string, buckets: number): Promise<WaveformDto | null>;
+    getThumbnails?(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
+    getFrameAt?(filePath: string, timeSec: number, height: number): Promise<string | null>;
     /** 执行剪辑渲染 */
     render(
       inputPath: string,
@@ -314,6 +323,8 @@ export const IPC = {
   linkPickCookies: 'link:pickCookies',
   mediaProbe: 'media:probe',
   mediaWaveform: 'media:waveform',
+  mediaThumbnails: 'media:thumbnails',
+  mediaFrameAt: 'media:frameAt',
   mediaRender: 'media:render',
   mediaExportMedia: 'media:exportMedia',
   mediaPlayableUrl: 'media:playableUrl',
@@ -344,4 +355,6 @@ export const IPC = {
 /** window.clipscribe：给渲染进程用的小工具集，失败一律返回 null，不抛错 */
 export interface ClipscribeGlobal {
   getWaveform(filePath: string, buckets: number): Promise<WaveformDto | null>;
+  getThumbnails(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
+  getFrameAt(filePath: string, timeSec: number, height: number): Promise<string | null>;
 }
