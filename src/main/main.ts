@@ -25,7 +25,7 @@ import { extractLink, resolveShortLink } from './core/douyin-link.js';
 import { DETAIL_FN, DOUYIN_BASE_PARAMS, HOT_LIST_FN, HOTWORD_FN } from './core/browser-session.js';
 import { ElectronBrowserSession } from './core/electron-session.js';
 import { ChromeBrowserSession } from './core/chrome-session.js';
-import { downloadFile, pickBestCandidate } from './core/downloader.js';
+import { DownloadStalledError, downloadFile, pickBestCandidate } from './core/downloader.js';
 import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
 import { chat, testConnection, DEFAULT_AI_CONFIG } from './core/llm.js';
@@ -236,6 +236,9 @@ async function downloadVideo(awemeId: string, signal?: AbortSignal) {
   try {
     const r = await downloadFile(best.url, filePath, {
       signal,
+      // 抖音直链偶尔连上后不再出数据：60 秒没有新字节就中止，断点续传重试一次
+      stallMs: 60_000,
+      maxRetries: 1,
       onProgress: (p) => {
         if (p.total > 0) {
           const pct = Math.min(99, p.percent);
@@ -330,7 +333,10 @@ async function importLink(input: string, signal: AbortSignal): Promise<LinkImpor
   } catch (e) {
     if (signal.aborted) throw new Error('已取消下载');
     const msg = e instanceof Error ? e.message : String(e);
-    throw new Error(`${ytError?.message ?? '下载失败'} 内置抖音通路也失败了：${msg}`);
+    if (e instanceof DownloadStalledError) {
+      throw new Error('抖音下载中断：' + Math.round(e.stallMs / 1000) + ' 秒没有收到新数据（已断点续传重试一次）。抖音的链接经常需要新鲜 cookies：请在「粘贴链接」里导入浏览器 cookies.txt 后重试，或稍后再试。');
+    }
+    throw new Error(`${ytError?.message ?? '下载失败'} 内置抖音通路也失败了：${msg}。抖音常常需要新鲜 cookies，可在「粘贴链接」里导入 cookies 后重试。`);
   }
 }
 
