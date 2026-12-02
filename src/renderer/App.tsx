@@ -62,6 +62,8 @@ import { clampClipRange, useApp } from './store';
 declare global {
   interface Window {
     api: import('@shared/ipc').DyVideoApi;
+    /** 和 api.media 上的可选方法同一套实现；预览桩里可能没有 */
+    clipscribe?: import('@shared/ipc').ClipscribeGlobal;
   }
 }
 
@@ -863,6 +865,7 @@ export function App() {
     cookies: s.settings?.linkCookies,
     onCookiesChange: (next: LinkCookiesSettings) => void saveLinkCookies(next),
     onPickCookiesFile: () => void pickCookiesFile(),
+    importError: s.error,
   };
 
   useEffect(() => {

@@ -66,7 +66,7 @@ check('页面标题', (await page.title()) === 'ClipScribe', await page.title())
 
 const text = await page.textContent('body') ?? '';
 check('应用名渲染', text.includes('ClipScribe'));
-check('链接输入框存在', (await page.locator('input[placeholder*="抖音"]').count()) > 0);
+check('链接输入框存在', (await page.getByLabel('视频链接').count()) > 0);
 check('导入按钮存在', (await page.getByRole('button', { name: '导入', exact: true }).count()) > 0);
 check('时间轴区域存在', (await page.getByTestId('timeline-track').count()) > 0);
 check('统一导出按钮存在', (await page.getByRole('button', { name: '导出', exact: true }).count()) > 0);

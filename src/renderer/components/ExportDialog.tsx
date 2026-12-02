@@ -39,6 +39,26 @@ function initialFormat(tab: ExportCategory, textFormat?: TranscriptFormat): Form
   return 'mp4';
 }
 
+/**
+ * 无损快速导出的位置。对应接口还没接上时这里不占高度，名字固定，方便以后把开关填进来。
+ */
+function LosslessExportSlot() {
+  const media = typeof window === 'undefined' ? undefined : window.api?.media;
+  const exportLossless = (media as { exportLossless?: unknown } | undefined)?.exportLossless;
+  if (typeof exportLossless !== 'function') {
+    return <div data-testid="lossless-export-slot" data-slot="lossless-fast-export" hidden />;
+  }
+  return (
+    <div data-testid="lossless-export-slot" data-slot="lossless-fast-export" className="border-t border-line px-4 py-3">
+      <label className="flex items-center gap-2 text-[13px]">
+        <input type="checkbox" disabled />
+        无损快速导出
+      </label>
+      <p className="mt-1 text-[12px] text-fg-subtle">切点会贴到最近的关键帧，画面不重新编码。</p>
+    </div>
+  );
+}
+
 function isText(format: FormatId): format is TranscriptFormat {
   return format === 'txt' || format === 'srt' || format === 'markdown' || format === 'aiMarkdown';
 }
@@ -233,6 +253,7 @@ export function ExportPanel({
             </dl>
           )}
         </section>
+        <LosslessExportSlot />
       </div>
       <footer className="border-t border-line px-4 py-3">
         <div className="flex gap-2">

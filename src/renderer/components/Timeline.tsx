@@ -6,7 +6,7 @@ import { useState, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight, Minus, Plus, Scissors, Trash2 } from 'lucide-react';
 import type { Segment } from '@shared/edit';
 import { percentInView, ratioAtTime } from '@shared/timelineView';
-import type { ClipScribeWaveform } from '../lib/filmstrip';
+import type { WaveformDto } from '@shared/ipc';
 import { OrderLane } from './SegmentStrip';
 import { Button } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
@@ -98,7 +98,7 @@ export function Timeline({
   onMoveSegment: (from: number, to: number) => void;
   subtitles: { start: number; end: number; text: string }[];
   pickedCueIndexes: number[];
-  waveform: ClipScribeWaveform | null;
+  waveform: WaveformDto | null;
   thumbs: { interval: number; times: number[]; urls: (string | null)[] } | null;
   trackWidth: number;
   hasVideo: boolean;

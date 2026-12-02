@@ -30,8 +30,8 @@ import {
   loadWaveform,
   nearestThumb,
   yieldToUi,
-  type ClipScribeWaveform,
 } from '../lib/filmstrip';
+import type { WaveformDto } from '@shared/ipc';
 import { Timeline } from './Timeline';
 import { Button } from './ui';
 
@@ -190,7 +190,7 @@ export function VideoPlayer({
   const [timelineHost, setTimelineHost] = useState<HTMLElement | null>(null);
   const [trackWidth, setTrackWidth] = useState(800);
   const [scrub, setScrub] = useState<{ time: number; x: number; y: number } | null>(null);
-  const [wave, setWave] = useState<ClipScribeWaveform | null>(null);
+  const [wave, setWave] = useState<WaveformDto | null>(null);
   const [thumbs, setThumbs] = useState<{ source: 'api' | 'local'; interval: number; times: number[]; urls: (string | null)[] } | null>(null);
   const [exactFrame, setExactFrame] = useState<{ time: number; url: string | null } | null>(null);
   const frameSeq = useRef(0);

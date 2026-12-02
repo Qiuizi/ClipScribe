@@ -1,34 +1,12 @@
 /**
  * 波形、连续缩略图、悬停精确帧。
- * 主进程接口挂在 window.clipscribe 上（由别人实现）。这里只声明类型并调用；
- * 函数不存在、返回 null 或抛错时，缩略图和精确帧改由隐藏 video + canvas 抽帧，
- * 再失败就退回纯色块。波形没有抽帧替代，直接退回纯色块。
+ * 类型来自 ipc.ts。优先调用 window.clipscribe，没有时再试 window.api.media 上的同名可选方法。
+ * 函数不存在、返回 null 或抛错时，缩略图和精确帧改由隐藏 video + canvas 抽帧，再失败就退回纯色块。
+ * 波形没有抽帧替代，直接退回纯色块。
  */
+import type { ClipscribeGlobal, ThumbnailsDto, WaveformDto } from '@shared/ipc';
 
-export interface ClipScribeWaveform {
-  peaks: number[];
-  duration: number;
-}
-
-export interface ClipScribeThumbnailStrip {
-  times: number[];
-  urls: string[];
-}
-
-export interface ClipScribeBridge {
-  getWaveform?: (filePath: string, buckets: number) => Promise<ClipScribeWaveform | null>;
-  getThumbnails?: (
-    filePath: string,
-    options: { intervalSec: number; height: number },
-  ) => Promise<ClipScribeThumbnailStrip | null>;
-  getFrameAt?: (filePath: string, timeSec: number, height: number) => Promise<string | null>;
-}
-
-declare global {
-  interface Window {
-    clipscribe?: ClipScribeBridge;
-  }
-}
+export type { WaveformDto, ThumbnailsDto };
 
 const INTERVALS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120];
 
@@ -46,16 +24,24 @@ export function chooseWaveBuckets(trackPx: number): number {
   return Math.max(48, Math.round(raw / 40) * 40);
 }
 
-const waveCache = new Map<string, ClipScribeWaveform | null>();
-const thumbCache = new Map<string, ClipScribeThumbnailStrip | null>();
+const waveCache = new Map<string, WaveformDto | null>();
+const thumbCache = new Map<string, ThumbnailsDto | null>();
 const frameCache = new Map<string, string | null>();
 
-function bridge(): ClipScribeBridge | undefined {
+/** clipscribe 和 api.media 二选一，谁先有这个方法用谁。方法缺失时不缓存，方便后注入。 */
+function bridge(): Partial<ClipscribeGlobal> | undefined {
   if (typeof window === 'undefined') return undefined;
-  return window.clipscribe;
+  const primary = window.clipscribe;
+  const media = window.api?.media;
+  if (!primary && !media) return undefined;
+  return {
+    getWaveform: primary?.getWaveform?.bind(primary) ?? media?.getWaveform?.bind(media),
+    getThumbnails: primary?.getThumbnails?.bind(primary) ?? media?.getThumbnails?.bind(media),
+    getFrameAt: primary?.getFrameAt?.bind(primary) ?? media?.getFrameAt?.bind(media),
+  };
 }
 
-export async function loadWaveform(filePath: string, buckets: number): Promise<ClipScribeWaveform | null> {
+export async function loadWaveform(filePath: string, buckets: number): Promise<WaveformDto | null> {
   const fn = bridge()?.getWaveform;
   if (!fn) return null;
   const key = `${filePath}|${buckets}`;
@@ -76,7 +62,7 @@ export async function loadThumbnailStrip(
   filePath: string,
   intervalSec: number,
   height: number,
-): Promise<ClipScribeThumbnailStrip | null> {
+): Promise<ThumbnailsDto | null> {
   const fn = bridge()?.getThumbnails;
   if (!fn) return null;
   const key = `${filePath}|${intervalSec}|${height}`;

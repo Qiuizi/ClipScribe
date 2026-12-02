@@ -508,7 +508,7 @@ async function main() {
         });
       }, { localMp4: sampleMp4, bytes: fs.statSync(sampleMp4).size, mediaInfo: { ...probeWithFfmpeg(ff.path, sampleMp4), width: 320, height: 240, fps: 20, bitrate: 100000 } });
 
-      const shareInput = page.locator('input[placeholder*="抖音"]');
+      const shareInput = page.getByLabel('视频链接');
       if (!(await shareInput.isVisible())) await button('粘贴链接').click();
       await shareInput.waitFor();
 
