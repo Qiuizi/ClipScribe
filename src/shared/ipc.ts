@@ -163,6 +163,11 @@ export interface DyVideoApi {
     list(): Promise<TaskState[]>;
     onUpdate(listener: (task: TaskState) => void): () => void;
   };
+  window: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+  };
   asr: {
     cancel(): Promise<void>;
     /** ASR 引擎与模型状态 */
@@ -249,6 +254,9 @@ export const IPC = {
   asrStatus: 'asr:status',
   asrTranscribe: 'asr:transcribe',
   asrDownloadModel: 'asr:downloadModel',
+  windowMinimize: 'window:minimize',
+  windowToggleMaximize: 'window:toggleMaximize',
+  windowClose: 'window:close',
   /** 主进程 -> 渲染进程 推送 */
   evtTaskUpdate: 'evt:taskUpdate',
   evtDownloadProgress: 'evt:downloadProgress',

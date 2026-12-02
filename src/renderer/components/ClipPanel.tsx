@@ -1,8 +1,8 @@
 /**
  * 剪辑参数面板 —— 支持视频与纯音频裁剪、变速、音量调节
  */
-import { Crop, Download, Gauge, Scissors, Volume2 } from 'lucide-react';
-import { Button, Field, SegmentedControl, Select, Toggle } from './ui';
+import { Crop, Gauge, Scissors, Volume2 } from 'lucide-react';
+import { Field, SegmentedControl, Select, Toggle } from './ui';
 import { clampClipRange } from '../store';
 import type { ClipOptionsDto } from '@shared/ipc';
 
@@ -10,20 +10,14 @@ export function ClipPanel({
   clip,
   onChange,
   duration,
-  onOpenExport,
-  exporting,
   hasMedia,
   hasVideoTrack,
-  sourcePath,
 }: {
   clip: ClipOptionsDto;
   onChange: (patch: Partial<ClipOptionsDto>) => void;
   duration: number;
-  onOpenExport: () => void;
-  exporting: boolean;
   hasMedia: boolean;
   hasVideoTrack: boolean;
-  sourcePath: string | null;
 }) {
   const { start, end } = clampClipRange(clip.start, clip.end, duration);
   const trimmed = Math.max(0, end - start);
@@ -202,23 +196,6 @@ export function ClipPanel({
         </section>
       </div>
 
-      <div className="border-t border-border bg-surface-2/40 p-3.5">
-        <Button
-          variant="primary"
-          className="w-full"
-          onClick={onOpenExport}
-          loading={exporting}
-          disabled={!hasMedia}
-          icon={<Download size={15} />}
-        >
-          导出…
-        </Button>
-        {sourcePath && (
-          <p className="mt-2 truncate font-mono text-[10px] text-fg-subtle" title={sourcePath}>
-            {sourcePath}
-          </p>
-        )}
-      </div>
     </div>
   );
 }

@@ -43,6 +43,11 @@ const api: DyVideoApi = {
       return () => ipcRenderer.removeListener(IPC.evtTaskUpdate, handler);
     },
   },
+  window: {
+    minimize: () => ipcRenderer.invoke(IPC.windowMinimize),
+    toggleMaximize: () => ipcRenderer.invoke(IPC.windowToggleMaximize),
+    close: () => ipcRenderer.invoke(IPC.windowClose),
+  },
   asr: {
     cancel: () => ipcRenderer.invoke(IPC.asrCancel),
     status: () => ipcRenderer.invoke(IPC.asrStatus),

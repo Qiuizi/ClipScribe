@@ -3,12 +3,19 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { MediaLibrary } from '../src/main/core/media-library.ts';
 import { createFfmpegProgressParser, probeMedia, renderAudio, renderClip } from '../src/main/core/ffmpeg.ts';
 import { clampClipRange, computeMarkIn, computeMarkOut, useApp } from '../src/renderer/store.ts';
 
-const ffmpeg = path.resolve('resources/ffmpeg/ffmpeg.exe');
+function resolveFfmpeg() {
+  const bundled = path.resolve('resources/ffmpeg/ffmpeg.exe');
+  if (spawnSync(bundled, ['-version'], { encoding: 'utf8' }).status === 0) return bundled;
+  if (spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0) return 'ffmpeg';
+  return bundled;
+}
+
+const ffmpeg = resolveFfmpeg();
 function temporary(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipscribe-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

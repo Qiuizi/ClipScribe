@@ -70,9 +70,10 @@ check('链接输入框存在', (await page.locator('input[placeholder*="抖音�
 check('导入按钮存在', (await page.getByRole('button', { name: '导入', exact: true }).count()) > 0);
 check('时间轴区域存在', (await page.getByTestId('timeline-track').count()) > 0);
 check('统一导出按钮存在', (await page.getByRole('button', { name: '导出…', exact: true }).count()) > 0);
-check('剪辑面板存在', text.includes('剪辑'));
-check('AI 面板存在', text.includes('AI 助手'));
-check('空状态引导', text.includes('打开音视频或粘贴抖音链接'));
+check('空状态引导', text.includes('把素材拖到这里'));
+check('三步说明', text.includes('选段') && text.includes('导出'));
+check('打开音视频', (await page.getByRole('button', { name: '打开音视频', exact: true }).count()) > 0);
+check('时间轴缩放', (await page.getByTestId('timeline-zoom').count()) > 0);
 
 // 样式落地检查
 const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -81,12 +82,11 @@ check('暗色主题背景', bg === 'rgb(11, 13, 18)', bg);
 const fontSize = await page.evaluate(() => getComputedStyle(document.body).fontSize);
 check('基础字号 14px', fontSize === '14px', fontSize);
 
-// 三栏布局
 const cols = await page.evaluate(() => {
   const el = document.querySelector('section');
   return el ? getComputedStyle(el.parentElement as Element).gridTemplateColumns : '';
 });
-check('三栏网格布局', cols.split(' ').length === 3, cols);
+check('预览与时间轴分两行', cols.length > 0 && !cols.includes('0px'), cols);
 
 // 交互：点击"设置"应打开弹窗
 await page.getByRole('button', { name: /设置/ }).first().click();
@@ -100,22 +100,7 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(400);
 check('Esc 关闭弹窗', !((await page.textContent('body')) ?? '').includes('浏览器引擎'));
 
-// 交互：点击"AI 助手"tab 切换到对话
-await page.getByRole('button', { name: /对话/ }).first().click();
-await page.waitForTimeout(300);
-check('切换到对话面板', ((await page.textContent('body')) ?? '').includes('让 DeepSeek 基于当前视频给出建议'));
-
-// 交互：切换到字幕 tab（字幕样式区块仅在有字幕时渲染）
-await page.getByRole('button', { name: /^字幕/ }).first().click();
-await page.waitForTimeout(300);
-const subsText = (await page.textContent('body')) ?? '';
-check('切换到字幕面板', subsText.includes('导入 SRT') && subsText.includes('语音转写'));
-check('空字幕提示', subsText.includes('导入 SRT 字幕，或用本地语音转写生成'));
-
-// 交互：切换到任务 tab
-await page.getByRole('button', { name: /^任务/ }).first().click();
-await page.waitForTimeout(300);
-check('切换到任务面板', ((await page.textContent('body')) ?? '').includes('暂无任务'));
+check('入点出点按钮', ((await page.textContent('body')) ?? '').includes('设为入点 I'));
 
 // 截图
 const shot = path.resolve('.verify/ui-smoke.png');

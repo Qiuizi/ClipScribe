@@ -204,6 +204,18 @@ export function EmptyState({ icon, title, desc }: { icon?: ReactNode; title: str
   );
 }
 
+export function BrandMark({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" rx="3.5" fill="#6366F1" />
+      <rect x="2" y="6" width="2" height="4" rx="1" fill="#F4F6FF" />
+      <rect x="5" y="4" width="2" height="8" rx="1" fill="#F4F6FF" />
+      <rect x="11" y="5" width="2" height="6" rx="1" fill="#F4F6FF" />
+      <rect x="7.5" y="2" width="1.5" height="12" rx="0.75" fill="#FFC44D" />
+    </svg>
+  );
+}
+
 export function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">

@@ -1,6 +1,6 @@
 {
   "name": "clipscribe",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "本地音视频转写、字幕编辑与轻剪辑",
   "author": "Qiuizi",
   "license": "MIT",
@@ -62,6 +62,7 @@
       "!**/*.pyc"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ]
@@ -71,6 +72,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "shortcutName": "ClipScribe",
+      "artifactName": "ClipScribe-Setup-${version}.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "differentialPackage": false
     },
     "asarUnpack": [
