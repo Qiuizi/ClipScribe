@@ -22,23 +22,23 @@
         <a href="#steps">怎么用</a>
         <a href="#formats">格式</a>
         <a href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
-        <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v1.0.0/ClipScribe-Setup-1.0.0.exe">下载 Windows 版</a>
+        <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe">下载 Windows 版</a>
       </nav>
     </header>
 
     <main>
       <section class="hero">
         <div class="hero-copy">
-          <p class="eyebrow">Windows · 1.0.0</p>
+          <p class="eyebrow">Windows · 0.1.0 首个公开版本</p>
           <h1>把素材拖进来，选一段，带走视频、声音或文字。</h1>
           <p class="lede">
-            ClipScribe 是本地轻量剪辑工具。预览在窗口里，入点和出点在底部时间轴上，导出只问你要视频、音频还是文稿。语音转写使用本机 Whisper，不上传原片。
+            ClipScribe 是本地轻量剪辑工具。预览在窗口里，入点和出点在底部时间轴上，导出只问你要视频、音频还是文稿。语音转写在本机运行，不上传原片。
           </p>
           <div class="actions">
-            <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v1.0.0/ClipScribe-Setup-1.0.0.exe">下载 ClipScribe-Setup-1.0.0.exe</a>
-            <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v1.0.0">查看 v1.0.0 Release</a>
+            <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe">下载 ClipScribe-Setup-0.1.0.exe</a>
+            <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.1.0">查看 v0.1.0 Release</a>
           </div>
-          <p class="fine">Windows x64 安装包。安装时可选择目录，并创建桌面快捷方式。</p>
+          <p class="fine">Windows x64 安装包，约 128 MB。安装时可选择目录，并创建桌面快捷方式。安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选「更多信息 → 仍要运行」即可。</p>
         </div>
         <figure>
           <img src="./screenshots/hero.png" alt="ClipScribe 主界面：预览、底部时间轴上的入点出点和播放头，以及右侧剪辑参数" />
@@ -51,7 +51,7 @@
           <li>
             <img src="./screenshots/import.png" alt="第一次打开：把素材拖到窗口中央，或点击打开音视频" />
             <h3>1. 导入</h3>
-            <p>把视频或音频拖进窗口，或点「打开音视频」。也可以把抖音分享链接粘贴到上方输入框再点导入，这一步需要网络。</p>
+            <p>把视频或音频拖进窗口，或点「打开音视频」。</p>
           </li>
           <li>
             <img src="./screenshots/select.png" alt="时间轴放大到选区，两端是入点和出点手柄，中间是金色播放头" />
@@ -69,7 +69,7 @@
       <section id="formats">
         <h2>实际能进出的格式</h2>
         <p class="lede narrow">
-          导出格式都经过 FFmpeg 回读。导入清单是文件选择器按扩展名接收的类型；能不能预览和转写，还要看文件里的编码。界面上实际打开并导出过 H.264/AAC 的 MP4、16 位 WAV，以及改过字的 TXT。
+          在 Windows 打包版上，用 FFmpeg 回读过导出的 MP4、MP3、WAV 的时长和编码，M4A 和文字格式也跑过导出。导入清单是文件选择器按扩展名接收的类型，实测打开过 H.264/AAC 的 MP4 和 16 位 WAV；其他格式能不能预览和转写，要看文件里的编码。
         </p>
         <div class="tables">
           <article>
@@ -114,24 +114,24 @@
         <ul class="notes">
           <li>选区、倍速和烧录字幕使用同一套时间：原片第 12–14 秒，从第 10 秒起以 2 倍速导出时，成片里是第 1–2 秒。</li>
           <li>纯音频不能导出视频，没有音轨的视频不能导出音频，没有稿件时不能导出文字。对话框会写明原因。</li>
-          <li>语音转写在本机运行。默认是随应用提供的 whisper.cpp，模型在字幕页按需下载，不打进安装包。也可以在设置里改用本机的 Faster-Whisper。</li>
+          <li>语音转写在本机运行，使用随应用提供的 whisper.cpp。<strong>首次使用需要在应用内下载识别模型</strong>，模型不在安装包里，下载需要联网。</li>
           <li>试听静音只影响预览。导出音量以剪辑栏里的设置为准，音量设为 0 会写出静音音轨。</li>
         </ul>
       </section>
 
       <section class="download">
-        <h2>下载 1.0.0</h2>
-        <p>安装包文件名是 <code>ClipScribe-Setup-1.0.0.exe</code>，没有空格。</p>
+        <h2>下载 0.1.0</h2>
+        <p>安装包文件名是 <code>ClipScribe-Setup-0.1.0.exe</code>。需要 64 位 Windows。安装包未签名，首次运行时 SmartScreen 可能拦截，可以到 Release 页核对 SHA256。</p>
         <div class="actions">
-          <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v1.0.0/ClipScribe-Setup-1.0.0.exe">下载安装包</a>
-          <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v1.0.0">Release 页面</a>
+          <a class="btn" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.1.0/ClipScribe-Setup-0.1.0.exe">下载安装包</a>
+          <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.1.0">Release 页面</a>
           <a class="btn ghost" href="https://github.com/Qiuizi/ClipScribe">源代码</a>
         </div>
       </section>
     </main>
 
     <footer>
-      <p>ClipScribe · <a href="https://github.com/Qiuizi/ClipScribe">github.com/Qiuizi/ClipScribe</a></p>
+      <p>ClipScribe · <a href="https://github.com/Qiuizi/ClipScribe">github.com/Qiuizi/ClipScribe</a> · MIT 协议。随包 FFmpeg 为 GPL v3 构建，详见 <a href="https://github.com/Qiuizi/ClipScribe/blob/main/THIRD_PARTY_NOTICES.md">第三方组件声明</a>。</p>
     </footer>
   </body>
 </html>

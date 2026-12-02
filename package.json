@@ -1,6 +1,6 @@
 {
   "name": "clipscribe",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "本地音视频转写、字幕编辑与轻剪辑",
   "author": "Qiuizi",
   "license": "MIT",
@@ -20,6 +20,7 @@
     "verify:electron": "node scripts/verify-desktop.cjs",
     "verify:packaged": "node scripts/verify-desktop.cjs --packaged",
     "verify:packaged-flow": "node scripts/verify-packaged-flow.cjs",
+    "verify:file-drop": "node scripts/verify-file-drop.cjs",
     "verify:asr": "npx tsx scripts/verify-asr.mts",
     "verify:ui-asr": "npx tsx scripts/verify-ui-asr.mts",
     "test": "tsx --test tests/*.test.mjs",
@@ -85,7 +86,24 @@
       "resources/python/**"
     ],
     "electronDist": "node_modules/electron/dist",
-    "publish": null
+    "publish": null,
+    "extraResources": [
+      {
+        "to": "licenses",
+        "from": "licenses",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "licenses/THIRD_PARTY_NOTICES.md"
+      },
+      {
+        "from": "LICENSE",
+        "to": "licenses/LICENSE-ClipScribe-MIT.txt"
+      }
+    ]
   },
   "private": true
 }
