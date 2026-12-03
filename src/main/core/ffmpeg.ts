@@ -244,7 +244,7 @@ export function concatGraph(ranges: { start: number; end: number }[], video: boo
   return parts.join(';');
 }
 
-function runFfmpegWithProgress(
+export function runFfmpegWithProgress(
   ffmpegPath: string,
   args: string[],
   cwd: string,

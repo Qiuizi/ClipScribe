@@ -30,8 +30,8 @@ async function main() {
   const shots = outIdx > 0 ? path.resolve(process.argv[outIdx + 1]) : path.join(root, '.verify', 'packaged');
   fs.mkdirSync(shots, { recursive: true });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clipscribe-flow-'));
-  const exe = path.join(root, 'release/win-unpacked/ClipScribe.exe');
-  const ffmpeg = path.join(root, 'release/win-unpacked/resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
+  const exe = path.join(root, process.env.CLIPSCRIBE_RELEASE_DIR || 'release', 'win-unpacked/ClipScribe.exe');
+  const ffmpeg = path.join(root, process.env.CLIPSCRIBE_RELEASE_DIR || 'release', 'win-unpacked/resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
   assert.ok(fs.existsSync(exe), exe);
   assert.ok(fs.existsSync(ffmpeg), ffmpeg);
   const report = { exe, ffmpeg, shots };

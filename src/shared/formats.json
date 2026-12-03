@@ -1,0 +1,304 @@
+{
+  "generatedBy": "scripts/gen-formats-doc.cjs",
+  "testedAt": "2026-12-03T03:44:09.581Z",
+  "note": "样例为 ~4 秒语音片段；耗时只说明链路可用，速度对比见 benchmark。",
+  "benchmark": {
+    "clipSeconds": 180,
+    "sourceCodec": "H.264 720p",
+    "normalMs": 15577,
+    "losslessMs": 841,
+    "factor": 18.5,
+    "normalBytes": 75249459,
+    "losslessBytes": 171512655
+  },
+  "formats": [
+    {
+      "id": "mp4-h264",
+      "label": "MP4 (H.264)",
+      "ext": "mp4",
+      "kind": "video",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4495,
+        "normalExport": 865,
+        "losslessExport": 59
+      },
+      "sampleDurationSec": 3.92,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "mp4-h265",
+      "label": "MP4 (H.265/HEVC)",
+      "ext": "mp4",
+      "kind": "video",
+      "videoCodec": "hevc",
+      "audioCodec": "aac",
+      "supported": true,
+      "preview": "proxy",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4409,
+        "normalExport": 873,
+        "losslessExport": 57
+      },
+      "sampleDurationSec": 3.92,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "mov",
+      "label": "MOV",
+      "ext": "mov",
+      "kind": "video",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4405,
+        "normalExport": 894,
+        "losslessExport": 57
+      },
+      "sampleDurationSec": 3.92,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "mkv",
+      "label": "MKV",
+      "ext": "mkv",
+      "kind": "video",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4413,
+        "normalExport": 869,
+        "losslessExport": 59
+      },
+      "sampleDurationSec": 3.94,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "avi",
+      "label": "AVI",
+      "ext": "avi",
+      "kind": "video",
+      "videoCodec": "mpeg4",
+      "audioCodec": "mp3",
+      "supported": true,
+      "preview": "proxy",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4410,
+        "normalExport": 868,
+        "losslessExport": 57
+      },
+      "sampleDurationSec": 4.04,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "webm-vp9",
+      "label": "WebM (VP9)",
+      "ext": "webm",
+      "kind": "video",
+      "videoCodec": "vp9",
+      "audioCodec": "opus",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4416,
+        "normalExport": 854,
+        "losslessExport": 55
+      },
+      "sampleDurationSec": 3.92,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "flv",
+      "label": "FLV",
+      "ext": "flv",
+      "kind": "video",
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "supported": true,
+      "preview": "proxy",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4410,
+        "normalExport": 845,
+        "losslessExport": 61
+      },
+      "sampleDurationSec": 4,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "mp3",
+      "label": "MP3",
+      "ext": "mp3",
+      "kind": "audio",
+      "videoCodec": null,
+      "audioCodec": "mp3",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4413,
+        "normalExport": 372,
+        "losslessExport": 55
+      },
+      "sampleDurationSec": 3.97,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "wav",
+      "label": "WAV",
+      "ext": "wav",
+      "kind": "audio",
+      "videoCodec": null,
+      "audioCodec": "pcm_s16le",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4414,
+        "normalExport": 345,
+        "losslessExport": 57
+      },
+      "sampleDurationSec": 3.89,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "m4a",
+      "label": "M4A",
+      "ext": "m4a",
+      "kind": "audio",
+      "videoCodec": null,
+      "audioCodec": "aac",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4399,
+        "normalExport": 343,
+        "losslessExport": 50
+      },
+      "sampleDurationSec": 3.89,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "flac",
+      "label": "FLAC",
+      "ext": "flac",
+      "kind": "audio",
+      "videoCodec": null,
+      "audioCodec": "flac",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4424,
+        "normalExport": 349,
+        "losslessExport": 62
+      },
+      "sampleDurationSec": 3.89,
+      "losslessKeepsContainer": true
+    },
+    {
+      "id": "ogg",
+      "label": "OGG (Vorbis)",
+      "ext": "ogg",
+      "kind": "audio",
+      "videoCodec": null,
+      "audioCodec": "vorbis",
+      "supported": true,
+      "preview": "native",
+      "checks": {
+        "import": true,
+        "preview": true,
+        "transcribe": true,
+        "normalExport": true,
+        "losslessExport": true
+      },
+      "timingMs": {
+        "transcribe": 4402,
+        "normalExport": 357,
+        "losslessExport": 58
+      },
+      "sampleDurationSec": 3.89,
+      "losslessKeepsContainer": true
+    }
+  ]
+}

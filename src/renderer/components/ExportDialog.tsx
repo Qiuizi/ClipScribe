@@ -6,7 +6,9 @@ import { Copy } from 'lucide-react';
 import { mapSegmentsToClip } from '@shared/exportFormat';
 import { mapCuesToRanges, rangesDuration } from '@shared/edit';
 import type {
+  ApiResult,
   ClipOptionsDto,
+  LosslessPlanDto,
   ExportCategory,
   MediaExportPreset,
   MediaInfoDto,
@@ -39,22 +41,92 @@ function initialFormat(tab: ExportCategory, textFormat?: TranscriptFormat): Form
   return 'mp4';
 }
 
+const fmtSec = (n: number) => `${n.toFixed(2)}s`;
+
 /**
- * 无损快速导出的位置。对应接口还没接上时这里不占高度，名字固定，方便以后把开关填进来。
+ * 无损快速导出：ffmpeg -c copy，不重新编码，保持原容器。
+ * 只有主进程提供了 exportLossless 时才显示；切点会贴到前一个关键帧，这里把实际切点先告诉用户。
  */
-function LosslessExportSlot() {
+function LosslessExportSlot({
+  applicable,
+  blockedReason,
+  enabled,
+  onChange,
+  sourcePath,
+  clip,
+  ranges,
+}: {
+  applicable: boolean;
+  /** 开了倍速/画幅/音量/淡入淡出时无损模式不适用 */
+  blockedReason: string | null;
+  enabled: boolean;
+  onChange: (v: boolean) => void;
+  sourcePath: string | null;
+  clip: ClipOptionsDto;
+  ranges?: { start: number; end: number }[];
+}) {
   const media = typeof window === 'undefined' ? undefined : window.api?.media;
-  const exportLossless = (media as { exportLossless?: unknown } | undefined)?.exportLossless;
-  if (typeof exportLossless !== 'function') {
+  const available = typeof media?.exportLossless === 'function' && typeof media?.losslessPlan === 'function';
+  const [plan, setPlan] = useState<LosslessPlanDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const rangesKey = ranges ? JSON.stringify(ranges) : '';
+  const active = available && applicable && !blockedReason && enabled && !!sourcePath;
+
+  useEffect(() => {
+    setPlan(null);
+    setError(null);
+    if (!active || !sourcePath) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (media!.losslessPlan!(sourcePath, { start: clip.start, end: clip.end, ranges }) as Promise<ApiResult<LosslessPlanDto>>).then((res) => {
+        if (!alive) return;
+        if (res.ok) setPlan(res.data);
+        else setError(res.error);
+      });
+    }, 150);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, sourcePath, clip.start, clip.end, rangesKey]);
+
+  if (!available) {
     return <div data-testid="lossless-export-slot" data-slot="lossless-fast-export" hidden />;
   }
+  const usable = applicable && !blockedReason;
   return (
     <div data-testid="lossless-export-slot" data-slot="lossless-fast-export" className="border-t border-line px-4 py-3">
-      <label className="flex items-center gap-2 text-[13px]">
-        <input type="checkbox" disabled />
+      <label className={`flex items-center gap-2 text-[13px] ${usable ? '' : 'opacity-60'}`}>
+        <input type="checkbox" checked={usable && enabled} disabled={!usable} onChange={(e) => onChange(e.target.checked)} />
         无损快速导出
       </label>
-      <p className="mt-1 text-[12px] text-fg-subtle">切点会贴到最近的关键帧，画面不重新编码。</p>
+      <p className="mt-1 text-[12px] text-fg-subtle">
+        {!applicable
+          ? '只对视频导出和纯音频素材的导出有效。'
+          : blockedReason
+            ? blockedReason
+            : '切点会贴到前一个关键帧，画面不重新编码，保持原来的格式；淡入淡出和字幕烧录不会应用（字幕另存为 SRT）。'}
+      </p>
+      {active && error && <p className="mt-1 text-[12px] text-danger">{error}</p>}
+      {active && plan && !plan.supported && <p className="mt-1 text-[12px] text-danger">{plan.reason}</p>}
+      {active && plan && plan.supported && (
+        <dl className="mt-2 grid grid-cols-[52px_minmax(0,1fr)] gap-x-2 gap-y-1 text-[12px]" data-testid="lossless-plan">
+          <dt className="text-fg-subtle">实际切点</dt>
+          <dd className="text-right text-fg">
+            {plan.segments.map((s, i) => (
+              <div key={i} className="tnum">
+                {fmtSec(s.start)} – {fmtSec(s.end)}
+                {s.snapped && s.shift > 0.005 ? `（入点比所选早 ${s.shift.toFixed(2)}s）` : ''}
+              </div>
+            ))}
+          </dd>
+          <dt className="text-fg-subtle">成片</dt>
+          <dd className="text-right text-fg tnum">
+            {plan.ext.toUpperCase()}，约 {plan.duration.toFixed(1)} 秒
+          </dd>
+        </dl>
+      )}
     </div>
   );
 }
@@ -93,11 +165,12 @@ export function ExportPanel({
   exporting: boolean;
   outputDir?: string;
   onChangeDir?: () => void;
-  onExportMedia: (category: 'video' | 'audio', preset: MediaExportPreset) => Promise<void>;
+  onExportMedia: (category: 'video' | 'audio', preset: MediaExportPreset, lossless?: boolean) => Promise<void>;
   onExportText: (format: TranscriptFormat, scope: TextExportScope, copyOnly?: boolean) => Promise<void>;
 }) {
   const [format, setFormat] = useState<FormatId>(() => initialFormat(initialTab, initialTextFormat));
   const [textScope, setTextScope] = useState<TextExportScope>('full');
+  const [lossless, setLossless] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -130,7 +203,11 @@ export function ExportPanel({
   const outputDuration = speed > 0 ? selectedDuration / speed : selectedDuration;
   const blocked = format === 'mp4' ? videoReason : isText(format) ? textReason : audioReason;
 
-  const exportLabel =
+  const losslessOk = typeof window !== 'undefined' && typeof window.api?.media?.exportLossless === 'function'
+    && !isText(format) && (format === 'mp4' ? hasVideo : !media?.videoCodec && hasAudio)
+    && speed === 1 && clip.aspect === 'origin' && volume === 1;
+  const useLossless = lossless && losslessOk;
+  const exportLabel = useLossless ? '无损导出…' :
     format === 'mp4' ? '导出 MP4…' : format === 'mp3' ? '导出 MP3…' : format === 'm4a' ? '导出 M4A…' : format === 'wav' ? '导出 WAV…' : '导出文稿…';
 
   const radio = (id: FormatId, label: string, extra?: string) => {
@@ -253,7 +330,19 @@ export function ExportPanel({
             </dl>
           )}
         </section>
-        <LosslessExportSlot />
+        <LosslessExportSlot
+          applicable={!isText(format) && (format === 'mp4' ? hasVideo : !!sourcePath && !media?.videoCodec && hasAudio)}
+          blockedReason={
+            speed !== 1 || clip.aspect !== 'origin' || volume !== 1
+              ? '已设置倍速、画幅或音量，这些必须重新编码，无损模式不可用。'
+              : null
+          }
+          enabled={lossless}
+          onChange={setLossless}
+          sourcePath={sourcePath}
+          clip={clip}
+          ranges={ranges}
+        />
       </div>
       <footer className="border-t border-line px-4 py-3">
         <div className="flex gap-2">
@@ -268,8 +357,8 @@ export function ExportPanel({
             disabled={!!blocked || exporting || (format === 'mp4' && !hasVideo) || (!isText(format) && format !== 'mp4' && !hasAudio)}
             loading={exporting}
             onClick={() => {
-              if (format === 'mp4') void onExportMedia('video', 'mp4');
-              else if (!isText(format)) void onExportMedia('audio', format);
+              if (format === 'mp4') void onExportMedia('video', 'mp4', useLossless);
+              else if (!isText(format)) void onExportMedia('audio', format, useLossless);
               else void onExportText(format, textScope, false);
             }}
           >

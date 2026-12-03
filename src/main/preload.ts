@@ -34,6 +34,8 @@ const api: DyVideoApi = {
     render: (inputPath, outputPath, opts) => ipcRenderer.invoke(IPC.mediaRender, inputPath, outputPath, opts),
     exportMedia: (inputPath, category, preset, opts) =>
       ipcRenderer.invoke(IPC.mediaExportMedia, inputPath, category, preset, opts),
+    losslessPlan: (inputPath, opts) => ipcRenderer.invoke(IPC.mediaLosslessPlan, inputPath, opts),
+    exportLossless: (inputPath, opts) => ipcRenderer.invoke(IPC.mediaExportLossless, inputPath, opts),
     toPlayableUrl: (filePath) => ipcRenderer.invoke(IPC.mediaPlayableUrl, filePath),
     parseSubtitle: (filePath) => ipcRenderer.invoke(IPC.mediaParseSubtitle, filePath),
     openSubtitleFile: () => ipcRenderer.invoke(IPC.mediaOpenSubtitleFile),

@@ -43,7 +43,7 @@ async function main() {
 
   const tStart = performance.now();
   const app = await _electron.launch({
-    executablePath: packaged ? path.join(root, 'release/win-unpacked/ClipScribe.exe') : require('electron'),
+    executablePath: packaged ? path.join(root, process.env.CLIPSCRIBE_RELEASE_DIR || 'release', 'win-unpacked/ClipScribe.exe') : require('electron'),
     args: [...(packaged ? [] : [root]), '--user-data-dir=' + path.join(work, 'profile')],
     env, cwd: root, timeout: 45000,
   });

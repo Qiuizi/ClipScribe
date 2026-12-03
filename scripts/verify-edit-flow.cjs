@@ -47,8 +47,8 @@ async function main() {
   const shots = outIdx > 0 ? path.resolve(process.argv[outIdx + 1]) : path.join(root, '.verify', 'edit');
   fs.mkdirSync(shots, { recursive: true });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clipscribe-edit-'));
-  const exe = path.join(root, 'release/win-unpacked/ClipScribe.exe');
-  const ffmpeg = path.join(root, 'release/win-unpacked/resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
+  const exe = path.join(root, process.env.CLIPSCRIBE_RELEASE_DIR || 'release', 'win-unpacked/ClipScribe.exe');
+  const ffmpeg = path.join(root, process.env.CLIPSCRIBE_RELEASE_DIR || 'release', 'win-unpacked/resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
   assert.ok(fs.existsSync(exe), exe);
   const report = { exe, shots, steps: {} };
   const step = (k, v) => { report.steps[k] = v; console.error('[edit-flow] ' + k + ' ' + JSON.stringify(v)); };
@@ -87,6 +87,9 @@ async function main() {
     const seek = async (t) => {
       await page.evaluate((x) => { document.querySelector('video').currentTime = x; }, t);
       await page.waitForFunction((x) => Math.abs(document.querySelector('video').currentTime - x) < 0.05, t);
+      // 等界面自己的时间读数跟上（播放头状态是 timeupdate 之后才更新的），否则紧接着按 S 会按在旧位置上
+      const mm = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+      await page.waitForFunction((s) => (document.querySelector('[data-testid="timeline-time"]')?.textContent ?? '').includes(s), mm);
       await page.waitForTimeout(250);
       await page.evaluate(() => document.activeElement?.blur?.());
     };
@@ -260,7 +263,7 @@ async function main() {
     assert.deepEqual(reopened.chips, saved.chips);
     assert.equal(reopened.summary, saved.summary);
     await page.getByRole('tab', { name: /^字幕(?!样式)/ }).click();
-    await page.getByText('FIRST_LINE', { exact: true }).waitFor();
+    await page.getByTestId('cue-text').getByText('FIRST_LINE', { exact: true }).first().waitFor();
     step('reopen', reopened);
     // 自动保存：再分一刀，1.5s 后写回项目文件
     await h.seek(27);
