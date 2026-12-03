@@ -87,6 +87,9 @@ async function main() {
     const seek = async (t) => {
       await page.evaluate((x) => { document.querySelector('video').currentTime = x; }, t);
       await page.waitForFunction((x) => Math.abs(document.querySelector('video').currentTime - x) < 0.05, t);
+      // 等界面自己的时间读数跟上（播放头状态是 timeupdate 之后才更新的），否则紧接着按 S 会按在旧位置上
+      const mm = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+      await page.waitForFunction((s) => (document.querySelector('[data-testid="timeline-time"]')?.textContent ?? '').includes(s), mm);
       await page.waitForTimeout(250);
       await page.evaluate(() => document.activeElement?.blur?.());
     };
