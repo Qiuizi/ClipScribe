@@ -544,7 +544,7 @@ input[type='range']:disabled {
   height: 52px;
   flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 0 12px;

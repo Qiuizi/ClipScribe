@@ -831,7 +831,7 @@ export function VideoPlayer({
 
         <div className="transport">
           <div className="flex min-w-0 items-center">
-            <span className="timecode" data-testid="timeline-time">
+            <span className="timecode shrink-0" data-testid="timeline-time">
               {fmtTimeDec(time)}
               <small>/ {fmtTimeDec(effectiveDuration)}</small>
             </span>
@@ -847,7 +847,7 @@ export function VideoPlayer({
               }}
               title="输入时间后回车跳转（G）：83.5、1:23.5、1:02:03.25"
               label="跳转"
-              className="ml-3 w-[104px]"
+              className="ml-2 w-[88px] min-w-[48px] shrink"
             />
           </div>
           <div className="flex shrink-0 items-center gap-2">

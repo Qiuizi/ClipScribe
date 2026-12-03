@@ -24,6 +24,7 @@
     "verify:file-drop": "node scripts/verify-file-drop.cjs",
     "verify:edit-flow": "node scripts/verify-edit-flow.cjs",
     "verify:lossless": "node scripts/verify-lossless.cjs",
+    "verify:v060": "node scripts/verify-v060-features.cjs",
     "verify:formats": "node scripts/verify-formats.cjs",
     "verify:asr": "npx tsx scripts/verify-asr.mts",
     "verify:ui-asr": "npx tsx scripts/verify-ui-asr.mts",
