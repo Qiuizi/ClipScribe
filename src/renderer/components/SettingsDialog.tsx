@@ -41,6 +41,7 @@ export function SettingsDialog({
   const [outputDir, setOutputDir] = useState(settings.outputDir);
   const [ffmpegPath, setFfmpegPath] = useState(settings.ffmpegPath);
   const [engine, setEngine] = useState(settings.browserEngine);
+  const [checkUpdates, setCheckUpdates] = useState(settings.checkUpdates !== false);
   const [aiStatus, setAiStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [ffmpegStatus, setFfmpegStatus] = useState<string | null>(null);
 
@@ -63,6 +64,7 @@ export function SettingsDialog({
       outputDir,
       ffmpegPath,
       browserEngine: engine,
+      checkUpdates,
     });
     onClose();
   };
@@ -183,6 +185,13 @@ export function SettingsDialog({
                 ]}
               />
             </Field>
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
+              <input type="checkbox" data-testid="settings-check-updates" checked={checkUpdates} onChange={(e) => setCheckUpdates(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
+              <span>
+                <span className="text-fg">启动时检查新版本</span>
+                <span className="block text-[12px] text-fg-subtle">只查 GitHub Releases 上有没有更新并提示，不会自动下载或安装；联网失败时不打扰。</span>
+              </span>
+            </label>
             <Field label="FFmpeg 路径" hint="留空则自动检测">
               <div className="flex gap-2">
                 <Input value={ffmpegPath} onChange={setFfmpegPath} placeholder="自动检测" mono />

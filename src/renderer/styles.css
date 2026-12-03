@@ -968,3 +968,27 @@ input[type='range']:disabled {
     display: none;
   }
 }
+
+/* 静音自动分段：时间轴上标出静音段（条纹，不挡操作） */
+.tl-silence {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(135deg, color-mix(in oklch, var(--accent) 34%, transparent) 0 5px, color-mix(in oklch, var(--accent) 12%, transparent) 5px 10px);
+  box-shadow: inset 1px 0 0 var(--accent), inset -1px 0 0 var(--accent);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden;
+}
+.tl-silence > span {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--accent);
+}

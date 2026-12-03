@@ -186,13 +186,16 @@ async function runFile(file: string) {
     if (op.rotation !== p.rotation) notes.push(`旋转标记丢失：源 ${p.rotation}° → 输出 ${op.rotation}°`);
     if (op.width !== p.width || op.height !== p.height) notes.push(`分辨率变了：${p.width}x${p.height} → ${op.width}x${op.height}`);
     if (op.pixFmt !== p.pixFmt) notes.push(`像素格式变了：${p.pixFmt} → ${op.pixFmt}`);
-    if (op.color !== p.color) notes.push(`色彩标记变了：${p.color} → ${op.color}`);
     const c: Row['cases'][number] = { name: cname, status: 'PASS', smart: smartText, ms, notes, shots, rotation: `${op.rotation}°` };
     // 对照：普通无损用时
     const planPlain = await planLossless(FF, file, info, { ranges });
     const t1 = Date.now();
-    await exportLossless(FF, file, path.join(work, `${base}_${cname}_plain${ext}`), planPlain);
+    const plainOut = path.join(work, `${base}_${cname}_plain${ext}`);
+    await exportLossless(FF, file, plainOut, planPlain);
     c.plainMs = Date.now() - t1;
+    // 色彩标记以普通无损（原样拷贝、码流里的 VUI 不变）为基线：有些手机文件的容器 colr 和码流 VUI 本来就不一致，ffprobe 各版本读出来不同
+    const plainColor = probe(plainOut).color;
+    if (op.color !== plainColor) notes.push(`色彩标记和普通无损不同：${plainColor} → ${op.color}`);
     if (!active) {
       // 回退：输出必须能解码、有视频
       // 回退用的是普通无损：这里只要求输出有视频、能解出来；解码警告单独列出（HEVC open-GOP 多段拼接时，后一段开头的前导帧会引用不存在的参考帧）
