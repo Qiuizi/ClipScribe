@@ -59,6 +59,16 @@ test('deleting all silences leaves the speech, and liveSilences hides what is al
   assert.equal(totalDuration(silences), 1.7 + 1.25);
 });
 
+test('liveSilences follows undo/redo of the split: un-split silence is not marked', () => {
+  const silences = [{ start: 1.5, end: 3.2 }];
+  const whole = initialSegments(10, 'a');
+  assert.equal(liveSilences(whole, silences).length, 0, 'before splitting (or after undoing it) nothing is marked');
+  const split = splitBySilences(whole, silences);
+  assert.equal(liveSilences(split, silences).length, 1);
+  const manual = splitBySilences(split, [{ start: 2, end: 2.5 }]);
+  assert.equal(liveSilences(manual, silences).length, 1, 'extra manual cuts inside the silence keep it marked');
+});
+
 test('subtitle cues are remapped onto the speech after silences are deleted', () => {
   const silences = [{ start: 2, end: 4 }];
   let segs = splitBySilences(initialSegments(10, 'a'), silences);

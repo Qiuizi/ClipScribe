@@ -76,9 +76,14 @@ export function silentSegments(segments: Segment[], silences: TimeRange[]): { id
   return out;
 }
 
-/** 静音里还有多少落在现有片段上（删掉一部分之后，不再显示已经没有内容的静音） */
+/**
+ * 时间轴上要标出来的静音：现在仍有片段完整落在这段静音里的。
+ * - 刚按静音分段完：每段静音都有自己的片段，都标出来；
+ * - 撤销了分割（静音又并回大片段）或已经被删掉：不再标，重做后又回来；
+ * - 用户在静音里再手动分割：仍然标出来。
+ */
 export function liveSilences(segments: Segment[], silences: TimeRange[]): TimeRange[] {
-  return silences.filter((s) => segments.some((g) => Math.min(g.end, s.end) - Math.max(g.start, s.start) >= MIN_SEGMENT));
+  return silences.filter((s) => silentSegments(segments, [s]).length > 0);
 }
 
 export function totalDuration(ranges: TimeRange[]): number {
