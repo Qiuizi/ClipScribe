@@ -213,7 +213,7 @@ export function parseAudioInfo(stderr: string): SmartAudioParams | null {
 export function parseVideoInfo(stderr: string, sps: string): { params?: SmartVideoParams; reason?: string } {
   const line = stderr.split(/\r?\n/).find((l) => /Stream #\d+:\d+.*: Video:/.test(l) && !/attached pic/.test(l));
   if (!line) return { reason: '没有视频流' };
-  const m = /Video:\s*(\w+)(?:\s*\(([^)]*)\))?[^,]*?(?:\(([\w]+) \/ 0x[0-9a-fA-F]+\))?,\s*([a-z0-9]+)(?:\(([^)]*)\))?.*?,\s*(\d{2,5})x(\d{2,5})/.exec(line);
+  const m = /Video:\s*(\w+)(?:\s*\(([^)]*)\))?()[^\n]*?,\s*((?:yuvj?|nv|gray|rgb|bgr|p0|gbr|argb|bgra|rgba|pal8)[a-z0-9]*)(?:\(([^)]*)\))?.*?,\s*(\d{2,5})x(\d{2,5})/.exec(line);
   if (!m) return { reason: '无法解析视频流参数' };
   const codec = m[1];
   if (codec !== 'h264' && codec !== 'hevc') return { reason: `智能模式暂只支持 H.264 / H.265，当前是 ${codec}` };

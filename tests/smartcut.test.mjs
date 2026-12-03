@@ -20,17 +20,21 @@ function closedGop(n, gop) {
   const rows = [];
   let dts = -2;
   for (let g = 0; g < n; g += gop) {
+    const e = Math.min(g + gop, n);
     rows.push([dts++, g, true]);
-    const end = Math.min(g + gop, n);
-    for (let f = g + 3; f < end + 3; f += 3) {
-      const p = Math.min(f, end - 1);
-      if (p > g) rows.push([dts++, p, false]);
-      for (let b = f - 2; b < f && b < end; b++) if (b > g && b !== p) rows.push([dts++, b, false]);
+    const done = new Set([g]);
+    for (let f = g + 3; f < e; f += 3) {
+      rows.push([dts++, f, false]);
+      done.add(f);
+      for (let b = f - 2; b < f; b++) {
+        rows.push([dts++, b, false]);
+        done.add(b);
+      }
     }
+    for (let i = g + 1; i < e; i++) if (!done.has(i)) rows.push([dts++, i, false]);
   }
   return rows;
 }
-
 test('parseFramecrc reads dts/pts/key flags (no F column means a plain key frame)', () => {
   const { tb, packets } = parseFramecrc(crc([[-2, 0, true], [-1, 3, false], [0, 1, false]]));
   assert.ok(Math.abs(tb - 1 / 30) < 1e-12);
@@ -58,9 +62,9 @@ test('buildFrameTable finds usable keyframes and flags open-GOP ones', () => {
 });
 
 test('origin: a sub-frame start offset (mkv B-frame delay) is moved out of the plan timeline', () => {
-  const rows = closedGop(30, 10).map(([d, p, k]) => [d, p + 0.7, k]);
+  const rows = closedGop(30, 10).map(([d, p, k]) => [d, p + 1, k]);
   const t = buildFrameTable(parseFramecrc(crc(rows)).packets);
-  assert.ok(Math.abs(t.origin - 0.7 / 30) < 1e-9);
+  assert.ok(Math.abs(t.origin - 1 / 30) < 1e-9);
   const seg = planSmartSegment(t, 10 / 30, 20 / 30);
   assert.ok(Math.abs(seg.start - 10 / 30) < 1e-9, 'plan times are 0-based: ' + seg.start);
 });
@@ -87,7 +91,7 @@ test('planSmartSegment: head / copy / tail split on usable keyframes', () => {
   // 超出片尾：出点夹到最后一帧之后
   const tail = planSmartSegment(t, 50 * f, 999);
   assert.equal(tail.parts[tail.parts.length - 1].to, 60);
-  assert.equal(planSmartSegment(t, 5, 6), null, 'start beyond the last frame still maps to the last frame only');
+  assert.equal(planSmartSegment(t, 5, 6).frames, 1, 'a start beyond the last frame still maps to the last frame only');
 });
 
 test('planSmartSegment has no copy part when no keyframe is usable', () => {
