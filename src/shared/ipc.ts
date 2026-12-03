@@ -37,6 +37,8 @@ export interface ClipOptionsDto {
   fadeIn?: number;
   fadeOut?: number;
   quality?: 'high' | 'medium' | 'low';
+  /** 无损导出的「智能模式」：切点精确到帧，只重编码入点到下一个关键帧、上一个关键帧到出点 */
+  smart?: boolean;
   /** 内联字幕（毫秒转秒由主进程处理） */
   subtitles?: { index: number; start: number; end: number; text: string }[];
   subtitleStyle?: {
@@ -156,6 +158,8 @@ export interface LosslessSegmentDto {
   shift: number;
   snapped: boolean;
   seek?: number;
+  /** 智能模式：头 / 中 / 尾（头尾重编码，中间原样拷贝） */
+  parts?: { kind: 'head' | 'copy' | 'tail' | 'all'; from: number; to: number; start: number; end: number; frames: number }[];
 }
 export interface LosslessPlanDto {
   supported: boolean;
@@ -168,6 +172,21 @@ export interface LosslessPlanDto {
   duration: number;
   keyframes: number;
   maxShift: number;
+  /** 智能模式：requested = 用户勾选；active = 实际使用；reason = 没能使用时的原因（界面直接显示） */
+  smart?: {
+    requested: boolean;
+    active: boolean;
+    reason?: string;
+    codec?: string;
+    profile?: string;
+    level?: number;
+    reencodedFrames: number;
+    copiedFrames: number;
+    /** 一帧的时长（秒），也是切点误差上限 */
+    frameDur: number;
+  };
+  /** 导出时智能模式失败、已回退到普通无损的原因 */
+  smartFallback?: string;
 }
 export interface LosslessExportDto {
   filePath: string;
@@ -218,7 +237,7 @@ export interface DyVideoApi {
     getThumbnails?(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
     getFrameAt?(filePath: string, timeSec: number, height: number): Promise<string | null>;
     /** 无损快速导出：先算出贴到关键帧后的实际切点（不写文件） */
-    losslessPlan?(inputPath: string, opts: Pick<ClipOptionsDto, 'start' | 'end' | 'ranges'>): Promise<ApiResult<LosslessPlanDto>>;
+    losslessPlan?(inputPath: string, opts: Pick<ClipOptionsDto, 'start' | 'end' | 'ranges' | 'smart'>): Promise<ApiResult<LosslessPlanDto>>;
     /** 无损快速导出（ffmpeg -c copy，保持原容器；取消返回 null） */
     exportLossless?(inputPath: string, opts: ClipOptionsDto): Promise<ApiResult<LosslessExportDto | null>>;
     /** 执行剪辑渲染 */

@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mapCuesToRanges } from '../../shared/edit.js';
 import { runFfmpegWithProgress } from './ffmpeg.js';
+import { exportSmart, planSmartSegment, probeSmart, type SmartPart } from './smartcut.js';
 
 export interface LosslessRange {
   start: number;
@@ -33,6 +34,8 @@ export interface LosslessSegment {
    * 各容器的时间基准和 showinfo 差几十毫秒（B 帧延迟、起始偏移），正好踩在关键帧上会退回到更早的一个关键帧。
    */
   seek: number;
+  /** 智能模式：头 / 中 / 尾三块（头尾重编码，中间 -c copy） */
+  parts?: SmartPart[];
 }
 
 export interface LosslessPlan {
@@ -46,6 +49,21 @@ export interface LosslessPlan {
   duration: number;
   keyframes: number;
   maxShift: number;
+  /** 智能模式：requested = 用户勾选；active = 实际使用；reason = 没能使用的原因 */
+  smart?: {
+    requested: boolean;
+    active: boolean;
+    reason?: string;
+    codec?: string;
+    profile?: string;
+    level?: number;
+    reencodedFrames: number;
+    copiedFrames: number;
+    /** 一帧的时长（秒），切点误差上限 */
+    frameDur: number;
+  };
+  /** 导出时智能模式失败回退到普通无损的原因 */
+  smartFallback?: string;
 }
 
 /** 可以无损导出的容器（实测通过的见 src/shared/formats.json） */
@@ -53,6 +71,8 @@ export const LOSSLESS_VIDEO_EXT = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'f
 export const LOSSLESS_AUDIO_EXT = ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aac'];
 
 const KEY_EPS = 0.002;
+/** 智能模式里单个重编码块（头 / 尾 / 整段）超过这么多秒就放弃：说明源的关键帧太稀或是 open-GOP */
+export const SMART_MAX_REENCODE_SEC = 12;
 
 export function losslessExt(inputPath: string): string {
   return path.extname(inputPath).slice(1).toLowerCase();
@@ -156,6 +176,8 @@ export interface LosslessInput {
   ranges?: LosslessRange[];
   start?: number;
   end?: number;
+  /** 智能模式：切点精确到帧，只重编码入点到下一个关键帧、上一个关键帧到出点 */
+  smart?: boolean;
 }
 
 function rangesOf(opts: LosslessInput, duration: number): LosslessRange[] {
@@ -180,6 +202,45 @@ export async function planLossless(
     return { ...base, supported: false, reason: `暂不支持 .${ext} 的无损导出，请用普通导出。` };
   }
   const ranges = rangesOf(opts, info.duration);
+  let smartNote: LosslessPlan['smart'];
+  if (opts.smart && hasVideo) {
+    const sm = await probeSmart(ffmpegPath, inputPath).catch((e) => ({ reason: '智能模式检查失败：' + (e instanceof Error ? e.message : String(e)) + '，已用普通无损（入点贴到前一个关键帧）。' }) as { info?: undefined; reason: string });
+    if (sm.info) {
+      const segs: LosslessSegment[] = [];
+      let re = 0;
+      let cp = 0;
+      for (const r of ranges) {
+        const reqStart = Math.max(0, r.start);
+        const reqEnd = Math.min(info.duration > 0 ? info.duration : r.end, r.end);
+        if (!(reqEnd - reqStart >= 0.05)) continue;
+        const sg = planSmartSegment(sm.info.table, reqStart, reqEnd);
+        if (!sg) continue;
+        for (const p of sg.parts) p.kind === 'copy' ? (cp += p.frames) : (re += p.frames);
+        const shift = Math.max(0, reqStart - sg.start);
+        segs.push({ reqStart, reqEnd, start: sg.start, end: sg.end, shift, snapped: shift > 0.001, seek: sg.start, parts: sg.parts });
+      }
+      const longest = Math.max(0, ...segs.flatMap((s) => s.parts!.filter((p) => p.kind !== 'copy').map((p) => p.end - p.start)));
+      if (longest > SMART_MAX_REENCODE_SEC) {
+        smartNote = { requested: true, active: false, reason: `关键帧间隔太长（要重编码 ${longest.toFixed(0)} 秒才能接上，超过 ${SMART_MAX_REENCODE_SEC} 秒），智能模式没有意义，已用普通无损（入点贴到前一个关键帧）。`, reencodedFrames: 0, copiedFrames: 0, frameDur: 0 };
+      } else if (segs.length) {
+        const v = sm.info.video;
+        return {
+          ...base,
+          segments: segs,
+          keyframes: sm.info.table.keys,
+          duration: segs.reduce((s, x) => s + (x.end - x.start), 0),
+          maxShift: Math.max(...segs.map((s) => s.shift)),
+          smart: { requested: true, active: true, codec: v.codec, profile: v.profile, level: v.level, reencodedFrames: re, copiedFrames: cp, frameDur: sm.info.table.frameDur },
+        };
+      } else {
+        smartNote = { requested: true, active: false, reason: '没有可导出的片段。', reencodedFrames: 0, copiedFrames: 0, frameDur: 0 };
+      }
+    } else {
+      smartNote = { requested: true, active: false, reason: sm.reason, reencodedFrames: 0, copiedFrames: 0, frameDur: 0 };
+    }
+  } else if (opts.smart) {
+    smartNote = { requested: true, active: false, reason: '纯音频没有关键帧问题，普通无损已经是精确切点。', reencodedFrames: 0, copiedFrames: 0, frameDur: 0 };
+  }
   const keyframes = hasVideo ? await getKeyframes(ffmpegPath, inputPath) : [];
   const segments = planSegments(ranges, keyframes, hasVideo, info.duration);
   if (!segments.length) return { ...base, supported: false, reason: '没有可导出的片段。' };
@@ -189,6 +250,7 @@ export async function planLossless(
     keyframes: keyframes.length,
     duration: segments.reduce((s, x) => s + (x.end - x.start), 0),
     maxShift: Math.max(...segments.map((s) => s.shift)),
+    ...(smartNote ? { smart: smartNote } : {}),
   };
 }
 
@@ -200,7 +262,7 @@ function copyArgs(ext: string, hasVideo: boolean): string[] {
   return [...maps, '-sn', '-dn', ...codec, ...flags];
 }
 
-export async function exportLossless(
+async function exportPlain(
   ffmpegPath: string,
   inputPath: string,
   outputPath: string,
@@ -264,4 +326,49 @@ export async function exportLossless(
 export function formatFor(ext: string): string {
   const map: Record<string, string> = { mp4: 'mp4', m4v: 'mp4', mov: 'mov', mkv: 'matroska', webm: 'webm', avi: 'avi', flv: 'flv', mp3: 'mp3', m4a: 'ipod', wav: 'wav', flac: 'flac', ogg: 'ogg', opus: 'opus', aac: 'adts' };
   return map[ext] ?? ext;
+}
+
+export interface LosslessResult {
+  filePath: string;
+  bytes: number;
+  ms: number;
+  /** 实际使用的计划（智能模式失败回退后和传入的不同） */
+  plan: LosslessPlan;
+}
+
+export async function exportLossless(
+  ffmpegPath: string,
+  inputPath: string,
+  outputPath: string,
+  plan: LosslessPlan,
+  onProgress?: (pct: number) => void
+): Promise<LosslessResult> {
+  if (plan.smart?.active) {
+    try {
+      const sm = await probeSmart(ffmpegPath, inputPath);
+      if (!sm.info) throw new Error(sm.reason || '智能模式不可用');
+      const segments = plan.segments.map((s) => ({ reqStart: s.reqStart, reqEnd: s.reqEnd, start: s.start, end: s.end, frames: s.parts!.reduce((a, p) => a + p.frames, 0), parts: s.parts! }));
+      const r = await exportSmart(ffmpegPath, inputPath, outputPath, plan.ext, segments, sm.info, formatFor(plan.ext), onProgress);
+      return { filePath: r.filePath, bytes: r.bytes, ms: r.ms, plan };
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      const ranges = plan.segments.map((s) => ({ start: s.reqStart, end: s.reqEnd }));
+      const duration = Math.max(...ranges.map((r) => r.end));
+      const keyframes = await getKeyframes(ffmpegPath, inputPath);
+      const segments = planSegments(ranges, keyframes, plan.hasVideo, duration);
+      const plain: LosslessPlan = {
+        ...plan,
+        segments,
+        keyframes: keyframes.length,
+        duration: segments.reduce((s, x) => s + (x.end - x.start), 0),
+        maxShift: Math.max(...segments.map((s) => s.shift)),
+        smart: { requested: true, active: false, reason: '智能模式导出失败，已回退到普通无损：' + why, reencodedFrames: 0, copiedFrames: 0, frameDur: plan.smart.frameDur },
+        smartFallback: why,
+      };
+      const r = await exportPlain(ffmpegPath, inputPath, outputPath, plain, onProgress);
+      return { ...r, plan: plain };
+    }
+  }
+  const r = await exportPlain(ffmpegPath, inputPath, outputPath, plan, onProgress);
+  return { ...r, plan };
 }

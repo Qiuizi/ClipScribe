@@ -531,7 +531,7 @@ export function App() {
   );
 
   const handleExportMedia = useCallback(
-    async (category: 'video' | 'audio', preset: MediaExportPreset, lossless = false) => {
+    async (category: 'video' | 'audio', preset: MediaExportPreset, lossless = false, smart = false) => {
       if (!s.sourcePath || exporting) return;
       const rev = useApp.getState().sourceRevision;
       setExporting(true);
@@ -541,6 +541,7 @@ export function App() {
           ranges: multiSegment ? editRanges : undefined,
           subtitles: s.subtitles.length ? s.subtitles : undefined,
           subtitleStyle: s.subtitles.length ? s.subtitleStyle : undefined,
+          smart: lossless && smart ? true : undefined,
         };
         const res =
           lossless && window.api.media.exportLossless
@@ -563,12 +564,12 @@ export function App() {
           res.data.bytes >= 1048576
             ? `${(res.data.bytes / 1048576).toFixed(1)} MB`
             : `${Math.max(1, Math.round(res.data.bytes / 1024))} KB`;
-        const lossInfo = res.data as { plan?: { segments: { start: number; end: number }[] }; srtPath?: string };
+        const lossInfo = res.data as { plan?: { segments: { start: number; end: number }[]; smart?: { active: boolean; reencodedFrames: number; copiedFrames: number }; smartFallback?: string }; srtPath?: string };
         const plan = lossInfo.plan ?? null;
         toast(
           'ok',
           plan
-            ? `无损导出完成 ${sizeStr} · 实际 ${plan.segments.map((g) => g.start.toFixed(2) + '–' + g.end.toFixed(2) + 's').join('、')}${lossInfo.srtPath ? '（已附带对齐后的 SRT）' : ''}`
+            ? `${plan.smart?.active ? `智能无损导出完成（精确到帧，重编码 ${plan.smart.reencodedFrames} 帧、原样拷贝 ${plan.smart.copiedFrames} 帧）` : plan.smartFallback ? '智能模式失败，已回退到普通无损' : '无损导出完成'} ${sizeStr} · 实际 ${plan.segments.map((g) => g.start.toFixed(2) + '–' + g.end.toFixed(2) + 's').join('、')}${lossInfo.srtPath ? '（已附带对齐后的 SRT）' : ''}`
             : `导出完成 ${sizeStr}`
         );
       } catch (e) {

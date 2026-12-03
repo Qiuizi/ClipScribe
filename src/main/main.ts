@@ -678,6 +678,7 @@ function registerIpc(): void {
     ranges: Array.isArray(opts?.ranges) ? opts!.ranges : undefined,
     start: typeof opts?.start === 'number' ? opts.start : undefined,
     end: typeof opts?.end === 'number' ? opts.end : undefined,
+    smart: opts?.smart === true,
   });
   handle(IPC.mediaLosslessPlan, async (_e, inputPath: string, opts: ClipOptionsDto) => {
     try {
@@ -698,28 +699,29 @@ function registerIpc(): void {
       if (!supportedMedia(inputPath)) throw new Error('文件格式不支持');
       mediaLibrary.url(inputPath);
       const info = await probeMedia(ff.path, inputPath);
-      const plan = await planLossless(ff.path, inputPath, info, losslessInput(opts));
-      if (!plan.supported) throw new Error(plan.reason || '这个文件不能无损导出');
+      const planned = await planLossless(ff.path, inputPath, info, losslessInput(opts));
+      if (!planned.supported) throw new Error(planned.reason || '这个文件不能无损导出');
 
       const parsed = path.parse(inputPath);
       const defaultDir = loadSettings().outputDir || parsed.dir;
       const result = await dialog.showSaveDialog(mainWindow!, {
         title: '无损快速导出',
-        defaultPath: path.join(defaultDir, `${parsed.name || 'clip'}_cut.${plan.ext}`),
-        filters: [{ name: plan.ext.toUpperCase(), extensions: [plan.ext] }],
+        defaultPath: path.join(defaultDir, `${parsed.name || 'clip'}_cut.${planned.ext}`),
+        filters: [{ name: planned.ext.toUpperCase(), extensions: [planned.ext] }],
       });
       if (result.canceled || !result.filePath) return { ok: true as const, data: null };
-      const outPath = /\.[^\\/.]+$/.test(result.filePath) ? result.filePath : `${result.filePath}.${plan.ext}`;
+      const outPath = /\.[^\\/.]+$/.test(result.filePath) ? result.filePath : `${result.filePath}.${planned.ext}`;
       if (path.resolve(inputPath).toLowerCase() === path.resolve(outPath).toLowerCase()) throw new Error('导出位置与原片相同');
 
-      const stage = '正在无损导出';
+      const stage = planned.smart?.active ? '正在智能无损导出' : '正在无损导出';
       const task = taskManager.create('render', `${stage} 0%`, { progressKnown: true, stage });
       try {
-        const r = await exportLossless(ff.path, inputPath, outPath, plan, (pct) =>
+        const r = await exportLossless(ff.path, inputPath, outPath, planned, (pct) =>
           taskManager.progress(task.id, pct, `${stage} ${pct.toFixed(0)}%`, { progressKnown: true, stage })
         );
         let srtPath: string | undefined;
         if (Array.isArray(opts?.subtitles) && opts.subtitles.length) {
+          const plan = r.plan;
           const cues = remapCuesToSegments(opts.subtitles, plan.segments);
           if (cues.length) {
             srtPath = path.join(path.dirname(r.filePath), `${path.parse(r.filePath).name}.srt`);
@@ -727,8 +729,8 @@ function registerIpc(): void {
           }
         }
         mediaLibrary.add(r.filePath);
-        taskManager.succeed(task.id, `无损导出完成 ${formatBytes(r.bytes)}`);
-        return { ok: true as const, data: { ...r, plan, srtPath } };
+        taskManager.succeed(task.id, `${r.plan.smart?.active ? '智能无损' : '无损'}导出完成 ${formatBytes(r.bytes)}`);
+        return { ok: true as const, data: { ...r, srtPath } };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         taskManager.fail(task.id, msg);

@@ -52,6 +52,8 @@ function LosslessExportSlot({
   blockedReason,
   enabled,
   onChange,
+  smart,
+  onSmartChange,
   sourcePath,
   clip,
   ranges,
@@ -61,6 +63,8 @@ function LosslessExportSlot({
   blockedReason: string | null;
   enabled: boolean;
   onChange: (v: boolean) => void;
+  smart: boolean;
+  onSmartChange: (v: boolean) => void;
   sourcePath: string | null;
   clip: ClipOptionsDto;
   ranges?: { start: number; end: number }[];
@@ -78,7 +82,7 @@ function LosslessExportSlot({
     if (!active || !sourcePath) return;
     let alive = true;
     const timer = window.setTimeout(() => {
-      void (media!.losslessPlan!(sourcePath, { start: clip.start, end: clip.end, ranges }) as Promise<ApiResult<LosslessPlanDto>>).then((res) => {
+      void (media!.losslessPlan!(sourcePath, { start: clip.start, end: clip.end, ranges, smart }) as Promise<ApiResult<LosslessPlanDto>>).then((res) => {
         if (!alive) return;
         if (res.ok) setPlan(res.data);
         else setError(res.error);
@@ -89,7 +93,7 @@ function LosslessExportSlot({
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, sourcePath, clip.start, clip.end, rangesKey]);
+  }, [active, sourcePath, clip.start, clip.end, rangesKey, smart]);
 
   if (!available) {
     return <div data-testid="lossless-export-slot" data-slot="lossless-fast-export" hidden />;
@@ -106,10 +110,22 @@ function LosslessExportSlot({
           ? '只对视频导出和纯音频素材的导出有效。'
           : blockedReason
             ? blockedReason
-            : '切点会贴到前一个关键帧，画面不重新编码，保持原来的格式；淡入淡出和字幕烧录不会应用（字幕另存为 SRT）。'}
+            : '默认切点会贴到前一个关键帧，画面不重新编码，保持原来的格式；淡入淡出和字幕烧录不会应用（字幕另存为 SRT）。'}
       </p>
+      <label className={`mt-2 ml-5 flex items-center gap-2 text-[13px] ${usable && enabled ? '' : 'opacity-60'}`} data-testid="smart-cut-option">
+        <input type="checkbox" checked={usable && enabled && smart} disabled={!usable || !enabled} onChange={(e) => onSmartChange(e.target.checked)} />
+        智能模式（切点精确到帧）
+      </label>
+      {usable && enabled && smart && (
+        <p className="mt-1 ml-5 text-[12px] text-fg-subtle">
+          只重新编码入点到下一个关键帧、上一个关键帧到出点这两小段，中间原样拷贝；音频整段重编码以避免接缝。H.264 / H.265 的 mp4、mov、mkv 可用，不满足条件时自动回退到普通无损并说明原因。
+        </p>
+      )}
       {active && error && <p className="mt-1 text-[12px] text-danger">{error}</p>}
       {active && plan && !plan.supported && <p className="mt-1 text-[12px] text-danger">{plan.reason}</p>}
+      {active && plan && plan.supported && plan.smart && !plan.smart.active && (
+        <p className="mt-1 ml-5 text-[12px] text-fg" data-testid="smart-cut-fallback">智能模式不可用：{plan.smart.reason}</p>
+      )}
       {active && plan && plan.supported && (
         <dl className="mt-2 grid grid-cols-[52px_minmax(0,1fr)] gap-x-2 gap-y-1 text-[12px]" data-testid="lossless-plan">
           <dt className="text-fg-subtle">实际切点</dt>
@@ -117,7 +133,7 @@ function LosslessExportSlot({
             {plan.segments.map((s, i) => (
               <div key={i} className="tnum">
                 {fmtSec(s.start)} – {fmtSec(s.end)}
-                {s.snapped && s.shift > 0.005 ? `（入点比所选早 ${s.shift.toFixed(2)}s）` : ''}
+                {plan.smart?.active ? `（精确到帧，误差 < ${plan.smart.frameDur.toFixed(3)}s）` : s.snapped && s.shift > 0.005 ? `（入点比所选早 ${s.shift.toFixed(2)}s）` : ''}
               </div>
             ))}
           </dd>
@@ -125,6 +141,14 @@ function LosslessExportSlot({
           <dd className="text-right text-fg tnum">
             {plan.ext.toUpperCase()}，约 {plan.duration.toFixed(1)} 秒
           </dd>
+          {plan.smart?.active && (
+            <>
+              <dt className="text-fg-subtle">智能</dt>
+              <dd className="text-right text-fg tnum" data-testid="smart-cut-summary">
+                重编码 {plan.smart.reencodedFrames} 帧（{plan.smart.codec === 'hevc' ? 'H.265' : 'H.264'} {plan.smart.profile} L{plan.smart.level}），原样拷贝 {plan.smart.copiedFrames} 帧
+              </dd>
+            </>
+          )}
         </dl>
       )}
     </div>
@@ -165,12 +189,13 @@ export function ExportPanel({
   exporting: boolean;
   outputDir?: string;
   onChangeDir?: () => void;
-  onExportMedia: (category: 'video' | 'audio', preset: MediaExportPreset, lossless?: boolean) => Promise<void>;
+  onExportMedia: (category: 'video' | 'audio', preset: MediaExportPreset, lossless?: boolean, smart?: boolean) => Promise<void>;
   onExportText: (format: TranscriptFormat, scope: TextExportScope, copyOnly?: boolean) => Promise<void>;
 }) {
   const [format, setFormat] = useState<FormatId>(() => initialFormat(initialTab, initialTextFormat));
   const [textScope, setTextScope] = useState<TextExportScope>('full');
   const [lossless, setLossless] = useState(false);
+  const [smart, setSmart] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -207,7 +232,7 @@ export function ExportPanel({
     && !isText(format) && (format === 'mp4' ? hasVideo : !media?.videoCodec && hasAudio)
     && speed === 1 && clip.aspect === 'origin' && volume === 1;
   const useLossless = lossless && losslessOk;
-  const exportLabel = useLossless ? '无损导出…' :
+  const exportLabel = useLossless ? (smart ? '智能无损导出…' : '无损导出…') :
     format === 'mp4' ? '导出 MP4…' : format === 'mp3' ? '导出 MP3…' : format === 'm4a' ? '导出 M4A…' : format === 'wav' ? '导出 WAV…' : '导出文稿…';
 
   const radio = (id: FormatId, label: string, extra?: string) => {
@@ -339,6 +364,8 @@ export function ExportPanel({
           }
           enabled={lossless}
           onChange={setLossless}
+          smart={smart}
+          onSmartChange={setSmart}
           sourcePath={sourcePath}
           clip={clip}
           ranges={ranges}
@@ -357,8 +384,8 @@ export function ExportPanel({
             disabled={!!blocked || exporting || (format === 'mp4' && !hasVideo) || (!isText(format) && format !== 'mp4' && !hasAudio)}
             loading={exporting}
             onClick={() => {
-              if (format === 'mp4') void onExportMedia('video', 'mp4', useLossless);
-              else if (!isText(format)) void onExportMedia('audio', format, useLossless);
+              if (format === 'mp4') void onExportMedia('video', 'mp4', useLossless, useLossless && smart);
+              else if (!isText(format)) void onExportMedia('audio', format, useLossless, useLossless && smart);
               else void onExportText(format, textScope, false);
             }}
           >
