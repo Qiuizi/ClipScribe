@@ -218,7 +218,8 @@ async function main() {
     const srtText = fs.readFileSync(srtOut, 'utf8');
     assert.ok(srtText.includes('FIRST_LINE') && srtText.includes('SECOND_LINE'));
     assert.ok(!srtText.includes('IN_SILENCE'), 'cue inside deleted silence must be dropped');
-    assert.match(srtText, /00:00:03,500 --> 00:00:04,500\s+SECOND_LINE/, 'SECOND_LINE shifts earlier by the 2.5 s silence');
+    // 静音边界是 ffmpeg 报的（AAC 起始延迟使它在 3.008 / 5.504 附近），所以 6.0 − 2.496 ≈ 3.504
+    assert.match(srtText, /00:00:03,50\d --> 00:00:04,50\d\s+SECOND_LINE/, 'SECOND_LINE shifts earlier by the removed silence: ' + srtText);
     await btn(page, '导出').click();
     await exp.waitFor();
     const mp4Out = path.join(work, 'out.mp4');
@@ -227,7 +228,7 @@ async function main() {
     await exp.waitFor({ state: 'hidden', timeout: 180000 });
     const dur = probeDuration(ffmpeg, mp4Out);
     assert.ok(Math.abs(dur - 6.5) < 0.4, 'mp4 duration ' + dur);
-    step('silenceExport', { srtShifted: '00:00:03,500', droppedCue: 'IN_SILENCE', mp4Duration: +dur.toFixed(2) });
+    step('silenceExport', { srtShifted: (/(\d\d:\d\d:\d\d,\d+) --> [^\n]*\s+SECOND_LINE/.exec(srtText) || [])[1], droppedCue: 'IN_SILENCE', mp4Duration: +dur.toFixed(2) });
 
     // ── 5) 新版本提示 ──
     const banner = page.getByTestId('update-banner');
