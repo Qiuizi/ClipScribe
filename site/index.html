@@ -29,7 +29,7 @@
           <a href="#edit">多片段</a>
           <a href="#formats">格式</a>
           <a href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
-          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.4.0/ClipScribe-Setup-0.4.0.exe">下载 Windows 版</a>
+          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 Windows 版</a>
         </nav>
       </header>
 
@@ -37,18 +37,18 @@
         <h1>拖进来，选<span class="q">「</span>一段<span class="q">」</span>，带走视频、声音或文字</h1>
         <div>
           <p class="lede">
-            ClipScribe 是 Windows 上的轻量剪辑工具。打开或拖入一段视频或音频，也可以粘贴哔哩哔哩、YouTube、抖音、快手、微博等平台的链接；在底部时间轴上拖出要留下的部分，分割成多段、删掉或重排，再导出视频、音频或文字。不改画面时可以无损快速导出，不重新编码。
+            ClipScribe 是 Windows 上的轻量剪辑工具。打开或拖入一段视频或音频，也可以粘贴哔哩哔哩、YouTube、抖音、快手、微博等平台的链接；在底部时间轴上拖出要留下的部分，分割成多段、删掉或重排，再导出视频、音频或文字。不改画面时可以无损快速导出，不重新编码；要求切点精确到帧时勾「智能模式」，只重编码头尾两小段。
           </p>
           <div class="actions">
-            <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.4.0/ClipScribe-Setup-0.4.0.exe">
+            <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">
               <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
               下载安装包
             </a>
             <a class="btn btn-line" href="https://github.com/Qiuizi/ClipScribe">GitHub 源代码</a>
           </div>
           <p class="fine">
-            0.4.0 · Windows x64 · 约 151 MB · <span class="t">ClipScribe-Setup-0.4.0.exe</span> ·
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.4.0">Release 说明</a>
+            0.5.0 · Windows x64 · 约 151 MB · <span class="t">ClipScribe-Setup-0.5.0.exe</span> ·
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">Release 说明</a>
           </p>
           <p class="fine">
             安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选「更多信息 → 仍要运行」即可。也可以到 Release 页核对 SHA256。
@@ -57,7 +57,7 @@
       </section>
 
       <div class="shot heroshot">
-        <img src="./screenshots/hero-v040.png" width="2878" height="1800" alt="0.4.0 界面：预览、底部时间轴上的入点和出点、字幕列表，以及右侧剪辑页" />
+        <img src="./screenshots/hero-v040.png" width="2878" height="1800" alt="界面：预览、底部时间轴上的入点和出点、字幕列表，以及右侧剪辑页" />
       </div>
 
       <section class="steps" id="steps">
@@ -118,11 +118,35 @@
 
       <section class="steps" id="edit">
         <div class="sh">
-          <h2>0.4.0：无损快速导出、更多平台、更多格式</h2>
+          <h2>0.5.0：智能模式、无损快速导出、更多平台、更多格式</h2>
           <p>下面每一项都在 Windows 打包版上自动化核对过</p>
         </div>
 
         <div class="step">
+          <div class="copy">
+            <h3>智能模式：切点精确到帧</h3>
+            <p>在「无损快速导出」下面勾「智能模式」：入点和出点精确到帧（误差小于一帧），不再前移到关键帧。每一段拆成三块：入点到下一个关键帧、最后一个关键帧到出点重新编码（沿用源的编码器、profile、level 和像素格式），中间一大段原样拷贝，再拼回原格式；音频整段重新编码一次，没有接缝。</p>
+            <ul>
+              <li>实测（MP4 H.264、MKV H.264、MOV H.264、MP4 H.265，每种 4 种区间共 16 个）：入点、出点误差都是 0 帧，输出帧号连续，音画偏差最大 5 ms，接缝处没有花屏</li>
+              <li>5 分钟 720p 里截 180 秒：智能模式 4.6 s（H.265 5.5 s），纯无损 0.9 s，普通导出 14.2 s（H.265 17.4 s）。打包版界面里智能模式 6.5 s</li>
+              <li>条件不满足时自动回退普通无损并说明原因：10-bit 或 HDR、WebM / AVI / FLV、多音轨、open-GOP、头尾要重编码超过 12 秒等</li>
+              <li><strong>只在 FFmpeg 6.0 生成的合成测试片上测过</strong>：没有用手机、相机素材或可变帧率素材测过，也没有测硬件播放器</li>
+            </ul>
+          </div>
+          <div class="shot">
+            <table>
+              <thead><tr><th>素材（合成测试片）</th><th>切点误差</th><th>音画偏差</th></tr></thead>
+              <tbody>
+                <tr><th>MP4 H.264</th><td>0 帧 / 0 帧</td><td>0 ms</td></tr>
+                <tr><th>MKV H.264</th><td>0 帧 / 0 帧</td><td>≤ 5 ms</td></tr>
+                <tr><th>MOV H.264</th><td>0 帧 / 0 帧</td><td>0 ms</td></tr>
+                <tr><th>MP4 H.265</th><td>0 帧 / 0 帧</td><td>0 ms</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step flip">
           <div class="copy">
             <h3>无损快速导出</h3>
             <p>导出面板里勾「无损快速导出」：不重新编码，直接拷贝音视频流，输出格式和原片一致（MP4→MP4、MKV→MKV、MOV→MOV、WebM→WebM、AVI→AVI、FLV→FLV）。</p>
@@ -134,11 +158,11 @@
             </ul>
           </div>
           <div class="shot">
-            <img src="./screenshots/hero-v040.png" width="2878" height="1800" alt="0.4.0 界面：选区 62.4–242 秒，右侧是剪辑页" />
+            <img src="./screenshots/hero-v040.png" width="2878" height="1800" alt="界面：选区 62.4–242 秒，右侧是剪辑页" />
           </div>
         </div>
 
-        <div class="step flip">
+        <div class="step">
           <div class="copy">
             <h3>分割、删除、重排</h3>
             <p>在播放头按 <span class="kbd">S</span> 切一刀，选中片段按 <span class="kbd">Delete</span> 删掉，拖动片段条重排。导出时按顺序拼接，字幕时间跟着成片走。</p>
@@ -153,7 +177,7 @@
           </div>
         </div>
 
-        <div class="step">
+        <div class="step flip">
           <div class="copy">
             <h3>粘贴链接</h3>
             <p>贴入链接或整段分享文案，显示进度，可以取消。需要登录、地区限制、不支持的链接会给出中文提示。</p>
@@ -223,16 +247,16 @@
 
       <section class="dl">
         <div>
-          <h2>下载 ClipScribe 0.4.0</h2>
+          <h2>下载 ClipScribe 0.5.0</h2>
           <p>
-            安装包文件名是 <span class="t">ClipScribe-Setup-0.4.0.exe</span>，约 151 MB，需要 64 位 Windows。安装时可以选择目录，并创建桌面快捷方式。
+            安装包文件名是 <span class="t">ClipScribe-Setup-0.5.0.exe</span>，约 151 MB，需要 64 位 Windows。安装时可以选择目录，并创建桌面快捷方式。
             安装包未签名，首次运行时 SmartScreen 可能拦截，选「更多信息 → 仍要运行」，也可以到
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.4.0">Release 页</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">Release 页</a>
             核对 SHA256。
           </p>
         </div>
         <div class="actions">
-          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.4.0/ClipScribe-Setup-0.4.0.exe">
+          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">
             <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
             下载安装包
           </a>

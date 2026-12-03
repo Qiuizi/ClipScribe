@@ -29,7 +29,7 @@ configuration: --enable-gpl --enable-version3 --enable-static --disable-w32threa
   --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libass --enable-libfreetype ...
 ```
 
-**使用方式。** ClipScribe 不把 FFmpeg 的代码或库链接进自己的程序，只是在需要探测媒体信息、导出视频和音频、无损快速导出（`-c copy`，不重新编码）、生成预览代理、转写前提取音频时，以独立的子进程方式运行 `ffmpeg.exe`，通过命令行参数和输出流通信。你可以用自己的 FFmpeg 替换随包的那个文件。
+**使用方式。** ClipScribe 不把 FFmpeg 的代码或库链接进自己的程序，只是在需要探测媒体信息、导出视频和音频、无损快速导出（`-c copy`，不重新编码）、智能模式（只用随包的 libx264 / libx265 / 音频编码器重新编码头尾两小段，中间仍是 `-c copy`，再用 MPEG-TS 和 concat 拼接）、生成预览代理、转写前提取音频时，以独立的子进程方式运行 `ffmpeg.exe`，通过命令行参数和输出流通信。你可以用自己的 FFmpeg 替换随包的那个文件。
 
 ClipScribe 的 MIT 许可证只覆盖 ClipScribe 自己的代码，不改变 FFmpeg 的 GPL v3 条款。如果你再分发带有 `ffmpeg.exe` 的安装包，需要同样遵守 GPL v3，包括提供上面的源码获取方式。
 
