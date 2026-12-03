@@ -40,6 +40,7 @@ import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { KuaishouError, resolveKuaishou } from './core/kuaishou.js';
 import { getWaveform } from './core/waveform.js';
 import { ThumbnailService } from './core/thumbnails.js';
+import { ProxyService, needsPreviewProxy } from './core/proxy.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -82,6 +83,17 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow: BrowserWindow | null = null;
+
+/** 预览代理缓存：userData/cache/proxy，上限 2 GB，LRU 清理 */
+let proxyService: ProxyService | undefined;
+function proxies(): ProxyService {
+  if (!proxyService) {
+    proxyService = new ProxyService(path.join(app.getPath('userData'), 'cache', 'proxy'));
+    proxyService.cleanTemp();
+    proxyService.prune();
+  }
+  return proxyService;
+}
 
 /** 缩略图和单帧缓存：userData/cache/thumbs，上限 300 MB，LRU 清理 */
 let thumbService: ThumbnailService | undefined;
@@ -727,7 +739,34 @@ function registerIpc(): void {
     }
   });
 
-  handle(IPC.mediaPlayableUrl, (_e, file: string) => mediaLibrary.url(file));
+  /**
+   * 本地文件 -> 预览 URL。Chromium 播不了的格式（AVI / FLV / H.265 …）先在这里转成小的预览代理再返回；
+   * 导出、转写、无损导出仍然用原文件。代理失败时退回原文件（预览会提示无法播放，其余功能不受影响）。
+   */
+  handle(IPC.mediaPlayableUrl, async (_e, file: string) => {
+    const original = mediaLibrary.url(file);
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || !supportedMedia(file)) return original;
+      const info = await probeMedia(ff.path, file);
+      if (!needsPreviewProxy(file, info.videoCodec)) return original;
+      const stage = '正在生成预览';
+      const task = taskManager.create('render', `${stage} 0%`, { progressKnown: true, stage });
+      try {
+        const proxy = await proxies().ensure(ff.path, file, info, (pct) =>
+          taskManager.progress(task.id, pct, `${stage} ${pct.toFixed(0)}%`, { progressKnown: true, stage })
+        );
+        taskManager.succeed(task.id, '预览已就绪');
+        mediaLibrary.add(proxy);
+        return mediaLibrary.url(proxy);
+      } catch (err) {
+        taskManager.fail(task.id, err instanceof Error ? err.message : String(err));
+        return original;
+      }
+    } catch {
+      return original;
+    }
+  });
 
   handle(IPC.mediaParseSubtitle, async (_e, filePath: string) => {
     try {
