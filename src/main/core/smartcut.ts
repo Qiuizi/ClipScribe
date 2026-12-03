@@ -43,6 +43,8 @@ export interface FrameTable {
   openKeys: number;
   /** 一帧大约多长（秒） */
   frameDur: number;
+  /** 恒定帧率：所有帧间隔都在 frameDur ±1.5 毫秒内（毫秒时间基的 mkv 把 33.33 ms 写成 33 / 34 ms 也算）。手机拍的变帧率素材不是 */
+  cfr: boolean;
   /**
    * ffmpeg 给出的第一帧时间（B 帧延迟造成的几十毫秒起始偏移，如 mkv）。播放器和 ffprobe 看到的时间轴从 0 开始，
    * 所以对外（计划、字幕）用 times - origin，调 ffmpeg 时再加回来。
@@ -99,7 +101,8 @@ export function buildFrameTable(packets: Packet[]): FrameTable {
   }
   const origin = times.length && times[0] > 0 && times[0] < frameDur * 1.5 ? times[0] : 0;
   keyRanks.sort((a, b) => a - b);
-  return { times, rank, packets, usable, keyRanks, keys, openKeys, frameDur, origin };
+  const cfr = diffs.length === 0 || diffs.every((d) => Math.abs(d - frameDur) <= 0.0015);
+  return { times, rank, packets, usable, keyRanks, keys, openKeys, frameDur, cfr, origin };
 }
 
 export interface SmartPart {
@@ -366,6 +369,27 @@ export function sizesCorrelate(a: number[], b: number[]): boolean {
   return sab / Math.sqrt(saa * sbb) >= 0.97;
 }
 
+/** 帧率写成分数：NTSC 的 29.97 等是 30000/1001，其余取两位小数 */
+export function fpsRational(fps: number): [number, number] {
+  for (const k of [24, 30, 48, 60, 120]) if (Math.abs(fps - (k * 1000) / 1001) < 0.012) return [k * 1000, 1001];
+  if (Math.abs(fps - Math.round(fps)) < 0.005) return [Math.round(fps), 1];
+  return [Math.round(fps * 100), 100];
+}
+
+/**
+ * 头尾重编码的时间戳参数。
+ * - 恒定帧率：不指定，ffmpeg 按帧率取编码时间基（和 v0.5.0 一样），时间戳落在整齐的网格上；
+ * - 变帧率（手机拍的）：编码时间基 1/90000，保留每一帧原来的时间（否则会被吸附到 1/fps 网格，最多错 25 毫秒）。
+ *   这样 libx264 会把 SPS 里的帧率写成 90000，所以用 h264_metadata 改回真实帧率（x265 不受影响）。
+ */
+export function retimingArgs(v: SmartVideoParams, cfr: boolean): { timing: string[]; timingBsf: string[] } {
+  if (cfr) return { timing: [], timingBsf: [] };
+  const timing = ['-enc_time_base:v', '1/90000'];
+  if (v.codec !== 'h264' || !(v.fps > 0)) return { timing, timingBsf: [] };
+  const [n, d] = fpsRational(v.fps);
+  return { timing, timingBsf: ['-bsf:v', `h264_metadata=tick_rate=${2 * n}/${d}`] };
+}
+
 export interface SmartInfo {
   video: SmartVideoParams;
   audio: SmartAudioParams | null;
@@ -451,6 +475,7 @@ export async function exportSmart(
   const base = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1'];
   const t = info.table;
   const enc = videoEncodeArgs(info.video);
+  const { timing, timingBsf } = retimingArgs(info.video, t.cfr);
   const files: { file: string; duration: number }[] = [];
   const all = segments.flatMap((s, si) => s.parts.map((p) => ({ s, si, p })));
   const totalFrames = all.reduce((a, x) => a + x.p.frames, 0);
@@ -485,7 +510,7 @@ export async function exportSmart(
         }
         cp += p.frames;
       } else {
-        await runFfmpegWithProgress(ffmpegPath, [...base, '-noautorotate', '-ss', f6(Math.max(0, p.start + og - half)), '-i', input, '-map', '0:v:0', '-an', '-sn', '-dn', '-fps_mode', 'passthrough', '-enc_time_base:v', '1/90000', '-frames:v', String(p.frames), ...enc, '-f', 'mpegts', f], work, dur, scale);
+        await runFfmpegWithProgress(ffmpegPath, [...base, '-noautorotate', '-ss', f6(Math.max(0, p.start + og - half)), '-i', input, '-map', '0:v:0', '-an', '-sn', '-dn', '-fps_mode', 'passthrough', ...timing, '-frames:v', String(p.frames), ...enc, ...timingBsf, '-f', 'mpegts', f], work, dur, scale);
         re += p.frames;
       }
       doneFrames += p.frames;

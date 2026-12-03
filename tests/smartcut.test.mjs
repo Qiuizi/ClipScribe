@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { audioFilter, buildFrameTable, parseAudioInfo, parseFramecrc, parseVideoInfo, planSmartSegment, smartConcatList, videoEncodeArgs } from '../src/main/core/smartcut.ts';
+import { audioFilter, buildFrameTable, fpsRational, retimingArgs, parseAudioInfo, parseFramecrc, parseVideoInfo, planSmartSegment, smartConcatList, videoEncodeArgs } from '../src/main/core/smartcut.ts';
 import { exportLossless, planLossless } from '../src/main/core/lossless.ts';
 
 const ffmpeg = path.resolve('resources/ffmpeg/ffmpeg.exe');
@@ -238,4 +238,31 @@ test('smart export falls back to plain lossless with a reason for unsupported so
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('cfr detection: millisecond-rounded constant rate counts as CFR, phone VFR does not', () => {
+  const mk = (ptsList) => buildFrameTable(ptsList.map((pts, i) => ({ dts: pts, pts, dur: 1 / 30, size: 1000 + i, key: i === 0 })));
+  const ms = Array.from({ length: 90 }, (_, i) => Math.round((i * 1000) / 30) / 1000);
+  assert.equal(mk(ms).cfr, true, 'mkv-style 33/34 ms steps');
+  const vfr = [0, 0.0333, 0.0667, 0.1, 0.1417, 0.1833, 0.2167, 0.25, 0.3, 0.3333];
+  assert.equal(mk(vfr).cfr, false, 'iPhone-style 33/42 ms steps');
+  assert.equal(mk([0]).cfr, true);
+});
+
+test('retimingArgs: CFR keeps ffmpeg defaults; VFR keeps source timestamps and repairs the x264 VUI frame rate', () => {
+  const v = { codec: 'h264', fps: 30 };
+  assert.deepEqual(retimingArgs(v, true), { timing: [], timingBsf: [] });
+  assert.deepEqual(retimingArgs(v, false), { timing: ['-enc_time_base:v', '1/90000'], timingBsf: ['-bsf:v', 'h264_metadata=tick_rate=60/1'] });
+  assert.deepEqual(retimingArgs({ codec: 'h264', fps: 29.97 }, false).timingBsf, ['-bsf:v', 'h264_metadata=tick_rate=60000/1001']);
+  assert.deepEqual(retimingArgs({ codec: 'hevc', fps: 30 }, false), { timing: ['-enc_time_base:v', '1/90000'], timingBsf: [] });
+  assert.deepEqual(retimingArgs({ codec: 'h264', fps: 0 }, false).timingBsf, []);
+});
+
+test('fpsRational maps NTSC rates to /1001 and others to plain fractions', () => {
+  assert.deepEqual(fpsRational(29.97), [30000, 1001]);
+  assert.deepEqual(fpsRational(23.976), [24000, 1001]);
+  assert.deepEqual(fpsRational(59.94), [60000, 1001]);
+  assert.deepEqual(fpsRational(30), [30, 1]);
+  assert.deepEqual(fpsRational(25), [25, 1]);
+  assert.deepEqual(fpsRational(12.5), [1250, 100]);
 });
