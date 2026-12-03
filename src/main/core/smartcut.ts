@@ -36,6 +36,8 @@ export interface FrameTable {
   packets: Packet[];
   /** 可以当作 copy 边界的关键帧（前面没有依赖它之前帧的 open-GOP 前导帧，也没有显示在它之后的更早包） */
   usable: { dtsPos: number; rank: number }[];
+  /** 所有关键帧的显示序号（升序） */
+  keyRanks: number[];
   /** 关键帧总数 / 其中 open-GOP 的个数 */
   keys: number;
   openKeys: number;
@@ -76,10 +78,12 @@ export function buildFrameTable(packets: Packet[]): FrameTable {
   const usable: FrameTable['usable'] = [];
   let keys = 0;
   let openKeys = 0;
+  const keyRanks: number[] = [];
   let maxRankBefore = -1;
   for (let q = 0; q < n; q++) {
     if (packets[q].key) {
       keys++;
+      keyRanks.push(rank[q]);
       // 在下一个关键帧之前，dts 更靠后却显示在它之前的包 = 前导帧（open GOP）
       let leading = false;
       for (let j = q + 1; j < n && !packets[j].key; j++) {
@@ -94,7 +98,8 @@ export function buildFrameTable(packets: Packet[]): FrameTable {
     if (rank[q] > maxRankBefore) maxRankBefore = rank[q];
   }
   const origin = times.length && times[0] > 0 && times[0] < frameDur * 1.5 ? times[0] : 0;
-  return { times, rank, packets, usable, keys, openKeys, frameDur, origin };
+  keyRanks.sort((a, b) => a - b);
+  return { times, rank, packets, usable, keyRanks, keys, openKeys, frameDur, origin };
 }
 
 export interface SmartPart {
@@ -108,6 +113,8 @@ export interface SmartPart {
   /** copy 段在 dts 顺序里的起止包序号 */
   dtsFrom?: number;
   dtsTo?: number;
+  /** copy 段传给 -ss 的位置（ffmpeg 时间轴）：关键帧之后至多 0.5 秒、不超过下一个关键帧间隔的一半，容器的 seek 时间基准和帧表差几十毫秒也不会退回上一个关键帧 */
+  seek?: number;
 }
 
 export interface SmartSegment {
@@ -148,7 +155,9 @@ export function planSmartSegment(t: FrameTable, reqStart: number, reqEnd: number
     parts.push(mk('all', iS, iE));
   } else {
     if (k1.rank > iS) parts.push(mk('head', iS, k1.rank));
-    parts.push(mk('copy', k1.rank, k2.rank, { dtsFrom: k1.dtsPos, dtsTo: k2.dtsPos }));
+    const nk = t.keyRanks.find((r) => r > k1.rank);
+    const gap = nk === undefined ? 2 : t.times[nk] - t.times[k1.rank];
+    parts.push(mk('copy', k1.rank, k2.rank, { dtsFrom: k1.dtsPos, dtsTo: k2.dtsPos, seek: t.times[k1.rank] + Math.min(0.5, gap / 2) }));
     if (iE > k2.rank) parts.push(mk('tail', k2.rank, iE));
   }
   return { reqStart, reqEnd, start: timeAt(iS), end: timeAt(iE), frames: iE - iS, parts };
@@ -329,6 +338,25 @@ async function hasEncoders(ffmpegPath: string): Promise<Set<string>> {
   return set;
 }
 
+/** 两个大小序列是否同步变化（皮尔逊相关 ≥ 0.97；几乎没有起伏时无法区分错位，视为通过） */
+export function sizesCorrelate(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  if (a.length < 3) return true;
+  const mean = (x: number[]) => x.reduce((s, v) => s + v, 0) / x.length;
+  const ma = mean(a);
+  const mb = mean(b);
+  let sab = 0;
+  let saa = 0;
+  let sbb = 0;
+  for (let i = 0; i < a.length; i++) {
+    sab += (a[i] - ma) * (b[i] - mb);
+    saa += (a[i] - ma) ** 2;
+    sbb += (b[i] - mb) ** 2;
+  }
+  if (saa < (0.02 * ma) ** 2 * a.length || sbb < (0.02 * mb) ** 2 * b.length) return true;
+  return sab / Math.sqrt(saa * sbb) >= 0.97;
+}
+
 export interface SmartInfo {
   video: SmartVideoParams;
   audio: SmartAudioParams | null;
@@ -409,6 +437,12 @@ export async function exportSmart(
   let cp = 0;
   const half = t.frameDur / 2;
   const og = t.origin;
+  const debug = !!process.env.CLIPSCRIBE_SMART_DEBUG;
+  let lap = Date.now();
+  const tick = (what: string) => {
+    if (debug) console.error('[smartcut] ' + what + ' ' + (Date.now() - lap) + 'ms');
+    lap = Date.now();
+  };
   try {
     let idx = 0;
     for (const { p } of all) {
@@ -416,14 +450,16 @@ export async function exportSmart(
       const dur = Math.max(p.end - p.start, 0.001);
       const scale = (pct: number) => onProgress?.(Math.min(90, ((doneFrames + (p.frames * pct) / 100) / totalFrames) * 90));
       if (p.kind === 'copy') {
-        // -ss 落在关键帧之后半帧：回退到这个关键帧本身；用包数而不是时间截断，避免 B 帧顺序影响
-        const ss = p.start + og + Math.min(half, 0.02);
+        // -ss 落在这个关键帧之后（见 SmartPart.seek），ffmpeg 会回退到这个关键帧本身；用包数而不是时间截断，避免 B 帧顺序影响
+        const ss = p.seek ?? p.start + og + Math.min(half, 0.02);
         await runFfmpegWithProgress(ffmpegPath, [...base, '-ss', f6(ss), '-i', input, '-map', '0:v:0', '-an', '-sn', '-dn', '-c:v', 'copy', '-frames:v', String(p.frames), '-f', 'mpegts', f], work, dur, scale);
         const got = parseFramecrc(await capture(ffmpegPath, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', f, '-map', '0:v:0', '-c', 'copy', '-f', 'framecrc', '-'], 'stdout'));
         const want = t.packets.slice(p.dtsFrom!, p.dtsTo!);
-        // TS 里是 Annex-B（多了 AUD / 参数集），包大小和源不同，所以只核对包数和首包是关键帧
-        if (got.packets.length !== want.length || !got.packets[0]?.key) {
-          throw new Error(`无损段没有从预期的关键帧开始（包数 ${got.packets.length}/${want.length}）`);
+        // TS 里是 Annex-B（每个包多了 AUD / 起始码，关键帧多了参数集），所以不比大小本身，而是核对：包数一致、首包是关键帧、
+        // 逐包大小序列和源高度相关（从错误的关键帧开始的话，I / P / B 的大小规律会错位）
+        const aligned = sizesCorrelate(got.packets.slice(1).map((g) => g.size), want.slice(1).map((w) => w.size));
+        if (got.packets.length !== want.length || !got.packets[0]?.key || !aligned) {
+          throw new Error(`无损段没有从预期的关键帧开始（包数 ${got.packets.length}/${want.length}，对齐 ${aligned}）`);
         }
         cp += p.frames;
       } else {
@@ -432,6 +468,7 @@ export async function exportSmart(
       }
       doneFrames += p.frames;
       files.push({ file: f, duration: dur });
+      tick(`part ${p.kind} ${p.frames} frames`);
     }
     const list = path.join(work, 'list.txt');
     fs.writeFileSync(list, smartConcatList(files), 'utf8');
@@ -455,6 +492,7 @@ export async function exportSmart(
       total,
       (pct) => onProgress?.(Math.min(99, 90 + pct * 0.09))
     );
+    tick('final mux (concat + audio)');
     const { size } = fs.statSync(partial);
     if (!size) throw new Error('FFmpeg 输出为空');
     await fs.promises.rename(partial, target);

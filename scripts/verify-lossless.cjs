@@ -110,7 +110,7 @@ async function main() {
     await btn('导出').click();
     await dlg.waitFor();
     await dlg.getByRole('radio', { name: 'MP4', exact: true }).click();
-    await slot.getByRole('checkbox').check();
+    await slot.getByRole('checkbox').first().check();
     const planBox = page.getByTestId('lossless-plan');
     await planBox.waitFor({ timeout: 60000 });
     const planText = (await planBox.textContent()).replace(/\s+/g, ' ');
@@ -146,6 +146,42 @@ async function main() {
     assert.ok(Math.abs(first - (100 - alignedStart)) < 0.05, `cue remap ${first} vs ${100 - alignedStart}`);
     log('speedup', { normalMs, losslessMs: llMs, factor: Number((normalMs / Math.max(1, llMs)).toFixed(1)) });
     assert.ok(llMs < normalMs, 'lossless should be faster');
+
+    // 1b) 智能模式：无损开关下的子选项 → 先看到精确切点 → 导出，时长误差 ≤ 1 帧
+    await btn('导出').click();
+    await dlg.waitFor();
+    await dlg.getByRole('radio', { name: 'MP4', exact: true }).click();
+    await slot.getByRole('checkbox').first().check();
+    const smartOpt = page.getByTestId('smart-cut-option');
+    await smartOpt.waitFor();
+    await smartOpt.getByRole('checkbox').check();
+    const smartSummary = page.getByTestId('smart-cut-summary');
+    await smartSummary.waitFor({ timeout: 60000 });
+    const smartPlanText = ((await page.getByTestId('lossless-plan').textContent()) || '').replace(/\s+/g, ' ');
+    log('smartPlanShownBeforeExport', smartPlanText);
+    assert.match(smartPlanText, /精确到帧/);
+    assert.match(smartPlanText, /重编码 \d+ 帧/);
+    assert.match(smartPlanText, /原样拷贝 \d+ 帧/);
+    assert.doesNotMatch(smartPlanText, /入点比所选早/);
+    await page.screenshot({ path: path.join(shots, 'smart-panel.png') });
+    const smartOut = path.join(work, 'smart.mp4');
+    await saveAs(smartOut);
+    const ts = performance.now();
+    await dlg.getByRole('button', { name: '智能无损导出…' }).click();
+    const smartToast = (await page.getByText(/^智能无损导出完成/).first().textContent({ timeout: 600000 })) || '';
+    const smartMs = Math.round(performance.now() - ts);
+    const sm = { ms: smartMs, bytes: fs.statSync(smartOut).size, ...probe(ffmpeg, smartOut) };
+    log('smartExport', sm);
+    log('smartToast', smartToast);
+    const sm2 = /实际 ([\d.]+)–([\d.]+)s/.exec(smartToast);
+    assert.ok(sm2, 'smart toast shows exact cut: ' + smartToast);
+    assert.ok(Math.abs(Number(sm2[1]) - inT) <= 1 / 30 + 0.002, `smart start ${sm2[1]} vs requested ${inT} (≤ 1 frame)`);
+    assert.ok(Math.abs(Number(sm2[2]) - outT) <= 1 / 30 + 0.002, `smart end ${sm2[2]} vs requested ${outT} (≤ 1 frame)`);
+    assert.ok(Math.abs(sm.duration - (outT - inT)) <= 2 / 30 + 0.01, `smart duration ${sm.duration} vs ${outT - inT}`);
+    assert.equal(sm.video, 'h264'); assert.equal(sm.audio, 'aac');
+    assert.ok(fs.existsSync(path.join(work, 'smart.srt')), 'sidecar srt for smart export');
+    log('smartSpeed', { normalMs, losslessMs: llMs, smartMs, smartVsNormal: Number((normalMs / Math.max(1, smartMs)).toFixed(1)) });
+    assert.ok(smartMs < normalMs, 'smart should be faster than a full re-encode');
 
     // 2) 多片段（主进程接口）
     const multiOut = path.join(work, 'multi.mp4');

@@ -350,7 +350,11 @@ async function main() {
         const r = await fn();
         return { ms: Date.now() - t, bytes: r.bytes as number };
       };
-      const smart = await time(async () => exportLossless(FF, p, mk('.mp4'), await planLossless(FF, p, info, { ranges: rg, smart: true })));
+      const smart = await time(async () => {
+        const r = await exportLossless(FF, p, mk('.mp4'), await planLossless(FF, p, info, { ranges: rg, smart: true }));
+        assert.ok(!r.plan.smartFallback, 'speed run fell back: ' + r.plan.smartFallback);
+        return r;
+      });
       const plain = await time(async () => exportLossless(FF, p, mk('.mp4'), await planLossless(FF, p, info, { ranges: rg })));
       const norm = await time(() => renderClip(FF, p, mk('.mp4'), { aspect: 'origin', start: rg[0].start, end: rg[0].end, quality: 'medium' }));
       speed.push({ name: fname, rangeSec: rg[0].end - rg[0].start, smart, plain, normal: norm, smartVsNormal: +(norm.ms / smart.ms).toFixed(1) });
