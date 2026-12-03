@@ -92,13 +92,12 @@ async function main() {
     };
     const saveAs = (file) => app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: f }); }, file);
     const openWith = (file) => app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); }, file);
-    const dlg = page.getByRole('dialog', { name: '导出' });
+    const dlg = page.getByRole('region', { name: '导出' });
     const exportMedia = async (kind, file) => {
       await btn('导出').click();
       await dlg.waitFor();
       if (kind === 'mp3') {
-        await dlg.getByRole('tab', { name: '音频' }).click();
-        await dlg.getByRole('button', { name: /^MP3 \(\.mp3\)/ }).click();
+        await dlg.getByRole('radio', { name: 'MP3', exact: true }).click();
       }
       await saveAs(file);
       await dlg.getByRole('button', { name: kind === 'mp3' ? '导出 MP3…' : '导出 MP4…' }).click();
@@ -112,8 +111,7 @@ async function main() {
     const exportSrt = async (file) => {
       await btn('导出').click();
       await dlg.waitFor();
-      await dlg.getByRole('tab', { name: '文本' }).click();
-      await dlg.getByRole('button', { name: /^SRT 字幕/ }).click();
+      await dlg.getByRole('radio', { name: 'SRT 字幕', exact: true }).click();
       await dlg.getByRole('tab', { name: '跟随剪辑选区' }).click();
       await saveAs(file);
       await dlg.getByRole('button', { name: '导出文稿…' }).click();
@@ -132,7 +130,7 @@ async function main() {
     await h.btn('打开').first().click();
     await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 1);
     await h.waitSummary(/选中 30\.0 秒/);
-    await page.getByRole('tab', { name: /^字幕/ }).click();
+    await page.getByRole('tab', { name: /^字幕(?!样式)/ }).click();
     await h.openWith(srt);
     await h.btn('导入 SRT').click();
     await page.getByText('导入 4 条字幕', { exact: true }).waitFor();
@@ -203,6 +201,7 @@ async function main() {
 
     // 6) 按字幕文字剪：剪掉 FIRST_LINE（1–2s）→ 成片 19s
     const firstRow = page.getByRole('button', { name: 'FIRST_LINE' }).locator('..');
+    await firstRow.hover();
     await firstRow.getByRole('button', { name: '剪掉这句' }).click();
     await h.waitSummary(/成片 19\.0 秒/);
     step('textCut', { chips: await h.chips(), summary: await h.summary() });
@@ -260,7 +259,7 @@ async function main() {
     const reopened = { chips: await h.chips(), summary: await h.summary() };
     assert.deepEqual(reopened.chips, saved.chips);
     assert.equal(reopened.summary, saved.summary);
-    await page.getByRole('tab', { name: /^字幕/ }).click();
+    await page.getByRole('tab', { name: /^字幕(?!样式)/ }).click();
     await page.getByText('FIRST_LINE', { exact: true }).waitFor();
     step('reopen', reopened);
     // 自动保存：再分一刀，1.5s 后写回项目文件

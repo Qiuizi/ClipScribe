@@ -21,6 +21,7 @@ export function SettingsDialog({
   onPickDir,
   onDetectFfmpeg,
   onTestAi,
+  focusSection,
 }: {
   settings: AppSettings;
   onClose: () => void;
@@ -28,6 +29,7 @@ export function SettingsDialog({
   onPickDir: () => Promise<string | null>;
   onDetectFfmpeg: () => Promise<{ path: string; source: string } | null>;
   onTestAi: () => Promise<{ ok: boolean; message: string }>;
+  focusSection?: 'ai' | null;
 }) {
   const [asrEngine, setAsrEngine] = useState(settings.asrEngine);
   const [pythonPath, setPythonPath] = useState(settings.pythonPath);
@@ -41,6 +43,10 @@ export function SettingsDialog({
   const [engine, setEngine] = useState(settings.browserEngine);
   const [aiStatus, setAiStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [ffmpegStatus, setFfmpegStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (focusSection === 'ai') document.getElementById('settings-ai')?.scrollIntoView({ block: 'start' });
+  }, [focusSection]);
 
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
@@ -87,8 +93,8 @@ export function SettingsDialog({
               <Field label="本地模型目录"><Input value={modelPath} onChange={setModelPath} placeholder="包含 model.bin 的文件夹" /></Field>
             </>}
           </section>
-          <section className="space-y-2.5">
-            <h3 className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">AI 模型（OpenAI 兼容接口）</h3>
+          <section id="settings-ai" className="space-y-2.5">
+            <h3 className="text-[12px] font-medium text-fg-subtle">AI 模型（OpenAI 兼容接口）</h3>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="常用接口">
               {AI_PRESETS.map((p) => (
                 <button

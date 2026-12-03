@@ -91,12 +91,13 @@ async function main() {
 
     // 打开一个链接输入框：空状态里直接有；导入过素材后用标题栏「粘贴链接」
     const linkInput = async () => {
-      const empty = page.getByText('把视频或音频拖进来', { exact: true });
-      if (!(await empty.isVisible().catch(() => false))) {
+      let input = page.getByLabel('视频链接').first();
+      if (!(await input.isVisible().catch(() => false))) {
         const pop = page.locator('header').getByRole('button', { name: '粘贴链接' });
         if ((await pop.getAttribute('aria-expanded')) !== 'true') await pop.click();
+        input = page.getByLabel('视频链接').first();
       }
-      return page.getByLabel('视频链接').first();
+      return input;
     };
     // 元素不存在时立即返回空串，不要等默认的 60 秒超时
     const quickText = async (loc) => ((await loc.count().catch(() => 0)) ? ((await loc.first().textContent({ timeout: 1000 }).catch(() => '')) || '') : '');
@@ -206,7 +207,7 @@ async function main() {
         res.selection = { in: inT, out: outT, summary: (await page.getByTestId('timeline-selection-summary').textContent()).trim() };
 
         // 转写
-        await page.getByRole('tab', { name: /^字幕/ }).click();
+        await page.getByRole('tab', { name: /^字幕(?!样式)/ }).click();
         const asrBtn = btn('语音转写');
         res.asrEnabled = await asrBtn.isEnabled().catch(() => false);
         if (res.asrEnabled) {
@@ -222,19 +223,17 @@ async function main() {
           }
           const body = (await page.locator('body').textContent()) || '';
           res.asr = { outcome, ms: Date.now() - ta, cues: Number((body.match(/(\d+)\s*条字幕/) || [])[1] || 0) };
-          const first = page.locator('button.truncate').first();
+          const first = page.locator('[data-testid="cue-text"]').first();
           if (await first.isVisible().catch(() => false)) res.asr.firstCue = ((await first.textContent()) || '').trim().slice(0, 80);
-          if (!res.asr.cues) res.asr.panel = ((await page.locator('aside, [role="tabpanel"]').last().textContent().catch(() => '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+          if (!res.asr.cues) res.asr.panel = ((await page.locator('[data-testid="side-panel"] [role="tabpanel"]').last().textContent().catch(() => '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
         }
         if (n === 1) await page.screenshot({ path: path.join(shots, 'link-imported.png') });
 
         // 导出 SRT（原片全文）
-        const dlg = page.getByRole('dialog', { name: '导出' });
+        const dlg = page.getByRole('region', { name: '导出' });
         await btn('导出').click();
         await dlg.waitFor();
-        await dlg.getByRole('tab', { name: '文本' }).click();
-        // 没有字幕时文本页只有提示，没有格式按钮
-        await dlg.getByRole('button', { name: /^SRT 字幕/ }).click({ timeout: 5000 }).catch(() => {});
+        await dlg.getByRole('radio', { name: 'SRT 字幕', exact: true }).click({ timeout: 5000 }).catch(() => {});
         const srt = path.join(work, 'out ' + n + '.srt');
         await saveAs(srt);
         const exportText = dlg.getByRole('button', { name: '导出文稿…' });
@@ -247,14 +246,14 @@ async function main() {
           res.srt = { bytes: Buffer.byteLength(text), cues: (text.match(/-->/g) || []).length, head: text.slice(0, 160) };
         } else {
           res.srt = { missing: true, reason: (await dlg.textContent().catch(() => '')).slice(0, 200) };
-          await dlg.getByRole('button', { name: '取消', exact: true }).click({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
+          await page.getByRole('tab', { name: '剪辑', exact: true }).click({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
         }
         await dlg.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
 
         // 导出 MP4（选区）
         await btn('导出').click();
         await dlg.waitFor();
-        await dlg.getByRole('tab', { name: '视频' }).click();
+        await dlg.getByRole('radio', { name: 'MP4', exact: true }).click();
         const mp4 = path.join(work, 'out ' + n + '.mp4');
         await saveAs(mp4);
         await dlg.getByRole('button', { name: '导出 MP4…' }).click();

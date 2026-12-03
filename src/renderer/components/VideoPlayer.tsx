@@ -3,7 +3,9 @@
  * 播放头、入点、出点共用一条轨道；滚轮和按钮缩放可见窗口，zoom = 1 时与全片等比例。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Keyboard, Minus, Music, Pause, Play, Plus, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, Keyboard, Music, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import type { Segment } from '@shared/edit';
 import type { MediaInfoDto } from '@shared/ipc';
 import {
   chooseTickStep,
@@ -18,6 +20,19 @@ import {
   zoomToRange,
 } from '@shared/timelineView';
 import { clampClipRange, computeMarkIn, computeMarkOut, MIN_CLIP_SPAN, type PreviewMode } from '../store';
+import {
+  chooseThumbInterval,
+  chooseWaveBuckets,
+  grabFrame,
+  gridTimes,
+  loadFrameAt,
+  loadThumbnailStrip,
+  loadWaveform,
+  nearestThumb,
+  yieldToUi,
+} from '../lib/filmstrip';
+import type { WaveformDto } from '@shared/ipc';
+import { Timeline } from './Timeline';
 import { Button } from './ui';
 
 /** MM:SS.d（或 HH:MM:SS.d）用于播放头与入出点读数 */
@@ -104,7 +119,16 @@ export function VideoPlayer({
   outputSeconds,
   segmentCount,
   seekRequest,
-  editBar,
+  segments = [],
+  selectedSegmentId = null,
+  onSelectSegment,
+  onSplit,
+  onDeleteSegment,
+  onMoveSegment,
+  subtitles = [],
+  filePath = null,
+  pickedCueIndexes = [],
+  editDisabled,
 }: {
   url: string | null;
   poster?: string;
@@ -131,8 +155,17 @@ export function VideoPlayer({
   segmentCount?: number;
   /** 外部要求播放头跳到某处（nonce 变化才执行） */
   seekRequest?: { time: number; nonce: number } | null;
-  /** 时间轴下方的片段条 */
-  editBar?: ReactNode;
+  segments?: Segment[];
+  selectedSegmentId?: string | null;
+  onSelectSegment?: (seg: Segment) => void;
+  onSplit?: () => void;
+  onDeleteSegment?: (id: string) => void;
+  onMoveSegment?: (from: number, to: number) => void;
+  subtitles?: { start: number; end: number; text: string }[];
+  /** 原片或成片的本地路径，交给 window.clipscribe 抽波形和缩略图 */
+  filePath?: string | null;
+  pickedCueIndexes?: number[];
+  editDisabled?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -154,6 +187,14 @@ export function VideoPlayer({
   const [zoom, setZoom] = useState(1);
   const [viewStart, setViewStart] = useState(0);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [timelineHost, setTimelineHost] = useState<HTMLElement | null>(null);
+  const [trackWidth, setTrackWidth] = useState(800);
+  const [scrub, setScrub] = useState<{ time: number; x: number; y: number } | null>(null);
+  const [wave, setWave] = useState<WaveformDto | null>(null);
+  const [thumbs, setThumbs] = useState<{ source: 'api' | 'local'; interval: number; times: number[]; urls: (string | null)[] } | null>(null);
+  const [exactFrame, setExactFrame] = useState<{ time: number; url: string | null } | null>(null);
+  const frameSeq = useRef(0);
+  const draggingPlayhead = useRef(false);
 
   zoomRef.current = zoom;
   viewStartRef.current = viewStart;
@@ -427,20 +468,27 @@ export function VideoPlayer({
     if (wasPlaying) v.pause();
     setPreviewSel(false);
     dragPlayheadRef.current = { pointerId: e.pointerId, wasPlaying };
+    draggingPlayhead.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
-    seekTo(timeFromClientX(e.clientX));
+    const next = timeFromClientX(e.clientX);
+    seekTo(next);
+    setScrub({ time: next, x: e.clientX, y: e.clientY });
   };
 
   const onTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragPlayheadRef.current || dragPlayheadRef.current.pointerId !== e.pointerId) return;
-    seekTo(timeFromClientX(e.clientX));
+    const next = timeFromClientX(e.clientX);
+    seekTo(next);
+    setScrub({ time: next, x: e.clientX, y: e.clientY });
   };
 
   const finishTrackDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragPlayheadRef.current || dragPlayheadRef.current.pointerId !== e.pointerId) return;
     const { wasPlaying } = dragPlayheadRef.current;
     dragPlayheadRef.current = null;
+    draggingPlayhead.current = false;
+    setScrub(null);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     if (wasPlaying && ref.current && !mediaError) void ref.current.play().catch(() => undefined);
   };
@@ -546,6 +594,7 @@ export function VideoPlayer({
   };
 
   const onOverviewPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (!(effectiveDuration > 0) || zoomClamped <= 1.01 || e.button !== 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (!(rect.width > 0)) return;
@@ -601,6 +650,107 @@ export function VideoPlayer({
           segmentCount && segmentCount > 1 ? ` · ${segmentCount} 段` : ''
         }`;
 
+
+  useEffect(() => {
+    setTimelineHost(document.getElementById('timeline-slot'));
+  }, []);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const apply = () => setTrackWidth(el.clientWidth || 800);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [timelineHost, url, mode]);
+
+  const thumbInterval = chooseThumbInterval(span, trackWidth);
+  const waveBuckets = chooseWaveBuckets(trackWidth);
+  const viewBucket = Math.round(visibleStart / Math.max(thumbInterval, 0.5));
+
+  useEffect(() => {
+    setWave(null);
+    setThumbs(null);
+  }, [filePath, url]);
+
+  useEffect(() => {
+    if (!filePath) return;
+    let cancel = false;
+    const timer = window.setTimeout(() => {
+      void loadWaveform(filePath, waveBuckets).then((res) => {
+        if (!cancel) setWave(res);
+      });
+    }, 160);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+  }, [filePath, waveBuckets]);
+
+  useEffect(() => {
+    if (!filePath || !hasVideoTrack || !(effectiveDuration > 0)) return;
+    let cancel = false;
+    const height = 84;
+    const viewEnd = visibleStart + span;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const apiStrip = await loadThumbnailStrip(filePath, thumbInterval, height);
+        if (cancel) return;
+        if (apiStrip) {
+          setThumbs({ source: 'api', interval: thumbInterval, times: apiStrip.times, urls: apiStrip.urls });
+          return;
+        }
+        if (!url) return;
+        const times = gridTimes(effectiveDuration, thumbInterval, visibleStart, viewEnd);
+        setThumbs({ source: 'local', interval: thumbInterval, times, urls: times.map(() => null) });
+        for (let i = 0; i < times.length; i++) {
+          if (cancel) return;
+          const frame = await grabFrame(url, times[i], height);
+          if (cancel) return;
+          setThumbs((cur) => {
+            if (!cur || cur.source !== 'local' || cur.interval !== thumbInterval) return cur;
+            const urls = cur.urls.slice();
+            urls[i] = frame;
+            return { ...cur, urls };
+          });
+          await yieldToUi();
+        }
+      })();
+    }, 180);
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+    // viewBucket 把播放中的微小滚动收成一档，避免每帧重抓
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePath, url, thumbInterval, hasVideoTrack, effectiveDuration, viewBucket, span]);
+
+  const scrubQuant = scrub ? Math.round(scrub.time * 10) / 10 : null;
+  useEffect(() => {
+    if (scrubQuant == null) return;
+    const seq = ++frameSeq.current;
+    const timer = window.setTimeout(() => {
+      void loadFrameAt(filePath ?? null, url, scrubQuant, 90).then((frame) => {
+        if (seq !== frameSeq.current) return;
+        setExactFrame({ time: scrubQuant, url: frame });
+      });
+    }, 70);
+    return () => window.clearTimeout(timer);
+  }, [scrubQuant, filePath, url]);
+
+  const scrubPreview = scrub
+    ? {
+        time: scrub.time,
+        x: scrub.x,
+        y: scrub.y,
+        image:
+          (exactFrame && Math.abs(exactFrame.time - (scrubQuant ?? -1)) < 0.001 ? exactFrame.url : null) ||
+          (thumbs ? nearestThumb(thumbs.times, thumbs.urls, scrub.time) : null),
+      }
+    : null;
+
+
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
       <section className="flex min-h-0 flex-1 flex-col bg-stage">
@@ -612,7 +762,7 @@ export function VideoPlayer({
                 role="tab"
                 aria-selected={mode === 'source'}
                 onClick={() => onModeChange('source')}
-                className={`rounded px-2.5 py-0.5 text-[12px] ${mode === 'source' ? 'bg-surface-3 text-fg' : 'text-fg-subtle'}`}
+                className={`shrink-0 rounded px-2.5 py-0.5 text-[12px] whitespace-nowrap ${mode === 'source' ? 'bg-surface-3 text-fg' : 'text-fg-subtle'}`}
               >
                 原片
               </button>
@@ -624,12 +774,13 @@ export function VideoPlayer({
                 onClick={() => {
                   if (canSwitchToOutput) onModeChange('output');
                 }}
-                className={`rounded px-2.5 py-0.5 text-[12px] disabled:opacity-40 ${mode === 'output' ? 'bg-surface-3 text-fg' : 'text-fg-subtle'}`}
+                className={`shrink-0 rounded px-2.5 py-0.5 text-[12px] whitespace-nowrap disabled:opacity-40 ${mode === 'output' ? 'bg-surface-3 text-fg' : 'text-fg-subtle'}`}
               >
                 上次导出
               </button>
             </div>
-            <div className="ml-auto flex items-center gap-3.5 text-[12px] text-fg-subtle">
+            <div className="ml-auto flex min-w-0 items-center gap-3 text-[12px] whitespace-nowrap text-fg-subtle">
+              {filePath && <span className="max-w-[200px] truncate text-fg-muted">{filePath.split(/[\\/]/).pop()}</span>}
               {media?.videoCodec && media.width > 0 && (
                 <span className="tnum">
                   {media.width}×{media.height}
@@ -687,102 +838,74 @@ export function VideoPlayer({
             <div className="h-full w-full overflow-auto">{emptyState}</div>
           )}
         </div>
-      </section>
 
-      <section className="shrink-0 border-t border-line bg-surface px-4 pt-2.5 pb-3">
-        <div className="flex h-9 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={toggle}
-            disabled={!url || !!mediaError}
-            className="grid h-[34px] w-[34px] place-items-center rounded-full bg-fg text-bg disabled:opacity-35"
-            aria-label={playing ? '暂停' : '播放'}
-            title={playing ? '暂停 (Space)' : '播放 (Space)'}
-          >
-            {playing ? <Pause size={14} aria-hidden /> : <Play size={14} className="ml-0.5" aria-hidden />}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const v = ref.current;
-              if (!v) return;
-              v.muted = !v.muted;
-              setMuted(v.muted);
-            }}
-            disabled={!url}
-            className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40"
-            aria-label="试听静音"
-            title="试听静音（只影响预览，不影响导出音量）"
-          >
-            {muted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
-          </button>
-          <span className="tnum text-[17px] font-medium" data-testid="timeline-time">
-            {fmtTimeDec(time)} <small className="text-[13px] font-normal text-fg-subtle">/ {fmtTimeDec(effectiveDuration)}</small>
-          </span>
-          <div className="ml-auto flex items-center gap-1">
+        <div className="transport">
+          <div className="flex min-w-0 items-center">
+            <span className="timecode" data-testid="timeline-time">
+              {fmtTimeDec(time)}
+              <small>/ {fmtTimeDec(effectiveDuration)}</small>
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             {mode === 'source' ? (
-              <>
-                <Button variant="quiet" disabled={!ready} onClick={() => markIn(time)} title="将播放头设为入点 (I)">
-                  设为入点<span className="kbd">I</span>
-                </Button>
-                <Button variant="quiet" disabled={!ready} onClick={() => markOut(time)} title="将播放头设为出点 (O)">
-                  设为出点<span className="kbd">O</span>
-                </Button>
-                <Button variant="ghost" disabled={!url || !!mediaError || !ready} onClick={toggleSelectionPreview} title="从入点播放到出点">
-                  {previewSelection ? '停止预览' : playRanges && playRanges.length > 1 ? '预览成片' : '预览选区'}
-                </Button>
-              </>
+              <Button variant="secondary" disabled={!ready} onClick={() => markIn(time)} title="将播放头设为入点 (I)">
+                设为入点<span className="kbd">I</span>
+              </Button>
+            ) : null}
+            <button
+              type="button"
+              onClick={toggle}
+              disabled={!url || !!mediaError}
+              className="play-btn"
+              aria-label={playing ? '暂停' : '播放'}
+              title={playing ? '暂停 (Space)' : '播放 (Space)'}
+            >
+              {playing ? (
+                <svg viewBox="0 0 16 16" aria-hidden>
+                  <rect x="3.2" y="2.6" width="3.2" height="10.8" rx="1.1" fill="currentColor" />
+                  <rect x="9.6" y="2.6" width="3.2" height="10.8" rx="1.1" fill="currentColor" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 16 16" aria-hidden>
+                  <path fill="currentColor" d="M5 2.9c0-.7.8-1.2 1.4-.8l7.1 4.4c.6.4.6 1.3 0 1.6l-7.1 4.4c-.6.4-1.4 0-1.4-.8z" />
+                </svg>
+              )}
+            </button>
+            {mode === 'source' ? (
+              <Button variant="secondary" disabled={!ready} onClick={() => markOut(time)} title="将播放头设为出点 (O)">
+                设为出点<span className="kbd">O</span>
+              </Button>
             ) : (
-              <Button variant="quiet" icon={<RotateCcw size={12} aria-hidden />} onClick={() => onModeChange('source')}>
+              <Button variant="secondary" icon={<RotateCcw size={14} aria-hidden />} onClick={() => onModeChange('source')}>
                 切回原片裁剪
               </Button>
             )}
-            <span className="mx-1 h-4 w-px bg-line" />
+          </div>
+          <div className="flex items-center justify-end gap-1">
+            {mode === 'source' ? (
+              <Button variant="ghost" disabled={!url || !!mediaError || !ready} onClick={toggleSelectionPreview} title="从入点播放到出点">
+                {previewSelection ? '停止预览' : playRanges && playRanges.length > 1 ? '预览成片' : '预览选区'}
+              </Button>
+            ) : null}
             <button
               type="button"
-              className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg-muted hover:bg-surface-2 disabled:opacity-40"
-              disabled={!ready || zoomClamped <= 1.01}
-              onClick={() => nudgeZoom(1 / 1.25)}
-              aria-label="缩小时间轴"
-              title="缩小"
-            >
-              <Minus size={14} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="min-w-[46px] px-1 text-center text-[12px] text-fg-muted disabled:opacity-40"
-              disabled={!ready}
-              data-testid="timeline-zoom"
-              title="回到适合窗口"
-              onClick={() => applyView(1, 0)}
-            >
-              {fmtZoom(zoomClamped)}
-            </button>
-            <button
-              type="button"
-              className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg-muted hover:bg-surface-2 disabled:opacity-40"
-              disabled={!ready || zoomClamped >= 64}
-              onClick={() => nudgeZoom(1.25)}
-              aria-label="放大时间轴"
-              title="放大"
-            >
-              <Plus size={14} aria-hidden />
-            </button>
-            <Button
-              variant="ghost"
-              disabled={!ready || mode !== 'source'}
               onClick={() => {
-                const next = zoomToRange(effectiveDuration, safeStart, safeEnd);
-                applyView(next.zoom, next.viewStart);
+                const v = ref.current;
+                if (!v) return;
+                v.muted = !v.muted;
+                setMuted(v.muted);
               }}
-              title="让当前选区充满时间轴"
+              disabled={!url}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+              aria-label="试听静音"
+              title="试听静音（只影响预览，不影响导出音量）"
             >
-              缩放到选区
-            </Button>
+              {muted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
+            </button>
             <div className="relative">
               <button
                 type="button"
-                className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg-muted hover:bg-surface-2"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2"
                 aria-label="快捷键"
                 aria-expanded={keysOpen}
                 onClick={() => setKeysOpen((v) => !v)}
@@ -790,7 +913,7 @@ export function VideoPlayer({
                 <Keyboard size={15} aria-hidden />
               </button>
               {keysOpen && (
-                <div className="absolute right-0 bottom-full z-20 mb-2 w-56 rounded-md border border-line bg-surface p-3 text-[12.5px] shadow-lg">
+                <div className="pop-menu bottom-full right-0 mb-2 w-56 p-3 text-[13px]">
                   <div className="mb-2 font-medium text-fg">快捷键</div>
                   <ul className="space-y-1.5">
                     {SHORTCUTS.map(([key, desc]) => (
@@ -806,180 +929,75 @@ export function VideoPlayer({
           </div>
         </div>
 
-        {zoomClamped > 1.01 && effectiveDuration > 0 && (
-          <div
-            className="relative mt-3 h-1.5 cursor-pointer rounded-full bg-surface-2"
-            aria-label="时间轴滚动"
-            onPointerDown={onOverviewPointerDown}
-            onPointerMove={onOverviewPointerMove}
-            onPointerUp={onOverviewPointerUp}
-            onPointerCancel={onOverviewPointerUp}
-          >
-            {mode === 'source' && (
-              <div
-                className="absolute top-0 bottom-0 rounded-full bg-accent opacity-55"
-                style={{
-                  left: `${(safeStart / effectiveDuration) * 100}%`,
-                  width: `${((safeEnd - safeStart) / effectiveDuration) * 100}%`,
-                }}
-              />
-            )}
-            <div
-              className="absolute top-0 bottom-0 rounded-sm shadow-[inset_0_0_0_1px_var(--line-strong)]"
-              style={{ left: `${(visibleStart / effectiveDuration) * 100}%`, width: `${(span / effectiveDuration) * 100}%` }}
-            />
-          </div>
-        )}
-
-        <div className="relative mt-2 h-[22px]" aria-hidden="true">
-          {ready &&
-            ticks.map((t) => {
-              const left = percentInView(visibleStart, span, t);
-              const major = tickStep >= 1 ? Math.abs(t / tickStep - Math.round(t / tickStep)) < 0.01 : true;
-              if (!major) return null;
-              return (
-                <span key={t} className="tnum absolute top-0 -translate-x-1/2 text-[11px] text-fg-subtle" style={{ left: `${left}%` }}>
-                  {fmtTimeShort(t)}
-                </span>
-              );
-            })}
-        </div>
-
-        <div
-          ref={trackRef}
-          tabIndex={ready ? 0 : -1}
-          role="slider"
-          aria-label="播放时间轴"
-          aria-valuemin={0}
-          aria-valuemax={Number(effectiveDuration.toFixed(2))}
-          aria-valuenow={Number(time.toFixed(2))}
-          data-testid="timeline-track"
-          onPointerDown={onTrackPointerDown}
-          onPointerMove={onTrackPointerMove}
-          onPointerUp={finishTrackDrag}
-          onPointerCancel={finishTrackDrag}
-          onKeyDown={onTrackKeyDown}
-          onWheel={onTrackWheel}
-          className={`track-hatch mt-1 cursor-pointer touch-none focus:outline-none ${ready ? '' : 'is-empty'}`}
-        >
-          {ready &&
-            mode === 'source' &&
-            removed?.map((r) => {
-              const a = percentInView(visibleStart, span, r.start);
-              const b = percentInView(visibleStart, span, r.end);
-              if (b <= 0 || a >= 100) return null;
-              return (
-                <div
-                  key={`${r.start}-${r.end}`}
-                  className="track-cut"
-                  data-testid="timeline-cut"
-                  style={{ left: `${Math.max(0, a)}%`, width: `${Math.min(100, b) - Math.max(0, a)}%` }}
-                  title={`已剪掉 ${fmtTimeDec(r.start)} – ${fmtTimeDec(r.end)}`}
-                />
-              );
-            })}
-          {ready &&
-            mode === 'source' &&
-            splits?.map((t) => {
-              const x = percentInView(visibleStart, span, t);
-              if (x <= 0 || x >= 100) return null;
-              return <span key={t} className="track-split" style={{ left: `${x}%` }} />;
-            })}
-          {ready && mode === 'source' && (
-            <div className="track-sel" style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}>
-              {endPct - startPct > 12 && <span className="track-dur tnum">{outputSeconds !== undefined ? `成片 ${outputSeconds.toFixed(1)}` : selectedDuration.toFixed(1)} 秒</span>}
-            </div>
-          )}
-          {showStartHandle && (
-            <button
-              type="button"
-              role="slider"
-              aria-label="入点"
-              aria-valuemin={0}
-              aria-valuemax={Number(effectiveDuration.toFixed(2))}
-              aria-valuenow={Number(safeStart.toFixed(2))}
-              data-testid="trim-start-handle"
-              onPointerDown={onHandlePointerDown('start')}
-              onPointerMove={onHandlePointerMove('start')}
-              onPointerUp={onHandlePointerUp('start')}
-              onPointerCancel={onHandlePointerUp('start')}
-              onKeyDown={onHandleKeyDown('start')}
-              style={{ left: `${startPct}%` }}
-              title={`入点 ${fmtTimeDec(safeStart)}`}
-              className="trim-handle in z-10"
-            >
-              <span className="trim-pin">{fmtTimeDec(safeStart)}</span>
-            </button>
-          )}
-          {showEndHandle && (
-            <button
-              type="button"
-              role="slider"
-              aria-label="出点"
-              aria-valuemin={0}
-              aria-valuemax={Number(effectiveDuration.toFixed(2))}
-              aria-valuenow={Number(safeEnd.toFixed(2))}
-              data-testid="trim-end-handle"
-              onPointerDown={onHandlePointerDown('end')}
-              onPointerMove={onHandlePointerMove('end')}
-              onPointerUp={onHandlePointerUp('end')}
-              onPointerCancel={onHandlePointerUp('end')}
-              onKeyDown={onHandleKeyDown('end')}
-              style={{ left: `${endPct}%` }}
-              title={`出点 ${fmtTimeDec(safeEnd)}`}
-              className="trim-handle out z-10"
-            >
-              <span className="trim-pin">{fmtTimeDec(safeEnd)}</span>
-            </button>
-          )}
-          {ready && span > 0 && <div data-testid="playhead" className="playhead z-20" style={{ left: `${playPct}%` }} />}
-          {!ready && (
-            <>
-              <span className="ghost-mark" style={{ left: '30%', borderLeftWidth: 2, borderTopWidth: 2 }} />
-              <span className="ghost-mark" style={{ right: '30%', borderRightWidth: 2, borderBottomWidth: 2 }} />
-              导入后，在这条时间轴上拖出要留下的一段
-            </>
-          )}
-        </div>
-
-        {editBar}
-
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-fg-muted">
-          {mode === 'source' && ready && (
-            <>
-              <span>
-                入点 <b className="tnum font-medium text-fg">{fmtTimeDec(safeStart)}</b>
-              </span>
-              <span>
-                出点 <b className="tnum font-medium text-fg">{fmtTimeDec(safeEnd)}</b>
-              </span>
-            </>
-          )}
-          <span data-testid="timeline-selection-summary">{summary}</span>
-          <span className="ml-auto flex gap-3">
-            {mode === 'source' && ready && !showStartHandle && (
-              <button type="button" className="text-fg-muted underline decoration-line-strong underline-offset-3" onClick={() => panTo(safeStart)}>
-                定位入点
-              </button>
-            )}
-            {mode === 'source' && ready && !showEndHandle && (
-              <button type="button" className="text-fg-muted underline decoration-line-strong underline-offset-3" onClick={() => panTo(safeEnd)}>
-                定位出点
-              </button>
-            )}
-            {mode === 'source' && ready && showStartHandle && showEndHandle && (
-              <>
-                <button type="button" className="text-fg-muted underline decoration-line-strong underline-offset-3" onClick={() => panTo(safeStart)}>
-                  定位入点
-                </button>
-                <button type="button" className="text-fg-muted underline decoration-line-strong underline-offset-3" onClick={() => panTo(safeEnd)}>
-                  定位出点
-                </button>
-              </>
-            )}
-          </span>
-        </div>
       </section>
+
+      {timelineHost
+        ? createPortal(
+            <Timeline
+              trackRef={trackRef}
+              ready={ready}
+              mode={mode}
+              duration={effectiveDuration}
+              time={time}
+              zoom={zoomClamped}
+              span={span}
+              visibleStart={visibleStart}
+              safeStart={safeStart}
+              safeEnd={safeEnd}
+              speed={speed}
+              summary={summary}
+              ticks={ticks}
+              tickStep={tickStep}
+              removed={removed ?? []}
+              segments={segments}
+              selectedSegmentId={selectedSegmentId}
+              onSelectSegment={(seg) => onSelectSegment?.(seg)}
+              onSplit={() => onSplit?.()}
+              onDeleteSegment={(id) => onDeleteSegment?.(id)}
+              onMoveSegment={(from, to) => onMoveSegment?.(from, to)}
+              subtitles={subtitles}
+              pickedCueIndexes={pickedCueIndexes}
+              waveform={wave}
+              thumbs={thumbs}
+              trackWidth={trackWidth}
+              hasVideo={hasVideoTrack}
+              scrub={scrubPreview}
+              onTrackPointerDown={onTrackPointerDown}
+              onTrackPointerMove={onTrackPointerMove}
+              onTrackPointerUp={finishTrackDrag}
+              onTrackWheel={onTrackWheel}
+              onTrackKeyDown={onTrackKeyDown}
+              onHandlePointerDown={onHandlePointerDown}
+              onHandlePointerMove={onHandlePointerMove}
+              onHandlePointerUp={onHandlePointerUp}
+              onHandleKeyDown={onHandleKeyDown}
+              showStartHandle={showStartHandle}
+              showEndHandle={showEndHandle}
+              startPct={startPct}
+              endPct={endPct}
+              playPct={playPct}
+              onNudgeZoom={nudgeZoom}
+              onFit={() => applyView(1, 0)}
+              onZoomSelection={() => {
+                const next = zoomToRange(effectiveDuration, safeStart, safeEnd);
+                applyView(next.zoom, next.viewStart);
+              }}
+              onPanTo={panTo}
+              onVideoHover={(event) => {
+                if (!ready) return;
+                setScrub({ time: timeFromClientX(event.clientX), x: event.clientX, y: event.clientY });
+              }}
+              onVideoLeave={() => {
+                if (!draggingPlayhead.current) setScrub(null);
+              }}
+              onOverviewPointerDown={onOverviewPointerDown}
+              onOverviewPointerMove={onOverviewPointerMove}
+              onOverviewPointerUp={onOverviewPointerUp}
+              editDisabled={editDisabled}
+            />,
+            timelineHost,
+          )
+        : null}
     </div>
   );
 }

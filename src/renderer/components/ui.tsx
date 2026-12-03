@@ -41,7 +41,7 @@ export function Button({
       title={title}
       disabled={disabled || loading}
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none transition-transform duration-150 ease-[var(--ease)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100 ${sizes} ${variants[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none transition-colors duration-150 ease-[var(--ease)] disabled:cursor-not-allowed disabled:opacity-45 ${sizes} ${variants[variant]} ${className}`}
     >
       {loading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : icon}
       {children}
@@ -163,7 +163,7 @@ export function Badge({ children, tone = 'neutral' }: { children: ReactNode; ton
     warn: 'bg-surface-3 text-fg-muted',
     danger: 'bg-danger/15 text-danger',
   };
-  return <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-medium whitespace-nowrap ${tones[tone]}`}>{children}</span>;
 }
 
 export function SegmentedControl<T extends string>({
@@ -184,7 +184,7 @@ export function SegmentedControl<T extends string>({
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`inline-flex h-7 items-center gap-1 rounded px-2.5 text-[12.5px] ${
+          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded px-2.5 text-[13px] whitespace-nowrap ${
             value === o.value ? 'bg-surface-3 text-fg' : 'text-fg-subtle'
           }`}
         >
@@ -205,10 +205,10 @@ export function Tabs<T extends string>({
   value: T;
   onChange: (v: T) => void;
   label: string;
-  tabs: { value: T; label: string; count?: number }[];
+  tabs: { value: T; label: string; count?: number; icon?: ReactNode; ariaLabel?: string }[];
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex h-11 shrink-0 items-end gap-0.5 border-b border-line px-2">
+    <div role="tablist" aria-label={label} className="flex h-10 shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-line px-2">
       {tabs.map((tab) => {
         const on = value === tab.value;
         return (
@@ -217,14 +217,16 @@ export function Tabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={on}
+            aria-label={tab.ariaLabel}
             onClick={() => onChange(tab.value)}
-            className={`relative px-3 pb-2.5 pt-3 text-[13.5px] ${on ? 'font-semibold text-fg' : 'text-fg-subtle'}`}
+            className={`relative flex shrink-0 items-center gap-1.5 px-2.5 text-[13px] whitespace-nowrap ${on ? 'font-semibold text-fg' : 'text-fg-subtle'}`}
           >
+            {tab.icon}
             {tab.label}
             {typeof tab.count === 'number' && tab.count > 0 ? (
-              <span className="tnum ml-1.5 text-[11.5px] font-normal text-fg-subtle">{tab.count}</span>
+              <span className="tnum text-[12px] font-normal text-fg-subtle">{tab.count}</span>
             ) : null}
-            {on && <span className="absolute inset-x-3 bottom-[-1px] h-0.5 rounded-t bg-accent" />}
+            {on && <span className="absolute inset-x-2.5 bottom-[-1px] h-0.5 rounded-t bg-accent" />}
           </button>
         );
       })}

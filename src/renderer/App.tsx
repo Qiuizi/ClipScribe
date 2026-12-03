@@ -3,12 +3,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  FileClock,
   FolderOpen,
   Link2,
   Minus,
+  Redo2,
   Settings as SettingsIcon,
   Square,
+  Undo2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -45,21 +46,24 @@ import type {
 } from '@shared/ipc';
 import { LinkField } from './components/UrlBar';
 import { VideoInfoCard } from './components/VideoInfoCard';
-import { fmtTimeDec, VideoPlayer } from './components/VideoPlayer';
+import { VideoPlayer } from './components/VideoPlayer';
 import { ClipPanel } from './components/ClipPanel';
 import { AiPanel, type AiSuggestion } from './components/AiPanel';
-import { SubtitlePanel } from './components/SubtitlePanel';
-import { SegmentStrip } from './components/SegmentStrip';
+import { SubtitlePanel, SubtitleStylePanel } from './components/SubtitlePanel';
 import { CutSuggestionsDialog } from './components/CutSuggestionsDialog';
 import { TASK_STATUS_LABEL, TaskLog } from './components/TaskLog';
 import { SettingsDialog } from './components/SettingsDialog';
-import { ExportDialog } from './components/ExportDialog';
-import { BrandMark, Button, Tabs } from './components/ui';
+import { ExportPanel } from './components/ExportDialog';
+import { SidePanel } from './components/SidePanel';
+import { Inspector } from './components/Inspector';
+import { BrandMark, Button } from './components/ui';
 import { clampClipRange, useApp } from './store';
 
 declare global {
   interface Window {
     api: import('@shared/ipc').DyVideoApi;
+    /** 和 api.media 上的可选方法同一套实现；预览桩里可能没有 */
+    clipscribe?: import('@shared/ipc').ClipscribeGlobal;
   }
 }
 
@@ -85,9 +89,14 @@ export function App() {
   const [dropActive, setDropActive] = useState(false);
   const dragDepth = useRef(0);
   const windowsOverlay = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
-  const [linkOpen, setLinkOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<'clip' | 'sub' | 'ai'>('clip');
+  const [sideTab, setSideTab] = useState<'media' | 'sub' | 'link'>('media');
+  const [inspectorTab, setInspectorTab] = useState<'clip' | 'style' | 'ai' | 'export'>('clip');
+  const [savedRevision, setSavedRevision] = useState(0);
+  const [settingsFocus, setSettingsFocus] = useState<'ai' | null>(null);
+  const [pickedCues, setPickedCues] = useState<number[]>([]);
+  const linkInputRef = useRef<HTMLInputElement>(null);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
 
   const toastTimer = useRef<number | null>(null);
   const openingLocalRef = useRef(false);
@@ -256,6 +265,7 @@ export function App() {
     }
     if (!res.data) return;
     s.setProjectPath(res.data);
+    setSavedRevision(useApp.getState().editRevision);
     void window.api.project.autosave('');
     setAutosaved(null);
     refreshRecent();
@@ -283,6 +293,7 @@ export function App() {
       s.restoreEdit({ segments, clip: { ...useApp.getState().clip, ...p.clip }, subtitles: p.subtitles });
       if (p.subtitleStyle) s.setSubtitleStyle(p.subtitleStyle);
       s.setProjectPath(filePath);
+      setSavedRevision(useApp.getState().editRevision);
       toast('ok', filePath ? '已打开项目：' + path2name(filePath) : '已恢复上次的编辑');
     } finally {
       if (seq === sourceSeqRef.current) {
@@ -430,7 +441,6 @@ export function App() {
         s.replaceSource(res.data.detail, res.data.filePath, url, media);
         clearContext();
         setFallbackDuration(media.duration);
-        setLinkOpen(false);
         s.setInput('');
         toast('ok', `导入完成 ${(res.data.bytes / 1048576).toFixed(1)} MB`);
       } catch (e) {
@@ -544,6 +554,7 @@ export function App() {
 
         s.setOutput(res.data.filePath, url, probed.ok ? probed.data : null);
         s.closeExportDialog();
+        setInspectorTab('clip');
         const sizeStr =
           res.data.bytes >= 1048576
             ? `${(res.data.bytes / 1048576).toFixed(1)} MB`
@@ -592,6 +603,7 @@ export function App() {
         if (!result.ok) throw new Error(result.error);
         if (result.data) {
           s.closeExportDialog();
+          setInspectorTab('clip');
           toast('ok', '已导出至 ' + result.data);
         }
       } catch (error) {
@@ -838,8 +850,6 @@ export function App() {
   const activeMedia = s.previewMode === 'output' ? s.outputMedia : s.media;
   const canExport = !!s.sourcePath || s.subtitles.length > 0;
   const modalOpen = s.settingsOpen || s.exportDialog.open || !!cutSuggestions;
-  const showInspector = !!s.sourcePath || !!s.detail;
-  const fileName = s.sourcePath ? path2name(s.sourcePath) : null;
   const clipRange = clampClipRange(s.clip.start, s.clip.end, sourceDuration);
   const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
   const linkTask = downloading ? s.tasks.find((t) => t.kind === 'download' && t.status === 'running') : undefined;
@@ -855,10 +865,46 @@ export function App() {
     cookies: s.settings?.linkCookies,
     onCookiesChange: (next: LinkCookiesSettings) => void saveLinkCookies(next),
     onPickCookiesFile: () => void pickCookiesFile(),
+    importError: s.error,
   };
+
+  useEffect(() => {
+    if (!projectMenu) return;
+    const onDown = (event: MouseEvent) => {
+      if (projectMenuRef.current && !projectMenuRef.current.contains(event.target as Node)) setProjectMenu(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [projectMenu]);
+
+  const dirty = !!s.sourcePath && (!s.projectPath || s.editRevision !== savedRevision);
+  const aiName = (() => {
+    const url = s.settings?.ai.baseUrl ?? '';
+    if (!s.settings) return '未配置';
+    if (/deepseek/i.test(url)) return 'DeepSeek';
+    if (/openai/i.test(url)) return 'OpenAI';
+    if (/dashscope|aliyuncs/i.test(url)) return '通义千问';
+    if (/moonshot/i.test(url)) return 'Moonshot';
+    if (/11434|ollama/i.test(url)) return 'Ollama';
+    return '自定义';
+  })();
+  const focusLink = () => {
+    setSideTab('link');
+    window.setTimeout(() => linkInputRef.current?.focus(), 0);
+  };
+  const openExport = () => {
+    setInspectorTab('export');
+    openDefaultExportDialog();
+  };
+  const closeExport = () => {
+    s.closeExportDialog();
+    setInspectorTab('clip');
+  };
+  const projectLabel = s.projectPath ? path2name(s.projectPath).replace(/\.clipscribe$/i, '') : '未命名';
 
   return (
     <div
+      data-testid="app-root"
       className="flex h-full flex-col bg-bg"
       onDragEnter={(event) => {
         if (event.dataTransfer.types.includes('application/x-clipscribe-segment')) return;
@@ -879,44 +925,37 @@ export function App() {
       }}
     >
       <header
-        className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-surface pr-2 pl-3.5"
-        style={{ WebkitAppRegion: 'drag', paddingRight: windowsOverlay ? 140 : 8 } as React.CSSProperties}
+        className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-3"
+        style={{ WebkitAppRegion: 'drag', paddingRight: windowsOverlay ? 138 : 8 } as React.CSSProperties}
       >
-        <div className="flex min-w-0 items-center gap-2.5" style={noDrag}>
+        <div className="flex shrink-0 items-center gap-2" style={noDrag}>
           <BrandMark size={20} />
-          <span className="text-[13.5px] font-semibold tracking-tight">ClipScribe</span>
-          {fileName && (
-            <>
-              <span className="h-4 w-px bg-line-strong" />
-              <span className="flex min-w-0 items-baseline gap-2 text-[13px] text-fg-muted">
-                <b className="truncate font-medium text-fg" title={s.sourcePath ?? fileName}>
-                  {fileName}
-                </b>
-                {sourceDuration > 0 && <span className="tnum shrink-0 text-[12px]">{fmtTimeDec(sourceDuration)}</span>}
-              </span>
-            </>
-          )}
+          <span className="text-[13px] font-semibold">ClipScribe</span>
+          <span className="mx-1 h-4 w-px bg-line-strong" />
+          <button type="button" className="grid h-7 w-7 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40" disabled={s.history.past.length === 0} onClick={() => void s.undo()} aria-label="撤销" title="撤销 (Ctrl+Z)">
+            <Undo2 size={15} aria-hidden />
+          </button>
+          <button type="button" className="grid h-7 w-7 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40" disabled={s.history.future.length === 0} onClick={() => void s.redo()} aria-label="重做" title="重做 (Ctrl+Shift+Z)">
+            <Redo2 size={15} aria-hidden />
+          </button>
         </div>
-        <div className="flex-1" />
-        <div className="flex items-center gap-1.5" style={noDrag}>
-          {s.projectPath && (
-            <span className="max-w-[180px] truncate text-[12px] text-fg-subtle" title={s.projectPath} data-testid="project-name">
-              项目 · {path2name(s.projectPath)}
-            </span>
-          )}
-          <div className="relative">
+        <div className="flex min-w-0 flex-1 justify-center" style={noDrag}>
+          <div className="relative" ref={projectMenuRef}>
             <button
               type="button"
-              className="inline-flex h-[30px] items-center gap-1 rounded-md px-2.5 text-[13px] text-fg-muted hover:bg-surface-2 hover:text-fg"
+              className="inline-flex h-7 max-w-[280px] items-center gap-1.5 rounded-md px-2 text-[15px] whitespace-nowrap hover:bg-surface-2"
               aria-expanded={projectMenu}
               aria-haspopup="menu"
+              data-testid={s.projectPath ? 'project-name' : undefined}
               onClick={() => setProjectMenu((v) => !v)}
             >
-              项目
-              <ChevronDown size={13} aria-hidden />
+              <b className="truncate font-semibold">{projectLabel}</b>
+              <span className="shrink-0 text-[13px] font-normal text-fg-subtle">.clipscribe</span>
+              {dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-fg-subtle" title="有未保存的修改" />}
+              <ChevronDown size={14} className="shrink-0 text-fg-subtle" aria-hidden />
             </button>
             {projectMenu && (
-              <div role="menu" className="absolute top-full right-0 z-30 mt-2 w-[220px] rounded-lg border border-line bg-surface p-1 shadow-lg">
+              <div role="menu" className="pop-menu top-full left-1/2 mt-1 w-[280px] -translate-x-1/2">
                 {[
                   ['打开项目…', 'Ctrl+O', () => void openProject(), false],
                   ['保存项目', 'Ctrl+S', () => void saveProject(false), !s.sourcePath],
@@ -928,49 +967,62 @@ export function App() {
                     role="menuitem"
                     disabled={dis as boolean}
                     onClick={fn as () => void}
-                    className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] text-fg hover:bg-surface-2 disabled:opacity-40"
+                    className="flex h-[30px] w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] whitespace-nowrap hover:bg-surface-2 disabled:opacity-40"
                   >
                     {label as string}
-                    <span className="tnum text-[11.5px] text-fg-subtle">{kbd as string}</span>
+                    <span className="tnum ml-auto text-[12px] text-fg-subtle">{kbd as string}</span>
                   </button>
                 ))}
+                <div className="mx-1.5 my-1 h-px bg-line" />
+                <div className="px-2.5 pt-1 pb-0.5 text-[12px] text-fg-subtle">最近项目</div>
+                <div data-testid="recent-projects-menu">
+                  {recentProjects.map((r) => (
+                    <button
+                      key={r.path}
+                      type="button"
+                      role="menuitem"
+                      className="flex h-[30px] w-full items-center truncate rounded-md px-2.5 text-left text-[13px] hover:bg-surface-2"
+                      onClick={() => void openProject(r.path)}
+                    >
+                      {r.name}.{PROJECT_EXT}
+                    </button>
+                  ))}
+                </div>
+                {autosaved && (
+                  <button type="button" role="menuitem" className="flex h-[30px] w-full items-center rounded-md px-2.5 text-left text-[13px] whitespace-nowrap hover:bg-surface-2" onClick={() => void restoreAutosave()}>
+                    恢复上次未保存的编辑
+                  </button>
+                )}
               </div>
             )}
           </div>
-          <div className="relative">
-            <button
-              type="button"
-              className="inline-flex h-[30px] items-center gap-1.5 rounded-md px-2.5 text-[13px] text-fg-muted hover:bg-surface-2 hover:text-fg"
-              aria-expanded={linkOpen}
-              onClick={() => setLinkOpen((v) => !v)}
-            >
-              <Link2 size={15} aria-hidden />
-              粘贴链接
-            </button>
-            {linkOpen && (
-              <div className="absolute top-full right-0 z-30 mt-2 w-[460px] rounded-lg border border-line bg-surface p-3 shadow-lg">
-                <LinkField {...linkFieldProps} autoFocus />
-              </div>
-            )}
-          </div>
-          <Button variant="quiet" disabled={exporting || transcribing} onClick={() => void openLocal()}>
+        </div>
+        <div className="flex shrink-0 items-center gap-1" style={noDrag}>
+          <Button variant="ghost" disabled={exporting || transcribing} onClick={() => void openLocal()} icon={<FolderOpen size={15} aria-hidden />}>
             打开
           </Button>
           <button
             type="button"
-            className="grid h-[30px] w-[30px] place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
+            className="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] whitespace-nowrap text-fg-muted hover:bg-surface-2 hover:text-fg"
+            aria-expanded={sideTab === 'link'}
+            onClick={focusLink}
+          >
+            <Link2 size={15} aria-hidden />
+            粘贴链接
+          </button>
+          <button
+            type="button"
+            className="grid h-7 w-7 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
             aria-label="设置"
-            onClick={() => s.toggleSettings()}
+            title="设置"
+            onClick={() => {
+              setSettingsFocus(null);
+              s.toggleSettings();
+            }}
           >
             <SettingsIcon size={16} aria-hidden />
           </button>
-          <Button
-            variant="primary"
-            disabled={!canExport || exporting}
-            loading={exporting}
-            onClick={() => openDefaultExportDialog()}
-            title={canExport ? '导出视频、音频或文字' : '先导入素材或字幕'}
-          >
+          <Button variant="primary" disabled={!canExport || exporting} loading={exporting} onClick={openExport} title={canExport ? '导出视频、音频或文字' : '先导入素材或字幕'}>
             导出
           </Button>
           {!windowsOverlay && (
@@ -990,7 +1042,7 @@ export function App() {
       </header>
 
       {s.error && (
-        <div className="mx-3 mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border border-danger/35 bg-danger/10 px-3.5 py-2 text-[12.5px]" role="alert">
+        <div className="mx-3 mt-2 flex shrink-0 items-center justify-between gap-3 rounded-lg border border-danger/35 bg-danger/10 px-3.5 py-2 text-[13px]" role="alert">
           <div className="flex min-w-0 items-center gap-2">
             <AlertTriangle size={15} className="shrink-0 text-danger" aria-hidden />
             <span className="truncate text-danger" title={s.error}>
@@ -998,7 +1050,7 @@ export function App() {
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button size="sm" variant="quiet" icon={<FolderOpen size={13} aria-hidden />} onClick={() => void openLocal()}>
+            <Button size="sm" variant="ghost" icon={<FolderOpen size={13} aria-hidden />} onClick={() => void openLocal()}>
               打开本地文件
             </Button>
             <button type="button" onClick={() => s.setError(null)} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label="关闭错误提示">
@@ -1008,7 +1060,65 @@ export function App() {
         </div>
       )}
 
-      <div className={`grid min-h-0 flex-1 ${showInspector ? 'grid-cols-[minmax(0,1fr)_360px]' : 'grid-cols-1'}`}>
+      <div className="grid min-h-0 flex-1 grid-cols-[var(--cs-side-w)_minmax(0,1fr)_var(--cs-inspector-w)]">
+        <SidePanel
+          tab={sideTab}
+          onTab={setSideTab}
+          subtitleCount={s.subtitles.length}
+          onOpenFile={() => void openLocal()}
+          recentProjects={recentProjects}
+          autosaved={autosaved}
+          onOpenProject={(path) => void openProject(path)}
+          onRestore={() => void restoreAutosave()}
+          subtitles={
+            <SubtitlePanel
+              cues={s.subtitles}
+              onCues={s.setSubtitles}
+              style={s.subtitleStyle}
+              onStyle={s.setSubtitleStyle}
+              onPickFile={handlePickSubtitle}
+              onCopy={handleQuickCopy}
+              language={language}
+              setLanguage={setLanguage}
+              onCancel={() => void window.api.asr.cancel()}
+              onGenerate={handleGenerateSubtitles}
+              generating={generating}
+              canGenerate={hasKey && !!s.detail}
+              douyinSource={!!s.detail}
+              hasKey={hasKey}
+              onTranscribe={handleTranscribe}
+              transcribing={transcribing}
+              asrReady={usingFaster ? !!s.settings?.pythonPath && !!s.settings.modelPath : asrReady}
+              hasAudio={!!s.media?.hasAudio && !s.busy}
+              onPolish={handlePolish}
+              polishing={polishing}
+              canPolish={hasKey && s.subtitles.length > 0}
+              asrModels={usingFaster ? [] : asrModels}
+              asrModelName={usingFaster ? 'Faster-Whisper' : asrModelName}
+              onDownloadModel={handleDownloadModel}
+              downloadingModel={downloadingModel}
+              clipStart={clipRange.start}
+              clipEnd={clipRange.end}
+              usingFaster={usingFaster}
+              removed={removed}
+              onCutCues={s.sourcePath ? handleCutCues : undefined}
+              onSuggestCuts={() => void handleSuggestCuts()}
+              suggesting={suggesting}
+              canSuggest={hasKey && s.subtitles.length > 0}
+              onPickedChange={setPickedCues}
+            />
+          }
+          link={
+            <>
+              <LinkField {...linkFieldProps} inputRef={linkInputRef} />
+              {s.detail && (
+                <div className="mt-3">
+                  <VideoInfoCard detail={s.detail} onDownload={handleDownload} downloading={downloading} downloaded={!!s.sourcePath} />
+                </div>
+              )}
+            </>
+          }
+        />
         <VideoPlayer
           url={activeUrl}
           poster={s.detail?.cover}
@@ -1016,6 +1126,7 @@ export function App() {
           canSwitchToOutput={!!s.outputUrl}
           onModeChange={s.setPreviewMode}
           media={activeMedia}
+          filePath={s.previewMode === 'output' ? s.outputPath : s.sourcePath}
           onDuration={(d) => {
             if (s.previewMode !== 'source') return;
             if (!s.media?.duration && d > 0) {
@@ -1036,190 +1147,97 @@ export function App() {
           splits={splitPoints}
           outputSeconds={outputSeconds}
           segmentCount={multiSegment ? editRanges.length : undefined}
-          editBar={
-            s.sourcePath && s.previewMode === 'source' ? (
-              <SegmentStrip
-                segments={s.segments}
-                selectedId={s.selectedSegmentId}
-                onSelect={handleSelectSegment}
-                onSplit={handleSplit}
-                onDelete={s.deleteSegment}
-                onMove={s.moveSegment}
-                onUndo={() => void s.undo()}
-                onRedo={() => void s.redo()}
-                canUndo={s.history.past.length > 0}
-                canRedo={s.history.future.length > 0}
-                disabled={exporting}
-              />
-            ) : null
-          }
+          segments={s.segments}
+          selectedSegmentId={s.selectedSegmentId}
+          onSelectSegment={handleSelectSegment}
+          onSplit={handleSplit}
+          onDeleteSegment={s.deleteSegment}
+          onMoveSegment={s.moveSegment}
+          subtitles={s.subtitles}
+          pickedCueIndexes={pickedCues}
+          editDisabled={exporting}
           emptyState={
-            <div className="flex h-full flex-col items-center justify-center px-8 py-6">
-              <div className="quote-frame w-full max-w-[860px] px-16 py-14 text-center">
-                <h1 className="text-[30px] leading-tight font-semibold tracking-tight">把视频或音频拖进来</h1>
-                <p className="mx-auto mt-3 max-w-[40em] text-[15px] leading-relaxed text-fg-muted">
-                  选出要留下的一段，导出成视频、音频或文字。剪辑和语音转写都在这台电脑上完成。
-                </p>
-                <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                  <Button variant="primary" className="h-10 px-4 text-[14px]" disabled={exporting || transcribing} onClick={() => void openLocal()}>
-                    打开音视频文件
-                  </Button>
-                  <span className="text-[13px] text-fg-subtle">或</span>
-                  <div className="w-[440px] max-w-full text-left">
-                    <LinkField {...linkFieldProps} />
-                  </div>
-                </div>
-              </div>
-              <ol className="mt-8 grid w-full max-w-[860px] grid-cols-3 border-t border-line text-left">
-                {[
-                  ['1', '导入', '拖进窗口、打开文件，或粘贴 B站、YouTube、抖音等视频链接'],
-                  ['2', '选段', '在下方时间轴拖动两端手柄，或在播放头处按 I / O'],
-                  ['3', '导出', '点右上角「导出」，选视频、音频或文字'],
-                ].map(([n, title, desc], index) => (
-                  <li key={n} className={`pt-4 pr-6 ${index > 0 ? 'border-l border-line pl-6' : ''}`}>
-                    <span className="tnum text-[13px] font-semibold text-accent">{n}</span>
-                    <h3 className="ml-2 inline text-[15px] font-semibold">{title}</h3>
-                    <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">{desc}</p>
-                  </li>
-                ))}
-              </ol>
-              {(recentProjects.length > 0 || autosaved) && (
-                <div className="mt-6 w-full max-w-[860px] text-left" data-testid="recent-projects">
-                  <div className="mb-2 flex items-center gap-1.5 text-[12px] text-fg-subtle">
-                    <FileClock size={13} aria-hidden />
-                    最近项目
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {autosaved && (
-                      <button
-                        type="button"
-                        className="rounded-md border border-accent-line px-3 py-1.5 text-[12.5px] text-fg hover:bg-surface-2"
-                        onClick={() => void restoreAutosave()}
-                        title={'自动保存于 ' + new Date(autosaved.savedAt).toLocaleString()}
-                      >
-                        恢复上次未保存的编辑
-                      </button>
-                    )}
-                    {recentProjects.map((r) => (
-                      <button
-                        key={r.path}
-                        type="button"
-                        className="max-w-[260px] truncate rounded-md border border-line px-3 py-1.5 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg"
-                        title={r.path}
-                        onClick={() => void openProject(r.path)}
-                      >
-                        {r.name}.{PROJECT_EXT}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <p className="mt-7 text-[12px] text-fg-subtle">
-                <span>
-                  <b className="mr-1.5 font-medium text-fg-muted">视频</b>MP4 MOV M4V WebM MKV AVI
-                </span>
-                <span className="ml-4">
-                  <b className="mr-1.5 font-medium text-fg-muted">音频</b>MP3 M4A WAV FLAC OGG Opus AAC WMA AIFF
-                </span>
-                <span className="ml-4">
-                  <b className="mr-1.5 font-medium text-fg-muted">字幕</b>SRT
-                </span>
-              </p>
+            <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+              <h1 className="text-[28px] leading-tight font-semibold tracking-tight">把视频或音频拖进来</h1>
+              <p className="mt-3 max-w-[36em] text-[15px] leading-relaxed text-fg-muted">选出要留下的一段，导出成视频、音频或文字。剪辑和语音转写都在这台电脑上完成。</p>
             </div>
           }
         />
-
-        {showInspector && (
-          <aside className="flex min-h-0 flex-col border-l border-line bg-surface">
-            <Tabs
-              label="侧栏"
-              value={inspectorTab}
-              onChange={setInspectorTab}
-              tabs={[
-                { value: 'clip', label: '剪辑' },
-                { value: 'sub', label: '字幕', count: s.subtitles.length },
-                { value: 'ai', label: 'AI 助手' },
-              ]}
+        <Inspector
+          tab={inspectorTab}
+          onTab={(tab) => {
+            setInspectorTab(tab);
+            if (tab === 'export') openDefaultExportDialog();
+            else s.closeExportDialog();
+          }}
+          clip={
+            <ClipPanel
+              clip={s.clip}
+              onChange={s.setClip}
+              duration={sourceDuration}
+              hasMedia={!!s.sourcePath && !s.busy}
+              hasVideoTrack={!!s.media?.videoCodec}
+              segments={s.segments}
+              selectedId={s.selectedSegmentId}
+              onMove={s.moveSegment}
+              onDelete={s.deleteSegment}
             />
-            <div className={inspectorTab === 'clip' ? 'min-h-0 flex-1 overflow-hidden' : 'hidden'}>
-              <ClipPanel
-                clip={s.clip}
-                onChange={s.setClip}
-                duration={sourceDuration}
-                hasMedia={!!s.sourcePath && !s.busy}
-                hasVideoTrack={!!s.media?.videoCodec}
-              />
-            </div>
-            <div className={inspectorTab === 'sub' ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'hidden'}>
-              <SubtitlePanel
-                cues={s.subtitles}
-                onCues={s.setSubtitles}
-                style={s.subtitleStyle}
-                onStyle={s.setSubtitleStyle}
-                onPickFile={handlePickSubtitle}
-                onCopy={handleQuickCopy}
-                language={language}
-                setLanguage={setLanguage}
-                onCancel={() => void window.api.asr.cancel()}
-                onGenerate={handleGenerateSubtitles}
-                generating={generating}
-                canGenerate={hasKey && !!s.detail}
-                douyinSource={!!s.detail}
-                hasKey={hasKey}
-                onTranscribe={handleTranscribe}
-                transcribing={transcribing}
-                asrReady={usingFaster ? !!s.settings?.pythonPath && !!s.settings.modelPath : asrReady}
-                hasAudio={!!s.media?.hasAudio && !s.busy}
-                onPolish={handlePolish}
-                polishing={polishing}
-                canPolish={hasKey && s.subtitles.length > 0}
-                asrModels={usingFaster ? [] : asrModels}
-                asrModelName={usingFaster ? 'Faster-Whisper' : asrModelName}
-                onDownloadModel={handleDownloadModel}
-                downloadingModel={downloadingModel}
-                clipStart={clipRange.start}
-                clipEnd={clipRange.end}
-                usingFaster={usingFaster}
-                removed={removed}
-                onCutCues={s.sourcePath ? handleCutCues : undefined}
-                onSuggestCuts={() => void handleSuggestCuts()}
-                suggesting={suggesting}
-                canSuggest={hasKey && s.subtitles.length > 0}
-              />
-            </div>
-            <div className={inspectorTab === 'ai' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
-              {s.detail && (
-                <VideoInfoCard detail={s.detail} onDownload={handleDownload} downloading={downloading} downloaded={!!s.sourcePath} />
-              )}
-              <AiPanel
-                detail={s.detail ? { desc: s.detail.desc, author: s.detail.author, awemeId: s.detail.awemeId } : null}
-                onGenerate={handleGenerate}
-                generating={generating}
-                result={aiResult}
-                onChat={handleChat}
-                chatMessages={chatMessages}
-                chatInput={chatInput}
-                onChatInput={setChatInput}
-                chatLoading={chatLoading}
-                hasKey={hasKey}
-                onOpenSettings={() => s.toggleSettings()}
-              />
-            </div>
-          </aside>
-        )}
+          }
+          style={<SubtitleStylePanel style={s.subtitleStyle} onStyle={s.setSubtitleStyle} />}
+          ai={
+            <AiPanel
+              detail={s.detail ? { desc: s.detail.desc, author: s.detail.author, awemeId: s.detail.awemeId } : null}
+              onGenerate={handleGenerate}
+              generating={generating}
+              result={aiResult}
+              onChat={handleChat}
+              chatMessages={chatMessages}
+              chatInput={chatInput}
+              onChatInput={setChatInput}
+              chatLoading={chatLoading}
+              hasKey={hasKey}
+              onOpenSettings={() => {
+                setSettingsFocus('ai');
+                if (!s.settingsOpen) s.toggleSettings();
+              }}
+            />
+          }
+          exportPanel={
+            <ExportPanel
+              open={s.exportDialog.open && inspectorTab === 'export'}
+              initialTab={s.exportDialog.tab}
+              initialTextFormat={s.exportDialog.textFormat}
+              onClose={closeExport}
+              sourcePath={s.sourcePath}
+              media={s.media}
+              duration={sourceDuration}
+              clip={s.clip}
+              ranges={multiSegment ? editRanges : undefined}
+              subtitles={s.subtitles}
+              exporting={exporting}
+              outputDir={s.settings?.outputDir}
+              onChangeDir={() => {
+                void (async () => {
+                  const dir = await window.api.settings.pickOutputDir();
+                  if (!dir) return;
+                  s.setSettings(await window.api.settings.set({ outputDir: dir }));
+                })();
+              }}
+              onExportMedia={handleExportMedia}
+              onExportText={handleExportText}
+            />
+          }
+        />
       </div>
+      <div id="timeline-slot" className="h-[312px] shrink-0" />
 
-      <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-line bg-bg px-3.5 text-[12px] text-fg-subtle">
+      <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-line bg-surface px-3 text-[12px] text-fg-subtle">
         <div data-testid="bottom-task-bar" className="flex min-w-0 flex-1 items-center gap-2">
           {latestTask ? (
             <>
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  latestTask.status === 'failed' || latestTask.status === 'cancelled'
-                    ? 'bg-danger'
-                    : latestTask.status === 'success'
-                      ? 'bg-ok'
-                      : 'bg-accent'
+                  latestTask.status === 'failed' || latestTask.status === 'cancelled' ? 'bg-danger' : latestTask.status === 'success' ? 'bg-ok' : 'bg-accent'
                 }`}
               />
               <span className="truncate" title={latestTask.message}>
@@ -1227,7 +1245,7 @@ export function App() {
               </span>
               {latestTask.status === 'running' && latestTask.progressKnown && (
                 <>
-                  <span className="h-1 w-24 overflow-hidden rounded-full bg-surface-3">
+                  <span className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-surface-2">
                     <span className="block h-full bg-accent" style={{ width: `${Math.max(0, Math.min(100, latestTask.progress))}%` }} />
                   </span>
                   <span className="tnum shrink-0">{Math.round(latestTask.progress)}%</span>
@@ -1238,13 +1256,22 @@ export function App() {
             <span>就绪</span>
           )}
         </div>
-        {!showInspector && !usingFaster && !asrReady && <span>本地转写模型未下载，载入素材后可在「字幕」页下载</span>}
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-fg-muted hover:text-fg"
+          onClick={() => {
+            setSettingsFocus('ai');
+            if (!s.settingsOpen) s.toggleSettings();
+          }}
+        >
+          AI 模型 {aiName}（{s.settings?.ai.model || '未命名'}）
+        </button>
         <div className="relative shrink-0">
-          <button type="button" className="text-fg-muted" onClick={() => setTaskOpen((v) => !v)} aria-expanded={taskOpen}>
+          <button type="button" className="whitespace-nowrap text-fg-muted" onClick={() => setTaskOpen((v) => !v)} aria-expanded={taskOpen}>
             任务 <span className="tnum">{s.tasks.length}</span>
           </button>
           {taskOpen && (
-            <div className="absolute right-0 bottom-full z-30 mb-2 max-h-80 w-80 overflow-y-auto rounded-lg border border-line bg-surface shadow-lg">
+            <div className="pop-menu right-0 bottom-full mb-2 max-h-80 w-80 overflow-y-auto">
               <TaskLog />
             </div>
           )}
@@ -1253,20 +1280,16 @@ export function App() {
 
       {dropActive && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/55">
-          <div className="quote-frame bg-surface px-16 py-8 text-center">
+          <div className="rounded-lg bg-surface px-16 py-8 text-center shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="text-[16px] font-semibold">松开即可导入</div>
-            <p className="mt-1 text-[12.5px] text-fg-subtle">本地视频、音频，或视频链接</p>
+            <p className="mt-1 text-[13px] text-fg-subtle">本地视频、音频，或视频链接</p>
           </div>
         </div>
       )}
 
       {s.toast && (
         <div className="pointer-events-none fixed top-16 left-1/2 z-50 -translate-x-1/2">
-          <div
-            className={`fade-up flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] ${
-              s.toast.kind === 'ok' ? 'border-ok/30 bg-ok/10 text-ok' : 'border-danger/30 bg-danger/10 text-danger'
-            }`}
-          >
+          <div className={`fade-up flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] ${s.toast.kind === 'ok' ? 'border-ok/30 bg-ok/10 text-ok' : 'border-danger/30 bg-danger/10 text-danger'}`}>
             {s.toast.kind === 'ok' ? <CheckCircle2 size={15} aria-hidden /> : <XCircle size={15} aria-hidden />}
             {s.toast.text}
           </div>
@@ -1285,25 +1308,10 @@ export function App() {
         />
       )}
 
-      <ExportDialog
-        open={s.exportDialog.open}
-        initialTab={s.exportDialog.tab}
-        initialTextFormat={s.exportDialog.textFormat}
-        onClose={() => s.closeExportDialog()}
-        sourcePath={s.sourcePath}
-        media={s.media}
-        duration={sourceDuration}
-        clip={s.clip}
-        ranges={multiSegment ? editRanges : undefined}
-        subtitles={s.subtitles}
-        exporting={exporting}
-        onExportMedia={handleExportMedia}
-        onExportText={handleExportText}
-      />
-
       {s.settingsOpen && s.settings && (
         <SettingsDialog
           settings={s.settings}
+          focusSection={settingsFocus}
           onClose={() => s.toggleSettings()}
           onSave={async (patch: Partial<AppSettings>) => {
             const next = await window.api.settings.set(patch);
@@ -1322,7 +1330,7 @@ export function App() {
   );
 }
 
-/** 从路径中取文件名 */
+
 function path2name(p: string): string {
   const parts = p.split(/[\\/]/);
   return parts[parts.length - 1] ?? p;
