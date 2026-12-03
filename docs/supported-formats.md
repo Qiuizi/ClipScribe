@@ -21,6 +21,10 @@
 
 Chromium 播不了的素材（AVI、FLV、WMV、TS、H.265 等）会在导入时先转成 360p H.264 + AAC 的小文件用于预览，缓存在 `userData/cache/proxy`（上限 2 GB，按最近使用清理）。转写、导出和无损导出始终使用原文件。
 
+## 智能模式（切点精确到帧）
+
+无损导出的子选项。H.264（Baseline / Main / High）和 H.265（Main），8-bit 4:2:0，容器 mp4 / m4v / mov / mkv，一条音轨，非 open-GOP：只重编码入点到下一个关键帧、上一个关键帧到出点，中间 `-c copy`，音频整段重编码一次。其余（WebM、AVI、FLV、10-bit、HDR、多音轨、open-GOP 或关键帧间隔过长）自动用普通无损并在面板里说明原因。实测结果见 README 的「智能模式」一节。
+
 ## 无损快速导出
 
 - 视频：入点贴到前一个关键帧（`-c copy`），出点保持所选位置；多个片段逐段拷贝后用 concat 拼接。输出容器与原片一致（MP4→MP4、MKV→MKV、MOV→MOV、WebM→WebM、AVI→AVI、FLV→FLV）。

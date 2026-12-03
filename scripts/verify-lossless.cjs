@@ -168,7 +168,7 @@ async function main() {
     await saveAs(smartOut);
     const ts = performance.now();
     await dlg.getByRole('button', { name: '智能无损导出…' }).click();
-    const smartToast = (await page.getByText(/^智能无损导出完成/).first().textContent({ timeout: 600000 })) || '';
+    const smartToast = (await page.getByText(/^智能无损导出完成（/).first().textContent({ timeout: 600000 })) || '';
     const smartMs = Math.round(performance.now() - ts);
     const sm = { ms: smartMs, bytes: fs.statSync(smartOut).size, ...probe(ffmpeg, smartOut) };
     log('smartExport', sm);
