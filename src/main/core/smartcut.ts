@@ -184,6 +184,8 @@ export interface SmartVideoParams {
   cabac: boolean;
   /** mp4 / mov 样本条目的 fourcc，如 avc1、hvc1 */
   tag?: string;
+  /** 手机竖拍的显示旋转（逆时针度数，来自 displaymatrix；0 = 没有）。重编码段按存储方向编码，最后在封装时写回 */
+  rotation: number;
 }
 
 export interface SmartAudioParams {
@@ -193,6 +195,8 @@ export interface SmartAudioParams {
   channels: number;
   bitrate: number;
   streams: number;
+  /** 第一个音频包的时间（秒，容器时间轴）。有些手机的音频比视频晚几百毫秒才开始 */
+  start: number;
 }
 
 const CHANNELS: Record<string, number> = { mono: 1, stereo: 2, '2.1': 3, '3.0': 3, '4.0': 4, quad: 4, '5.0': 5, '5.1': 6, '6.1': 7, '7.1': 8 };
@@ -207,7 +211,7 @@ export function parseAudioInfo(stderr: string): SmartAudioParams | null {
   const ch = /Hz,\s*([^,]+),/.exec(l)?.[1].trim() ?? '';
   const br = /(\d+) kb\/s/.exec(l);
   const channels = CHANNELS[ch.replace(/\(.*\)/, '')] ?? (/(\d+) channels/.exec(ch)?.[1] ? Number(/(\d+) channels/.exec(ch)![1]) : 0);
-  return { codec, encoder: AUDIO_ENCODERS[codec] ?? '', sampleRate: sr ? Number(sr[1]) : 0, channels, bitrate: br ? Number(br[1]) * 1000 : 0, streams: lines.length };
+  return { codec, encoder: AUDIO_ENCODERS[codec] ?? '', sampleRate: sr ? Number(sr[1]) : 0, channels, bitrate: br ? Number(br[1]) * 1000 : 0, streams: lines.length, start: 0 };
 }
 
 export function parseVideoInfo(stderr: string, sps: string): { params?: SmartVideoParams; reason?: string } {
@@ -262,8 +266,13 @@ export function parseVideoInfo(stderr: string, sps: string): { params?: SmartVid
   }
   if (!Number.isFinite(level) || level <= 0) return { reason: '读不出源的 level' };
   const tag = /\(([\w]{4}) \/ 0x[0-9a-fA-F]+\)/.exec(line)?.[1];
+  // displaymatrix 写在视频流下面（"displaymatrix: rotation of -90.00 degrees"），取视频流之后的第一条
+  const after = stderr.slice(stderr.indexOf(line) + line.length);
+  const nextStream = after.search(/\n\s*Stream #\d+:\d+/);
+  const rotM = /displaymatrix: rotation of (-?\d+(?:\.\d+)?) degrees/.exec(nextStream >= 0 ? after.slice(0, nextStream) : after);
+  const rotation = rotM ? Math.round(Number(rotM[1])) : 0;
   return {
-    params: { codec, profile: profileName.replace('constrained baseline', 'baseline'), level: Math.round(level * 10) / 10, pixFmt: pixFmt === 'yuvj420p' ? 'yuvj420p' : 'yuv420p', width: Number(m[6]), height: Number(m[7]), fps, bitrate: br ? Number(br[1]) * 1000 : 0, range, space, primaries, trc, refs, reorder: Math.min(reorder, 3), cabac, tag },
+    params: { codec, profile: profileName.replace('constrained baseline', 'baseline'), level: Math.round(level * 10) / 10, pixFmt: pixFmt === 'yuvj420p' ? 'yuvj420p' : 'yuv420p', width: Number(m[6]), height: Number(m[7]), fps, bitrate: br ? Number(br[1]) * 1000 : 0, range, space, primaries, trc, refs, reorder: Math.min(reorder, 3), cabac, tag, rotation },
   };
 }
 
@@ -373,6 +382,14 @@ export async function probeSmart(ffmpegPath: string, inputPath: string): Promise
   if (!v.params) return { reason: `${v.reason}，已用普通无损（入点贴到前一个关键帧）。` };
   const audio = parseAudioInfo(head);
   if (audio) {
+    try {
+      const a0 = parseFramecrc((await capture(ffmpegPath, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-i', inputPath, '-map', '0:a:0', '-c', 'copy', '-frames:a', '1', '-f', 'framecrc', '-'], 'stdout', 30_000)));
+      if (a0.packets.length) audio.start = Math.max(0, a0.packets[0].pts);
+    } catch {
+      /* 读不到就按 0 算 */
+    }
+  }
+  if (audio) {
     if (audio.streams > 1) return { reason: '源文件有多条音轨，智能模式只处理一条，已用普通无损（入点贴到前一个关键帧）。' };
     if (!audio.encoder) return { reason: `音频编码 ${audio.codec} 无法无缝重编，已用普通无损（入点贴到前一个关键帧）。` };
     if (!audio.sampleRate || !audio.channels) return { reason: '读不出音频参数，已用普通无损（入点贴到前一个关键帧）。' };
@@ -391,8 +408,13 @@ export async function probeSmart(ffmpegPath: string, inputPath: string): Promise
 
 const f6 = (x: number) => x.toFixed(6);
 
-export function audioFilter(segs: { start: number; end: number }[], ss0: number): string {
-  const trims = segs.map((s, i) => `[1:a:0]atrim=start=${f6(Math.max(0, s.start - ss0))}:end=${f6(Math.max(0, s.end - ss0))},asetpts=PTS-STARTPTS[a${i}]`);
+export function audioFilter(segs: { start: number; end: number }[], ss0: number, audioStart = 0): string {
+  // 区间起点早于音频的第一个包时（手机常见：音频晚几百毫秒才开始），asetpts 会把音频提前到 0，和视频错开；补一段静音把它推回原位
+  const trims = segs.map((s, i) => {
+    const late = audioStart - s.start;
+    const delay = late > 0.0005 ? `,adelay=${Math.round(late * 1000)}:all=1` : '';
+    return `[1:a:0]atrim=start=${f6(Math.max(0, s.start - ss0))}:end=${f6(Math.max(0, s.end - ss0))},asetpts=PTS-STARTPTS${delay}[a${i}]`;
+  });
   if (segs.length === 1) return trims[0].replace(/\[a0\]$/, '[aout]');
   return trims.join(';') + ';' + segs.map((_, i) => `[a${i}]`).join('') + `concat=n=${segs.length}:v=0:a=1[aout]`;
 }
@@ -463,7 +485,7 @@ export async function exportSmart(
         }
         cp += p.frames;
       } else {
-        await runFfmpegWithProgress(ffmpegPath, [...base, '-ss', f6(Math.max(0, p.start + og - half)), '-i', input, '-map', '0:v:0', '-an', '-sn', '-dn', '-fps_mode', 'passthrough', '-frames:v', String(p.frames), ...enc, '-f', 'mpegts', f], work, dur, scale);
+        await runFfmpegWithProgress(ffmpegPath, [...base, '-noautorotate', '-ss', f6(Math.max(0, p.start + og - half)), '-i', input, '-map', '0:v:0', '-an', '-sn', '-dn', '-fps_mode', 'passthrough', '-enc_time_base:v', '1/90000', '-frames:v', String(p.frames), ...enc, '-f', 'mpegts', f], work, dur, scale);
         re += p.frames;
       }
       doneFrames += p.frames;
@@ -477,7 +499,7 @@ export async function exportSmart(
     const audioArgs = a
       ? [
           '-ss', f6(ss0), '-i', input,
-          '-filter_complex', audioFilter(segments.map((s) => ({ start: s.start + og, end: s.end + og })), ss0),
+          '-filter_complex', audioFilter(segments.map((s) => ({ start: s.start + og, end: s.end + og })), ss0, a.start),
           '-map', '0:v:0', '-map', '[aout]',
           '-c:a', a.encoder, '-ar', String(a.sampleRate), '-ac', String(a.channels), ...(a.encoder.startsWith('pcm') || a.encoder === 'flac' ? [] : ['-b:a', String(Math.max(a.bitrate || 0, 96_000))]),
         ]
@@ -487,7 +509,7 @@ export async function exportSmart(
     const total = segments.reduce((s, x) => s + (x.end - x.start), 0);
     await runFfmpegWithProgress(
       ffmpegPath,
-      [...base, '-f', 'concat', '-safe', '0', '-i', list, ...audioArgs, '-c:v', 'copy', ...tag, '-sn', '-dn', ...flags, '-f', formatName, partial],
+      [...base, ...(info.video.rotation ? ['-display_rotation:v:0', String(info.video.rotation)] : []), '-f', 'concat', '-safe', '0', '-i', list, ...audioArgs, '-c:v', 'copy', ...tag, '-sn', '-dn', ...flags, '-f', formatName, partial],
       work,
       total,
       (pct) => onProgress?.(Math.min(99, 90 + pct * 0.09))

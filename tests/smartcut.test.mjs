@@ -145,6 +145,20 @@ test('audio is cut on the exact frame boundaries in one filter graph (no per-seg
   assert.ok(g.includes('concat=n=2:v=0:a=1[aout]') && g.includes('[a0][a1]') && g.includes('start=12.000000:end=14.000000'));
 });
 
+test('audio that starts after the cut-in is pushed back with silence so it stays in sync', () => {
+  // 音频 1.2 秒才开始，区间从 0.5 秒起：补 700 ms 静音；区间起点在音频之后则不动
+  assert.equal(audioFilter([{ start: 0.5, end: 4 }], 0, 1.2), '[1:a:0]atrim=start=0.500000:end=4.000000,asetpts=PTS-STARTPTS,adelay=700:all=1[aout]');
+  assert.equal(audioFilter([{ start: 2, end: 4 }], 0, 1.2), '[1:a:0]atrim=start=2.000000:end=4.000000,asetpts=PTS-STARTPTS[aout]');
+});
+
+test('parseVideoInfo reads the phone display rotation of the video stream only', () => {
+  const head = H264 + '\n    Metadata:\n      handler_name    : VideoHandle\n    Side data:\n      displaymatrix: rotation of -90.00 degrees\n  Stream #0:1[0x2](und): Audio: aac (LC), 44100 Hz, stereo, fltp, 128 kb/s';
+  assert.equal(parseVideoInfo(head, SPS264).params.rotation, -90);
+  assert.equal(parseVideoInfo(H264, SPS264).params.rotation, 0);
+  const audioOnlyMatrix = H264 + '\n  Stream #0:1: Audio: aac, 44100 Hz, stereo\n    Side data:\n      displaymatrix: rotation of 90.00 degrees';
+  assert.equal(parseVideoInfo(audioOnlyMatrix, SPS264).params.rotation, 0);
+});
+
 test('smart concat list carries exact durations and escapes paths', () => {
   const t = smartConcatList([{ file: "C:\\tmp\\it's\\a.ts", duration: 1.5 }, { file: 'C:\\tmp\\b.ts', duration: 0.033333 }]);
   assert.equal(t, "file 'C:/tmp/it'\\''s/a.ts'\nduration 1.500000\nfile 'C:/tmp/b.ts'\nduration 0.033333\n");
