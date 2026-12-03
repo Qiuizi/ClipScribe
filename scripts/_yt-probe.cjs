@@ -1,0 +1,12 @@
+const {spawn}=require('child_process');const path=require('path');const fs=require('fs');const os=require('os');
+const out=fs.mkdtempSync(path.join(os.tmpdir(),'cs-yt-'));const tmp=path.join(out,'.t');fs.mkdirSync(tmp);
+const exe=path.resolve('release/win-unpacked/resources/yt-dlp/yt-dlp.exe');const node=path.resolve('release/win-unpacked/ClipScribe.exe');
+const ff=path.resolve('release/win-unpacked/resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
+const url=process.argv[2];
+const args=['--ignore-config','--no-playlist','--newline','--no-colors','--progress','--encoding','utf-8','--socket-timeout','20','--retries','3','--ffmpeg-location',ff,'--paths','home:'+out,'--paths','temp:'+tmp,'--output','%(title).60s [%(id)s].%(ext)s','--windows-filenames','--no-mtime','--format','bv*+ba/b','--format-sort','res:1080,vcodec:h264,acodec:aac','--merge-output-format','mp4','--progress-template','download:CSPROG %(progress.downloaded_bytes)s/%(progress.total_bytes)s/%(progress.total_bytes_estimate)s/%(progress.speed)s','--progress-template','postprocess:CSPOST %(progress.postprocessor)s','--print','before_dl:CSMETA %(extractor_key)s\t%(id)s','--print','after_move:CSFILE %(filepath)s','--js-runtimes','node:'+node,'-v','--',url];
+const t0=Date.now();const ts=()=>((Date.now()-t0)/1000).toFixed(1);
+const c=spawn(exe,args,{windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8',PYTHONUTF8:'1',PYTHONUNBUFFERED:'1',ELECTRON_RUN_AS_NODE:'1'}});
+let n=0;c.stdout.on('data',d=>{for(const l of d.toString().split(/\r?\n/).filter(Boolean))console.log(ts(),'OUT',l.slice(0,160))});
+c.stderr.on('data',d=>{for(const l of d.toString().split(/\r?\n/).filter(Boolean)){if(/CSPROG/.test(l)&&(n++%20))continue;console.log(ts(),'ERR',l.slice(0,200))}});
+c.on('exit',code=>console.log(ts(),'EXIT',code));c.on('close',code=>{console.log(ts(),'CLOSE',code);fs.rmSync(out,{recursive:true,force:true});});
+setTimeout(()=>{console.log('TIMEOUT kill');spawn('taskkill',['/pid',String(c.pid),'/T','/F']);},240000);

@@ -109,6 +109,7 @@ async function main() {
     // 无损导出：勾选开关 → 先看到实际切点
     await btn('导出').click();
     await dlg.waitFor();
+    await dlg.getByRole('radio', { name: 'MP4', exact: true }).click();
     await slot.getByRole('checkbox').check();
     const planBox = page.getByTestId('lossless-plan');
     await planBox.waitFor({ timeout: 60000 });
@@ -125,7 +126,7 @@ async function main() {
     const llMs = Math.round(performance.now() - tl);
     const ll = { ms: llMs, bytes: fs.statSync(llOut).size, ...probe(ffmpeg, llOut) };
     log('losslessExport', ll);
-    const toast = (await page.getByText(/^无损导出完成/).first().textContent()) || '';
+    const toast = (await page.getByText(/^无损导出完成.*实际/).first().textContent({ timeout: 15000 })) || '';
     log('toast', toast);
     assert.equal(ll.video, 'h264'); assert.equal(ll.audio, 'aac');
     const m = /实际 ([\d.]+)–([\d.]+)s/.exec(toast);

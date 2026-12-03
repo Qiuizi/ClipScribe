@@ -106,7 +106,7 @@ function LosslessExportSlot({
           ? '只对视频导出和纯音频素材的导出有效。'
           : blockedReason
             ? blockedReason
-            : '切点会贴到前一个关键帧，画面不重新编码，保持原来的格式。'}
+            : '切点会贴到前一个关键帧，画面不重新编码，保持原来的格式；淡入淡出和字幕烧录不会应用（字幕另存为 SRT）。'}
       </p>
       {active && error && <p className="mt-1 text-[12px] text-danger">{error}</p>}
       {active && plan && !plan.supported && <p className="mt-1 text-[12px] text-danger">{plan.reason}</p>}
@@ -205,7 +205,7 @@ export function ExportPanel({
 
   const losslessOk = typeof window !== 'undefined' && typeof window.api?.media?.exportLossless === 'function'
     && !isText(format) && (format === 'mp4' ? hasVideo : !media?.videoCodec && hasAudio)
-    && speed === 1 && clip.aspect === 'origin' && volume === 1 && !(clip.fadeIn ?? 0) && !(clip.fadeOut ?? 0);
+    && speed === 1 && clip.aspect === 'origin' && volume === 1;
   const useLossless = lossless && losslessOk;
   const exportLabel = useLossless ? '无损导出…' :
     format === 'mp4' ? '导出 MP4…' : format === 'mp3' ? '导出 MP3…' : format === 'm4a' ? '导出 M4A…' : format === 'wav' ? '导出 WAV…' : '导出文稿…';
@@ -333,8 +333,8 @@ export function ExportPanel({
         <LosslessExportSlot
           applicable={!isText(format) && (format === 'mp4' ? hasVideo : !!sourcePath && !media?.videoCodec && hasAudio)}
           blockedReason={
-            speed !== 1 || clip.aspect !== 'origin' || volume !== 1 || (clip.fadeIn ?? 0) > 0 || (clip.fadeOut ?? 0) > 0
-              ? '已设置倍速、画幅、音量或淡入淡出，这些必须重新编码，无损模式不可用。'
+            speed !== 1 || clip.aspect !== 'origin' || volume !== 1
+              ? '已设置倍速、画幅或音量，这些必须重新编码，无损模式不可用。'
               : null
           }
           enabled={lossless}
