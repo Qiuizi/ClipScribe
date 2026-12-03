@@ -1,3 +1,4 @@
+import type { LinkPlatform } from './mediaLink.js';
 /**
  * IPC 契约 —— 主进程与渲染进程共享的类型定义
  */
@@ -101,9 +102,9 @@ export interface LinkImportDto {
   bytes: number;
   media: MediaInfoDto;
   title: string;
-  platform: 'douyin' | 'bilibili' | 'youtube' | 'other';
+  platform: LinkPlatform;
   /** 实际走的下载通道 */
-  via: 'yt-dlp' | 'douyin';
+  via: 'yt-dlp' | 'douyin' | 'kuaishou';
   /** 走内置抖音通路时附带作品信息 */
   detail: VideoDetailDto | null;
 }
@@ -129,6 +130,21 @@ export interface ApiOk<T> {
   data: T;
 }
 export type ApiResult<T> = ApiOk<T> | ApiError;
+
+/** 波形峰值，见 src/main/core/waveform.ts */
+export interface WaveformDto {
+  /** 0..1，长度等于请求的桶数 */
+  peaks: number[];
+  /** 秒 */
+  duration: number;
+}
+
+export interface ThumbnailsDto {
+  /** 每张缩略图的时间（秒） */
+  times: number[];
+  /** 和 times 一一对应的 media://thumb/<令牌> 地址，可直接放进 <img src> */
+  urls: string[];
+}
 
 export interface DyVideoApi {
   settings: {
@@ -165,6 +181,10 @@ export interface DyVideoApi {
       opts?: { qualityIndex?: number }
     ): Promise<ApiResult<{ filePath: string; bytes: number; media: MediaInfoDto }>>;
     probe(filePath: string): Promise<ApiResult<MediaInfoDto>>;
+    /** 同 window.clipscribe.getWaveform */
+    getWaveform?(filePath: string, buckets: number): Promise<WaveformDto | null>;
+    getThumbnails?(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
+    getFrameAt?(filePath: string, timeSec: number, height: number): Promise<string | null>;
     /** 执行剪辑渲染 */
     render(
       inputPath: string,
@@ -302,6 +322,9 @@ export const IPC = {
   linkCancel: 'link:cancel',
   linkPickCookies: 'link:pickCookies',
   mediaProbe: 'media:probe',
+  mediaWaveform: 'media:waveform',
+  mediaThumbnails: 'media:thumbnails',
+  mediaFrameAt: 'media:frameAt',
   mediaRender: 'media:render',
   mediaExportMedia: 'media:exportMedia',
   mediaPlayableUrl: 'media:playableUrl',
@@ -328,3 +351,10 @@ export const IPC = {
   evtDownloadProgress: 'evt:downloadProgress',
   evtRenderProgress: 'evt:renderProgress',
 } as const;
+
+/** window.clipscribe：给渲染进程用的小工具集，失败一律返回 null，不抛错 */
+export interface ClipscribeGlobal {
+  getWaveform(filePath: string, buckets: number): Promise<WaveformDto | null>;
+  getThumbnails(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
+  getFrameAt(filePath: string, timeSec: number, height: number): Promise<string | null>;
+}

@@ -3,8 +3,13 @@
  * 只做纯字符串处理，主进程和渲染进程都能用，也方便单测。
  */
 import { extractLink as extractDouyinLink, isDouyinHost } from './douyinLink.js';
+import { allPlatformHosts, platformInfoByHost, platformInfoById } from './platforms.js';
 
-export type LinkPlatform = 'douyin' | 'bilibili' | 'youtube' | 'other';
+/** 平台 id，和 platforms.json 一一对应（单测会检查）；other 表示 yt-dlp 可能支持的其他网站 */
+export type LinkPlatform =
+  | 'douyin' | 'bilibili' | 'kuaishou' | 'xiaohongshu' | 'ixigua' | 'weibo' | 'zhihu' | 'tencent' | 'iqiyi' | 'youku'
+  | 'youtube' | 'tiktok' | 'twitter' | 'instagram' | 'facebook' | 'vimeo' | 'twitch' | 'reddit' | 'dailymotion'
+  | 'other';
 
 export interface MediaLink {
   /** 规范化后的完整地址（https://...） */
@@ -13,34 +18,23 @@ export interface MediaLink {
   platform: LinkPlatform;
 }
 
-const PLATFORM_LABEL: Record<LinkPlatform, string> = {
-  douyin: '抖音',
-  bilibili: '哔哩哔哩',
-  youtube: 'YouTube',
-  other: '网页视频',
-};
-
 export function platformLabel(p: LinkPlatform): string {
-  return PLATFORM_LABEL[p];
-}
-
-function hostIs(host: string, domain: string): boolean {
-  return host === domain || host.endsWith('.' + domain);
+  return p === 'other' ? '网页视频' : platformInfoById(p)?.name ?? '网页视频';
 }
 
 export function platformOf(host: string): LinkPlatform {
   const h = host.toLowerCase();
   if (isDouyinHost(h)) return 'douyin';
-  if (hostIs(h, 'bilibili.com') || hostIs(h, 'b23.tv') || hostIs(h, 'bili2233.cn')) return 'bilibili';
-  if (hostIs(h, 'youtube.com') || hostIs(h, 'youtu.be') || hostIs(h, 'youtube-nocookie.com')) return 'youtube';
-  return 'other';
+  return (platformInfoByHost(h)?.id as LinkPlatform | undefined) ?? 'other';
 }
 
 /** 分享文案里链接后面常跟的中文标点和括号，都不属于链接 */
 const STOP = '\\s"\'<>`，。！？、；：（）【】《》「」『』“”‘’…';
 const URL_RE = new RegExp(`https?:\\/\\/[^${STOP}]+`, 'gi');
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, (c) => '\\' + c);
+/** 不带 https:// 的链接（如 b23.tv/xxx、v.kuaishou.com/xxx）：域名取自 platforms.json */
 const BARE_RE = new RegExp(
-  `(?:^|[^\\w.@/-])((?:[\\w-]+\\.)*(?:b23\\.tv|bilibili\\.com|youtu\\.be|youtube\\.com|douyin\\.com|iesdouyin\\.com)\\/[^${STOP}]*)`,
+  `(?:^|[^\\w.@/-])((?:[\\w-]+\\.)*(?:${[...allPlatformHosts(), 'douyin.com', 'iesdouyin.com'].map(escapeRe).join('|')})\\/[^${STOP}]*)`,
   'i'
 );
 const TRAILING = /[.,;:!?)\]}'"*~]+$/;
@@ -122,14 +116,15 @@ export function parseYtDlpProgress(line: string): YtDlpProgress | null {
   };
 }
 
-export type LinkErrorKind = 'login' | 'region' | 'unsupported' | 'unavailable' | 'format' | 'network' | 'unknown';
+export type LinkErrorKind = 'login' | 'region' | 'unsupported' | 'unavailable' | 'format' | 'network' | 'blocked' | 'unknown';
 
 const RULES: [LinkErrorKind, RegExp][] = [
   ['region', /available in your (?:country|region|location)|geo[ -]?restrict|geo[ -]?block|区域|地区限制|仅限.{0,6}地区/i],
-  ['login', /sign in to confirm|log ?in (?:required|to|with)|login required|requires? (?:a )?(?:login|authentication|cookies)|use --cookies|cookies-from-browser|fresh cookies|members?[- ]only|private video|this video is private|registered users|premium|大会员|需要登录|付费|account cookies|not a bot/i],
+  ['login', /sign in to confirm|log ?in (?:required|to|with)|login required|requires? (?:a )?(?:login|authentication|cookies)|cookies \(not necessarily logged in\) are needed|account authentication is required|only works when logged[- ]in|logged[- ]in|use --cookies|cookies-from-browser|fresh cookies|members?[- ]only|private video|this video is private|registered users|premium|大会员|需要登录|付费|account cookies|not a bot/i],
+  ['blocked', /server reported error -6004|captcha|verif(?:y|ication) (?:required|failed)|风控|too many requests|http error 429|rate[- ]?limit|http error 403: forbidden/i],
   ['unsupported', /unsupported url|is not a valid url|no suitable extractor|not a video/i],
   ['unavailable', /video unavailable|has been removed|does not exist|no longer available|deleted|http error 404|not found|已删除|不存在|已失效/i],
-  ['format', /requested format is not available|no video formats found|only images are available|no formats/i],
+  ['format', /requested format is not available|no video formats found|only images are available|no formats|can't find any video|no video found|no video could be found/i],
   ['network', /unable to download (?:webpage|api|json)|timed? ?out|getaddrinfo|name resolution|failed to resolve|connection (?:refused|reset|aborted)|network is unreachable|winerror 100\d\d|ssl|certificate|proxy|unable to connect|errno|remote end closed/i],
 ];
 
@@ -139,6 +134,7 @@ const ERROR_TEXT: Record<LinkErrorKind, string> = {
   unsupported: '不支持这个链接：没有找到可下载的视频。请确认是视频页面的链接（直播、图文和合集页不支持）。',
   unavailable: '视频不存在或已被删除、设为私密。',
   format: '这个链接没有可下载的视频流（可能是图文、直播或需要会员的清晰度）。',
+  blocked: '网站拒绝了这次请求（风控、验证码或请求太频繁）。请稍后再试，或导入浏览器 cookies 后重试。',
   network: '网络连接失败，打不开这个网站。请检查网络，部分境外网站可能需要代理。',
   unknown: '下载失败。',
 };
@@ -151,11 +147,17 @@ export function lastYtDlpError(stderr: string): string {
   return pick.replace(/^ERROR:\s*/i, '').slice(0, 300);
 }
 
-export function classifyYtDlpError(stderr: string): { kind: LinkErrorKind; message: string; detail: string } {
+/** 带平台名的中文提示：【Instagram】这个视频需要登录…；平台自己的限制说明（platforms.json 的 note）附在登录和无视频流两类错误后 */
+export function classifyYtDlpError(stderr: string, platform?: LinkPlatform): { kind: LinkErrorKind; message: string; detail: string } {
   const detail = lastYtDlpError(stderr);
   const haystack = detail || stderr || '';
+  const info = platform && platform !== 'other' ? platformInfoById(platform) : null;
+  const prefix = info ? '【' + info.name + '】' : '';
   for (const [kind, re] of RULES) {
-    if (re.test(haystack)) return { kind, message: ERROR_TEXT[kind], detail };
+    if (re.test(haystack)) {
+      const extra = info && (kind === 'login' || kind === 'format') && info.note ? ' ' + info.note : '';
+      return { kind, message: prefix + ERROR_TEXT[kind] + extra, detail };
+    }
   }
-  return { kind: 'unknown', message: ERROR_TEXT.unknown + (detail ? '（' + detail + '）' : ''), detail };
+  return { kind: 'unknown', message: prefix + ERROR_TEXT.unknown + (detail ? '（' + detail + '）' : ''), detail };
 }

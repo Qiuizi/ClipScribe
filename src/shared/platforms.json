@@ -1,0 +1,243 @@
+{
+  "updated": "2026-12-03",
+  "ytDlpVersion": "2026.11.23",
+  "statusText": {
+    "verified": "已实测",
+    "experimental": "实验性",
+    "login": "需要登录",
+    "unsupported": "暂不支持"
+  },
+  "platforms": [
+    {
+      "id": "douyin",
+      "name": "抖音",
+      "region": "cn",
+      "hosts": [
+        "douyin.com",
+        "iesdouyin.com"
+      ],
+      "via": "douyin",
+      "status": "verified",
+      "note": "走内置浏览器解析 + 分块下载，解析较慢（通常 1–3 分钟）。"
+    },
+    {
+      "id": "bilibili",
+      "name": "哔哩哔哩",
+      "region": "cn",
+      "hosts": [
+        "bilibili.com",
+        "b23.tv",
+        "bili2233.cn"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "大会员、付费内容需要登录。"
+    },
+    {
+      "id": "kuaishou",
+      "name": "快手",
+      "region": "cn",
+      "hosts": [
+        "kuaishou.com",
+        "kuaishou.cn",
+        "chenzhongtech.com",
+        "gifshow.com"
+      ],
+      "via": "kuaishou",
+      "status": "verified",
+      "note": "读分享页里的视频地址，不需要登录，实测 1080p，几秒下完。支持 v.kuaishou.com 短链和 kuaishou.com/short-video 链接。"
+    },
+    {
+      "id": "xiaohongshu",
+      "name": "小红书",
+      "region": "cn",
+      "hosts": [
+        "xiaohongshu.com",
+        "xhslink.com"
+      ],
+      "via": "yt-dlp",
+      "status": "login",
+      "note": "匿名访问被小红书拒绝（错误 300031），需要带 xsec_token 的完整分享链接，并导入已登录的 cookies；图文笔记没有视频。尚未用带登录的 cookies 实测。"
+    },
+    {
+      "id": "ixigua",
+      "name": "西瓜视频",
+      "region": "cn",
+      "hosts": [
+        "ixigua.com"
+      ],
+      "via": "yt-dlp",
+      "status": "login",
+      "note": "西瓜视频要求带 cookies，实测匿名下载会提示需要 cookies；请从浏览器读取 cookies 或导入 cookies.txt。尚未用 cookies 实测。"
+    },
+    {
+      "id": "weibo",
+      "name": "微博",
+      "region": "cn",
+      "hosts": [
+        "weibo.com",
+        "weibo.cn",
+        "t.cn"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "公开视频可直接下载（实测 weibo.com/tv/show 链接）。"
+    },
+    {
+      "id": "zhihu",
+      "name": "知乎",
+      "region": "cn",
+      "hosts": [
+        "zhihu.com"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "知乎视频（zvideo，实测）。"
+    },
+    {
+      "id": "tencent",
+      "name": "腾讯视频",
+      "region": "cn",
+      "hosts": [
+        "v.qq.com",
+        "m.v.qq.com",
+        "video.qq.com",
+        "wetv.vip"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "只支持公开的预告、花絮等短片（实测 v.qq.com/x/page 链接）；会员正片有加密，不支持。"
+    },
+    {
+      "id": "iqiyi",
+      "name": "爱奇艺",
+      "region": "cn",
+      "hosts": [
+        "iqiyi.com",
+        "iq.com"
+      ],
+      "via": "yt-dlp",
+      "status": "unsupported",
+      "note": "yt-dlp 目前读不出爱奇艺的视频流（实测三条公开预告都失败）；会员内容有加密，不支持。"
+    },
+    {
+      "id": "youku",
+      "name": "优酷",
+      "region": "cn",
+      "hosts": [
+        "youku.com"
+      ],
+      "via": "yt-dlp",
+      "status": "unsupported",
+      "note": "优酷返回风控错误（-6004），匿名无法下载；会员内容有加密，不支持。"
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "region": "global",
+      "hosts": [
+        "youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "部分视频要求登录验证，可导入 cookies。部分地区需要代理。"
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok",
+      "region": "global",
+      "hosts": [
+        "tiktok.com"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "公开视频（实测）；部分地区需要代理。"
+    },
+    {
+      "id": "twitter",
+      "name": "X / Twitter",
+      "region": "global",
+      "hosts": [
+        "x.com",
+        "twitter.com",
+        "t.co"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "公开帖子里的视频（实测 x.com 链接）；敏感内容需要登录。"
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "region": "global",
+      "hosts": [
+        "instagram.com",
+        "instagr.am"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "公开 Reels / 视频可用（实测一条公开 Reel）；很多内容要求登录，需导入 cookies。"
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "region": "global",
+      "hosts": [
+        "facebook.com",
+        "fb.watch",
+        "fb.com"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "公开页面的视频可用（实测官方页面视频）；个人动态和私密内容需要登录。"
+    },
+    {
+      "id": "vimeo",
+      "name": "Vimeo",
+      "region": "global",
+      "hosts": [
+        "vimeo.com"
+      ],
+      "via": "yt-dlp",
+      "status": "login",
+      "note": "Vimeo 网页端现在要求登录（实测匿名失败），请导入 cookies。尚未用 cookies 实测。"
+    },
+    {
+      "id": "twitch",
+      "name": "Twitch",
+      "region": "global",
+      "hosts": [
+        "twitch.tv"
+      ],
+      "via": "yt-dlp",
+      "status": "verified",
+      "note": "支持剪辑（clips，实测）和往期直播回放（VOD，未实测）。"
+    },
+    {
+      "id": "reddit",
+      "name": "Reddit",
+      "region": "global",
+      "hosts": [
+        "reddit.com",
+        "redd.it"
+      ],
+      "via": "yt-dlp",
+      "status": "login",
+      "note": "Reddit 要求登录才能读取视频（实测匿名失败），请导入 cookies。尚未用 cookies 实测。"
+    },
+    {
+      "id": "dailymotion",
+      "name": "Dailymotion",
+      "region": "global",
+      "hosts": [
+        "dailymotion.com",
+        "dai.ly"
+      ],
+      "via": "yt-dlp",
+      "status": "experimental",
+      "note": "yt-dlp 能解析公开视频，但实测下载一条 87 秒的视频时 8 分钟没有完成（网络线路问题），稳定性未知。"
+    }
+  ]
+}

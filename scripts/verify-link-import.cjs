@@ -3,7 +3,7 @@
  * 需要联网。下载的视频和导出文件放在临时目录，结束后删除（--keep 保留）。
  *
  * 用法：
- *   node scripts/verify-link-import.cjs [--out <截图目录>] [--keep] [--cancel <链接>] [--bad <链接>] <链接> [<链接> ...]
+ *   node scripts/verify-link-import.cjs [--out <截图目录>] [--unpacked <win-unpacked 目录>] [--keep] [--cancel <链接>] [--bad <链接>] <链接> [<链接> ...]
  * 每条链接单独报告成功或失败原因，不会因为一条失败就中断。
  */
 const fs = require('node:fs');
@@ -28,11 +28,12 @@ function probe(ffmpeg, file) {
 
 function args() {
   const a = process.argv.slice(2);
-  const o = { urls: [], out: null, keep: false, cancel: null, bad: [] };
+  const o = { urls: [], out: null, keep: false, cancel: null, bad: [], unpacked: null };
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--out') o.out = a[++i];
     else if (a[i] === '--keep') o.keep = true;
     else if (a[i] === '--cancel') o.cancel = a[++i];
+    else if (a[i] === '--unpacked') o.unpacked = a[++i];
     else if (a[i] === '--bad') o.bad.push(a[++i]);
     else o.urls.push(a[i]);
   }
@@ -45,8 +46,9 @@ async function main() {
   const shots = path.resolve(opt.out || path.join(root, '.verify', 'link-import'));
   fs.mkdirSync(shots, { recursive: true });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clipscribe-link-'));
-  const exe = path.join(root, 'release/win-unpacked/ClipScribe.exe');
-  const ffmpeg = path.join(root, 'release/win-unpacked/resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
+  const unpacked = path.resolve(opt.unpacked || path.join(root, 'release/win-unpacked'));
+  const exe = path.join(unpacked, 'ClipScribe.exe');
+  const ffmpeg = path.join(unpacked, 'resources/app.asar.unpacked/resources/ffmpeg/ffmpeg.exe');
   const profile = path.join(work, 'profile');
   fs.mkdirSync(profile, { recursive: true });
   // 输出目录指向临时目录：下载的视频也会放在这里，结束一起删掉
@@ -58,7 +60,7 @@ async function main() {
   }
   const reportFile = path.join(shots, 'report.json');
   const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2), 'utf8');
-  const report = { exe, ytdlp: path.join(root, 'release/win-unpacked/resources/yt-dlp/yt-dlp.exe'), results: [] };
+  const report = { exe, ytdlp: path.join(unpacked, 'resources/yt-dlp/yt-dlp.exe'), results: [] };
   report.ytdlpExists = fs.existsSync(report.ytdlp);
 
   const appLog = path.join(shots, 'app.log');

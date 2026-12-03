@@ -35,6 +35,9 @@ import { autosaveFile, isProjectPath, listRecent, readProjectText, rememberRecen
 import { PROJECT_EXT } from '../shared/project.js';
 import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
+import { KuaishouError, resolveKuaishou } from './core/kuaishou.js';
+import { getWaveform } from './core/waveform.js';
+import { ThumbnailService } from './core/thumbnails.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
 
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
@@ -77,6 +80,18 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow: BrowserWindow | null = null;
+
+/** 缩略图和单帧缓存：userData/cache/thumbs，上限 300 MB，LRU 清理 */
+let thumbService: ThumbnailService | undefined;
+function thumbs(): ThumbnailService {
+  if (!thumbService) {
+    thumbService = new ThumbnailService(path.join(app.getPath('userData'), 'cache', 'thumbs'));
+    fs.mkdirSync(thumbService.cacheDir, { recursive: true });
+    thumbService.cleanTemp();
+    thumbService.prune();
+  }
+  return thumbService;
+}
 
 /** 浏览器会话（懒加载，按需在 Electron 内置 Chromium 与系统 Chrome 之间选择） */
 let sessionPromise: Promise<ElectronBrowserSession | ChromeBrowserSession> | null = null;
@@ -272,11 +287,56 @@ function linkDir(): string {
  * 统一的链接导入：先交给 yt-dlp；抖音链接如果 yt-dlp 失败（常见原因是要新鲜 cookies），
  * 再走原来的内置抖音通路。
  */
+/** 快手：yt-dlp 没有快手提取器，读分享页里的视频地址，再用分块下载 */
+async function importKuaishou(url: string, ffPath: string, signal: AbortSignal): Promise<LinkImportDto> {
+  const task = taskManager.create('download', '正在解析快手链接', { progressKnown: false, stage: '正在解析' });
+  try {
+    let video;
+    try {
+      video = await resolveKuaishou(url, signal);
+    } catch (e) {
+      signal.throwIfAborted();
+      if (e instanceof KuaishouError) throw new Error('【快手】' + e.message);
+      throw e;
+    }
+    const safe = video.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || '快手视频';
+    const filePath = path.join(linkDir(), safe + ' [' + video.photoId + '].mp4');
+    taskManager.progress(task.id, 0, '正在下载', { progressKnown: false, stage: '正在下载' });
+    const r = await downloadMultiSource(video.candidates, filePath, {
+      signal,
+      label: '快手',
+      referer: 'https://www.kuaishou.com/',
+      stallMs: 60_000,
+      onStage: (msg) => taskManager.progress(task.id, 0, msg, { progressKnown: false, stage: '正在下载' }),
+      onProgress: (p) => {
+        const pct = Math.min(99, p.percent);
+        taskManager.progress(task.id, pct, `正在下载 ${pct.toFixed(0)}% · ${formatBytes(p.received)} / ${formatBytes(p.total)}`, { progressKnown: true, stage: '正在下载' });
+      },
+    });
+    taskManager.progress(task.id, 0, '准备预览', { progressKnown: false, stage: '准备预览' });
+    mediaLibrary.add(r.filePath);
+    const media = await probeMedia(ffPath, r.filePath);
+    taskManager.succeed(task.id, `下载完成 ${formatBytes(r.bytes)}`);
+    return { filePath: r.filePath, bytes: r.bytes, media, title: video.title, platform: 'kuaishou', via: 'kuaishou', detail: null };
+  } catch (e) {
+    if (signal.aborted) {
+      taskManager.update(task.id, { status: 'cancelled', progressKnown: false, message: '已取消下载', endedAt: Date.now() });
+      throw new Error('已取消下载');
+    }
+    const msg = e instanceof DownloadStalledError
+      ? '【快手】下载中断：' + Math.round(e.stallMs / 1000) + ' 秒没有收到新数据，请稍后重试。'
+      : e instanceof Error ? e.message : String(e);
+    taskManager.fail(task.id, msg);
+    throw new Error(msg);
+  }
+}
+
 async function importLink(input: string, signal: AbortSignal): Promise<LinkImportDto> {
   const link = extractMediaLink(input);
   if (!link) throw new Error('没有在这段文字里找到视频链接。请粘贴 http(s) 开头的视频页地址或 App 里的分享文案。');
   const ff = detectFfmpeg(loadSettings().ffmpegPath);
   if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+  if (link.platform === 'kuaishou') return importKuaishou(link.url, ff.path, signal);
   const label = platformLabel(link.platform);
   const task = taskManager.create('download', `正在解析${label}链接`, { progressKnown: false, stage: '正在解析' });
   let ytError: LinkDownloadError | Error | undefined;
@@ -286,6 +346,7 @@ async function importLink(input: string, signal: AbortSignal): Promise<LinkImpor
       outDir: linkDir(),
       ffmpegPath: ff.path,
       cookies: loadSettings().linkCookies,
+      platform: link.platform,
       signal,
       onProgress: (p) => {
         if (p.percent !== null) {
@@ -485,6 +546,36 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null;
     saveSettings({ linkCookies: { ...loadSettings().linkCookies, mode: 'file', file: res.filePaths[0] } });
     return res.filePaths[0];
+  });
+
+  handle(IPC.mediaWaveform, async (_e, filePath: string, buckets: number) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || typeof filePath !== 'string' || !Object.hasOwn(mediaTypes, path.extname(filePath).slice(1).toLowerCase())) return null;
+      return await getWaveform(ff.path, filePath, buckets);
+    } catch {
+      return null;
+    }
+  });
+
+  const supportedMedia = (filePath: unknown): filePath is string => typeof filePath === 'string' && Object.hasOwn(mediaTypes, path.extname(filePath).slice(1).toLowerCase());
+  handle(IPC.mediaThumbnails, async (_e, filePath: string, opts: unknown) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || !supportedMedia(filePath)) return null;
+      return await thumbs().getThumbnails(ff.path, filePath, opts);
+    } catch {
+      return null;
+    }
+  });
+  handle(IPC.mediaFrameAt, async (_e, filePath: string, timeSec: number, height: number) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || !supportedMedia(filePath)) return null;
+      return await thumbs().getFrameAt(ff.path, filePath, timeSec, height);
+    } catch {
+      return null;
+    }
   });
 
   handle(IPC.mediaProbe, async (_e, filePath: string) => {
@@ -808,7 +899,7 @@ function registerIpc(): void {
 // ---------------- 生命周期 ----------------
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  protocol.handle('media', request => mediaLibrary.serve(request));
+  protocol.handle('media', (request) => (new URL(request.url).host === 'thumb' ? thumbs().serve(request) : mediaLibrary.serve(request)));
   taskManager.on('update', (task) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC.evtTaskUpdate, task);
