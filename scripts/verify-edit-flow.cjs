@@ -260,7 +260,7 @@ async function main() {
     assert.deepEqual(reopened.chips, saved.chips);
     assert.equal(reopened.summary, saved.summary);
     await page.getByRole('tab', { name: /^字幕(?!样式)/ }).click();
-    await page.getByText('FIRST_LINE', { exact: true }).waitFor();
+    await page.getByTestId('cue-text').getByText('FIRST_LINE', { exact: true }).first().waitFor();
     step('reopen', reopened);
     // 自动保存：再分一刀，1.5s 后写回项目文件
     await h.seek(27);
