@@ -59,7 +59,7 @@ function LosslessExportSlot({
   ranges,
 }: {
   applicable: boolean;
-  /** 开了倍速/画幅/音量/淡入淡出时无损模式不适用 */
+  /** 开了倍速/画幅/音量时无损模式不适用（淡入淡出和字幕烧录不会挡住无损，只是不生效，见下面的说明文字） */
   blockedReason: string | null;
   enabled: boolean;
   onChange: (v: boolean) => void;

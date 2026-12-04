@@ -4,9 +4,11 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Keyboard, Music, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { AlertCircle, Keyboard, Music, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import type { Segment } from '@shared/edit';
 import type { MediaInfoDto } from '@shared/ipc';
+import { nextKeyframe, prevKeyframe } from '@shared/keyframes';
+import { matches } from '@shared/shortcuts';
 import {
   chooseTickStep,
   clampViewStart,
@@ -19,7 +21,7 @@ import {
   zoomAround,
   zoomToRange,
 } from '@shared/timelineView';
-import { clampClipRange, computeMarkIn, computeMarkOut, MIN_CLIP_SPAN, type PreviewMode } from '../store';
+import { clampClipRange, computeMarkIn, computeMarkOut, MIN_CLIP_SPAN, useApp, type PreviewMode } from '../store';
 import {
   chooseThumbInterval,
   chooseWaveBuckets,
@@ -34,6 +36,7 @@ import {
 import type { WaveformDto } from '@shared/ipc';
 import { Timeline } from './Timeline';
 import { Button } from './ui';
+import { TimeInput } from './TimeInput';
 
 /** MM:SS.d（或 HH:MM:SS.d）用于播放头与入出点读数 */
 export function fmtTimeDec(s: number): string {
@@ -82,21 +85,6 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
-const SHORTCUTS: [string, string][] = [
-  ['空格', '播放 / 暂停'],
-  ['I', '设为入点'],
-  ['O', '设为出点'],
-  ['S', '在播放头处分割'],
-  ['Delete', '删除选中的片段'],
-  ['Ctrl + Z', '撤销'],
-  ['Ctrl + Shift + Z', '重做'],
-  ['Ctrl + S', '保存项目'],
-  ['← →', '每次 0.5 秒'],
-  ['Shift + ← →', '每次 5 秒'],
-  ['Home / End', '到开头 / 结尾'],
-  ['+ / −', '缩放时间轴'],
-  ['滚轮', '以指针为中心缩放'],
-];
 
 export function VideoPlayer({
   url,
@@ -186,7 +174,9 @@ export function VideoPlayer({
   const [videoDecodeUnsupported, setVideoDecodeUnsupported] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [viewStart, setViewStart] = useState(0);
-  const [keysOpen, setKeysOpen] = useState(false);
+  const [keyframes, setKeyframes] = useState<number[]>([]);
+  const toggleShortcuts = useApp((st) => st.toggleShortcuts);
+  const shortcutsOpen = useApp((st) => st.shortcutsOpen);
   const [timelineHost, setTimelineHost] = useState<HTMLElement | null>(null);
   const [trackWidth, setTrackWidth] = useState(800);
   const [scrub, setScrub] = useState<{ time: number; x: number; y: number } | null>(null);
@@ -233,6 +223,18 @@ export function VideoPlayer({
       ref.current.currentTime = 0;
     }
   }, [url, mode, setPreviewSel, applyView]);
+
+  useEffect(() => {
+    setKeyframes([]);
+    if (!filePath || mode !== 'source' || !media?.videoCodec) return;
+    let alive = true;
+    void window.api.media.getKeyframes?.(filePath).then((k) => {
+      if (alive && Array.isArray(k)) setKeyframes(k);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [filePath, mode, media?.videoCodec]);
 
   const seekTo = useCallback(
     (nextTime: number) => {
@@ -404,46 +406,66 @@ export function VideoPlayer({
     [effectiveDuration, time, applyView]
   );
 
+  /** 播放和定位类快捷键（匹配规则在 @shared/shortcuts，这里只做动作）；返回是否处理了这个按键 */
+  const runPlayerKey = useCallback(
+    (e: KeyboardEvent | React.KeyboardEvent, opts: { ignoreSpaceOnButton?: boolean } = {}): boolean => {
+      const target = e.target as HTMLElement | null;
+      if (matches('markIn', e)) {
+        if (mode !== 'source') return false;
+        markIn(time);
+      } else if (matches('markOut', e)) {
+        if (mode !== 'source') return false;
+        markOut(time);
+      } else if (matches('playPause', e)) {
+        if (opts.ignoreSpaceOnButton && target?.tagName === 'BUTTON') return false;
+        toggle();
+      } else if (matches('seekBack', e) || matches('seekForward', e) || matches('seekBackBig', e) || matches('seekForwardBig', e)) {
+        setPreviewSel(false);
+        seekTo(time + (e.shiftKey ? 5 : 0.5) * (e.key === 'ArrowRight' ? 1 : -1));
+      } else if (matches('toStart', e)) {
+        setPreviewSel(false);
+        seekTo(0);
+      } else if (matches('toEnd', e)) {
+        setPreviewSel(false);
+        seekTo(effectiveDuration);
+      } else if (matches('prevKeyframe', e)) {
+        jumpKeyframe(-1);
+      } else if (matches('nextKeyframe', e)) {
+        jumpKeyframe(1);
+      } else if (matches('gotoTime', e)) {
+        document.getElementById('goto-time-input')?.focus();
+      } else if (matches('zoomIn', e)) {
+        nudgeZoom(1.25);
+      } else if (matches('zoomOut', e)) {
+        nudgeZoom(1 / 1.25);
+      } else return false;
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, time, markIn, markOut, toggle, seekTo, setPreviewSel, effectiveDuration, nudgeZoom, keyframes]
+  );
+
+  const jumpKeyframe = useCallback(
+    (dir: -1 | 1) => {
+      const target = dir < 0 ? prevKeyframe(keyframes, time) : nextKeyframe(keyframes, time);
+      if (target === null) return;
+      setPreviewSel(false);
+      seekTo(target);
+    },
+    [keyframes, time, seekTo, setPreviewSel]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (modalOpen || !url || !(effectiveDuration > 0)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isEditableElement(e.target)) return;
       if (e.target === trackRef.current) return;
-
-      if (e.key === 'i' || e.key === 'I') {
-        if (mode === 'source') {
-          e.preventDefault();
-          markIn(time);
-        }
-      } else if (e.key === 'o' || e.key === 'O') {
-        if (mode === 'source') {
-          e.preventDefault();
-          markOut(time);
-        }
-      } else if (e.key === ' ' && (e.target as HTMLElement | null)?.tagName !== 'BUTTON') {
-        e.preventDefault();
-        toggle();
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        setPreviewSel(false);
-        seekTo(time + (e.shiftKey ? 5 : 0.5) * (e.key === 'ArrowRight' ? 1 : -1));
-      } else if (e.key === 'Home') {
-        e.preventDefault();
-        setPreviewSel(false);
-        seekTo(0);
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        setPreviewSel(false);
-        seekTo(effectiveDuration);
-      } else if (e.key === '=' || e.key === '+' || e.key === '-' || e.key === '_') {
-        e.preventDefault();
-        nudgeZoom(e.key === '-' || e.key === '_' ? 1 / 1.25 : 1.25);
-      }
+      if (runPlayerKey(e, { ignoreSpaceOnButton: true })) e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalOpen, url, effectiveDuration, mode, time, markIn, markOut, toggle, seekTo, setPreviewSel, nudgeZoom]);
+  }, [modalOpen, url, effectiveDuration, runPlayerKey]);
 
   const timeFromClientX = useCallback(
     (clientX: number): number => {
@@ -558,39 +580,7 @@ export function VideoPlayer({
 
   const onTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!url || !(effectiveDuration > 0)) return;
-    const step = e.shiftKey ? 5 : 0.5;
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setPreviewSel(false);
-      seekTo(time - step);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setPreviewSel(false);
-      seekTo(time + step);
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      setPreviewSel(false);
-      seekTo(0);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      setPreviewSel(false);
-      seekTo(effectiveDuration);
-    } else if (e.key === ' ') {
-      e.preventDefault();
-      toggle();
-    } else if ((e.key === 'i' || e.key === 'I') && mode === 'source') {
-      e.preventDefault();
-      markIn(time);
-    } else if ((e.key === 'o' || e.key === 'O') && mode === 'source') {
-      e.preventDefault();
-      markOut(time);
-    } else if (e.key === '=' || e.key === '+') {
-      e.preventDefault();
-      nudgeZoom(1.25);
-    } else if (e.key === '-' || e.key === '_') {
-      e.preventDefault();
-      nudgeZoom(1 / 1.25);
-    }
+    if (runPlayerKey(e)) e.preventDefault();
   };
 
   const onOverviewPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -841,10 +831,24 @@ export function VideoPlayer({
 
         <div className="transport">
           <div className="flex min-w-0 items-center">
-            <span className="timecode" data-testid="timeline-time">
+            <span className="timecode shrink-0" data-testid="timeline-time">
               {fmtTimeDec(time)}
               <small>/ {fmtTimeDec(effectiveDuration)}</small>
             </span>
+            <TimeInput
+              id="goto-time-input"
+              testId="goto-time"
+              value={time}
+              max={effectiveDuration}
+              disabled={!url || !!mediaError || !(effectiveDuration > 0)}
+              onCommit={(t) => {
+                setPreviewSel(false);
+                seekTo(t);
+              }}
+              title="输入时间后回车跳转（G）：83.5、1:23.5、1:02:03.25"
+              label="跳转"
+              className="ml-2 w-[88px] min-w-[48px] shrink"
+            />
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {mode === 'source' ? (
@@ -852,6 +856,17 @@ export function VideoPlayer({
                 设为入点<span className="kbd">I</span>
               </Button>
             ) : null}
+            <button
+              type="button"
+              onClick={() => jumpKeyframe(-1)}
+              disabled={!url || !!mediaError || prevKeyframe(keyframes, time) === null}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+              aria-label="上一个关键帧"
+              data-testid="prev-keyframe"
+              title="跳到上一个关键帧 ([)"
+            >
+              <SkipBack size={15} aria-hidden />
+            </button>
             <button
               type="button"
               onClick={toggle}
@@ -870,6 +885,17 @@ export function VideoPlayer({
                   <path fill="currentColor" d="M5 2.9c0-.7.8-1.2 1.4-.8l7.1 4.4c.6.4.6 1.3 0 1.6l-7.1 4.4c-.6.4-1.4 0-1.4-.8z" />
                 </svg>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpKeyframe(1)}
+              disabled={!url || !!mediaError || nextKeyframe(keyframes, time) === null}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+              aria-label="下一个关键帧"
+              data-testid="next-keyframe"
+              title="跳到下一个关键帧 (])"
+            >
+              <SkipForward size={15} aria-hidden />
             </button>
             {mode === 'source' ? (
               <Button variant="secondary" disabled={!ready} onClick={() => markOut(time)} title="将播放头设为出点 (O)">
@@ -902,30 +928,17 @@ export function VideoPlayer({
             >
               {muted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
             </button>
-            <div className="relative">
-              <button
-                type="button"
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2"
-                aria-label="快捷键"
-                aria-expanded={keysOpen}
-                onClick={() => setKeysOpen((v) => !v)}
-              >
-                <Keyboard size={15} aria-hidden />
-              </button>
-              {keysOpen && (
-                <div className="pop-menu bottom-full right-0 mb-2 w-56 p-3 text-[13px]">
-                  <div className="mb-2 font-medium text-fg">快捷键</div>
-                  <ul className="space-y-1.5">
-                    {SHORTCUTS.map(([key, desc]) => (
-                      <li key={key} className="flex items-baseline justify-between gap-3">
-                        <span className="tnum text-fg-muted">{key}</span>
-                        <span className="text-fg-subtle">{desc}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-2"
+              aria-label="快捷键"
+              aria-expanded={shortcutsOpen}
+              data-testid="open-shortcuts"
+              title="快捷键一览 (?)"
+              onClick={toggleShortcuts}
+            >
+              <Keyboard size={15} aria-hidden />
+            </button>
           </div>
         </div>
 

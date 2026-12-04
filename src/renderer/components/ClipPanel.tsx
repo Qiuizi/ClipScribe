@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { Disclosure, Select, Toggle } from './ui';
 import { clampClipRange } from '../store';
 import { fmtTimeDec } from './VideoPlayer';
+import { SilencePanel } from './SilencePanel';
+import { TimeInput } from './TimeInput';
 import type { ClipOptionsDto } from '@shared/ipc';
 
 const QUALITY_SUMMARY: Record<NonNullable<ClipOptionsDto['quality']>, string> = {
@@ -24,6 +26,7 @@ export function ClipPanel({
   duration,
   hasMedia,
   hasVideoTrack,
+  hasAudioTrack = true,
   segments = [],
   selectedId = null,
   onMove,
@@ -34,6 +37,7 @@ export function ClipPanel({
   duration: number;
   hasMedia: boolean;
   hasVideoTrack: boolean;
+  hasAudioTrack?: boolean;
   segments?: { id: string; start: number; end: number }[];
   selectedId?: string | null;
   onMove?: (from: number, to: number) => void;
@@ -109,6 +113,7 @@ export function ClipPanel({
             </div>
           </section>
         )}
+        <SilencePanel hasMedia={hasMedia} hasAudioTrack={hasAudioTrack} />
         <section className="border-b border-line px-4 py-3">
           <div className="mb-2 flex items-baseline justify-between">
             <h3 className="text-[13px] font-semibold">入点和出点</h3>
@@ -121,36 +126,32 @@ export function ClipPanel({
                 <span className="mr-1.5 font-semibold text-accent" aria-hidden>
                   「
                 </span>
-                <input
-                  type="number"
-                  step={0.1}
-                  min={0}
+                <TimeInput
+                  bare
+                  testId="in-time"
+                  label="入点"
+                  title="输入时间，回车生效：12.5、1:23.5、1:02:03.25"
+                  value={start}
                   max={duration || undefined}
                   disabled={!hasMedia}
-                  value={Number(start.toFixed(2))}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v)) onChange({ start: v });
-                  }}
-                  className="tnum w-full bg-transparent text-[14px] disabled:opacity-45"
+                  onCommit={(v) => onChange({ start: v })}
+                  className="w-full text-[14px]"
                 />
               </span>
             </label>
             <label>
               <span className="mb-1.5 block text-[12px] text-fg-subtle">出点</span>
               <span className="flex h-[34px] items-center rounded-md bg-bg px-2.5 shadow-[inset_0_0_0_1px_var(--line-strong)]">
-                <input
-                  type="number"
-                  step={0.1}
-                  min={0}
+                <TimeInput
+                  bare
+                  testId="out-time"
+                  label="出点"
+                  title="输入时间，回车生效：12.5、1:23.5、1:02:03.25"
+                  value={end}
                   max={duration || undefined}
                   disabled={!hasMedia}
-                  value={Number(end.toFixed(2))}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v)) onChange({ end: v });
-                  }}
-                  className="tnum w-full bg-transparent text-[14px] disabled:opacity-45"
+                  onCommit={(v) => onChange({ end: v })}
+                  className="w-full text-[14px]"
                 />
                 <span className="ml-auto font-semibold text-accent" aria-hidden>
                   」

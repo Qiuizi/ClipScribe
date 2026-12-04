@@ -9,6 +9,7 @@ import type {
   VideoDetailDto,
 } from '@shared/ipc';
 import type { SubtitleCueDto } from '@shared/ipc';
+import { splitBySilences } from '@shared/silence';
 import {
   emptyHistory,
   initialSegments,
@@ -94,6 +95,14 @@ interface AppState {
   moveSegment: (from: number, to: number) => void;
   /** 按原片区间删除（按字幕删句） */
   cutSourceRanges: (ranges: TimeRange[]) => void;
+  /** 最近一次静音检测的结果（原片时间）；时间轴上标出来，没被删的才显示 */
+  silences: TimeRange[];
+  /** 在每段静音的起止处分割（一步撤销），并记下静音区间；返回新增的片段数 */
+  splitBySilence: (ranges: TimeRange[]) => number;
+  clearSilences: () => void;
+  shortcutsOpen: boolean;
+  toggleShortcuts: () => void;
+  closeShortcuts: () => void;
   history: History<EditSnapshot>;
   lastRecordAt: number;
   /** 记录改动前的状态；coalesce 为真时与上一步合并 */
@@ -242,6 +251,22 @@ export const useApp = create<AppState>((set, get) => ({
     s.record();
     set((st) => ({ segments: next, selectedSegmentId: null, editRevision: st.editRevision + 1 }));
   },
+  silences: [],
+  splitBySilence: (ranges) => {
+    const s = get();
+    const next = splitBySilences(s.segments, ranges);
+    if (next === s.segments) {
+      set({ silences: ranges });
+      return 0;
+    }
+    s.record();
+    set((st) => ({ segments: next, silences: ranges, selectedSegmentId: null, editRevision: st.editRevision + 1 }));
+    return next.length - s.segments.length;
+  },
+  clearSilences: () => set({ silences: [] }),
+  shortcutsOpen: false,
+  toggleShortcuts: () => set((st) => ({ shortcutsOpen: !st.shortcutsOpen })),
+  closeShortcuts: () => set({ shortcutsOpen: false }),
   history: emptyHistory<EditSnapshot>(),
   lastRecordAt: 0,
   record: (coalesce = false) =>
@@ -265,7 +290,7 @@ export const useApp = create<AppState>((set, get) => ({
     return true;
   },
   restoreEdit: (snap) =>
-    set((st) => ({ ...snap, history: emptyHistory<EditSnapshot>(), lastRecordAt: 0, selectedSegmentId: null, editRevision: st.editRevision + 1 })),
+    set((st) => ({ ...snap, silences: [], history: emptyHistory<EditSnapshot>(), lastRecordAt: 0, selectedSegmentId: null, editRevision: st.editRevision + 1 })),
   projectPath: null,
   setProjectPath: (projectPath) => set({ projectPath }),
   editRevision: 0,
@@ -300,6 +325,7 @@ export const useApp = create<AppState>((set, get) => ({
         subtitles: [],
         clip: { ...DEFAULT_CLIP, start: range.start, end: range.end },
         segments: initialSegments(duration),
+        silences: [],
         selectedSegmentId: null,
         history: emptyHistory<EditSnapshot>(),
         lastRecordAt: 0,

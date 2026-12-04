@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   ffmpegPath: '',
   browserEngine: 'auto',
   linkCookies: { mode: 'none', browser: 'firefox', file: '' },
+  checkUpdates: true,
 };
 
 function settingsFile(): string {
