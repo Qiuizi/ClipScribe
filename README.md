@@ -17,8 +17,8 @@ Windows 上的轻量快剪工具。把视频或音频拖进窗口，或粘贴哔
 
 | | |
 | --- | --- |
-| 大小 | @@BYTES@@ 字节（约 @@MIB@@ MiB） |
-| SHA256 | `@@SHA@@` |
+| 大小 | 157,915,421 字节（约 150.6 MiB） |
+| SHA256 | `E91364FC2AC4F3070B39616F7401BAE137F571B965F213E1CC7B91B91FA5590B` |
 
 安装包暂未做代码签名。Windows SmartScreen 可能提示「未知发布者」，请选「更多信息 → 仍要运行」。
 
@@ -264,7 +264,7 @@ npm run dist
 | `npm run verify:subtitle` / `verify:ui` | 字幕与界面核对 |
 | `npm run verify:online` | 在线相关的核心验证 |
 
-多数 `verify:*` 脚本需要在 Windows 上、并已准备好打包结果或本机 FFmpeg。`npm test` 共 @@TESTS@@ 项，覆盖文稿时间、素材切换、下载恢复、格式约定，以及用 FFmpeg 回读的导出测试。`tests/media.test.mjs` 在随包的 `ffmpeg.exe` 不能运行时会改用系统 `ffmpeg`。`tests/lossless.test.mjs`、`smartcut.test.mjs`、`thumbnails.test.mjs`、`waveform.test.mjs` 只要 `resources/ffmpeg/ffmpeg.exe` 存在就直接调用它，不会回退，所以在非 Windows 上这几项会失败。在 Windows 上核对 0.6.0 时，@@TESTS@@ 项全部通过。
+多数 `verify:*` 脚本需要在 Windows 上、并已准备好打包结果或本机 FFmpeg。`npm test` 共 118 项，覆盖文稿时间、素材切换、下载恢复、格式约定，以及用 FFmpeg 回读的导出测试。`tests/media.test.mjs` 在随包的 `ffmpeg.exe` 不能运行时会改用系统 `ffmpeg`。`tests/lossless.test.mjs`、`smartcut.test.mjs`、`thumbnails.test.mjs`、`waveform.test.mjs` 只要 `resources/ffmpeg/ffmpeg.exe` 存在就直接调用它，不会回退，所以在非 Windows 上这几项会失败。在 Windows 上核对 0.6.0 时，118 项全部通过。
 
 图标源文件有三份：`build/icons/icon.svg`（64 及以上）、`build/icons/icon-24.svg`（24、32、48）、`build/icons/icon-small.svg`（16，单独画在 16 栅格上）。PNG 与 `build/icon.ico` 由 `node scripts/build-icons.mjs` 从这三份 SVG 栅格化得到，16 和 24 不从大图缩放。安装包、窗口和宣传页 favicon 用的是同一套。
 
@@ -284,7 +284,7 @@ ClipScribe 以 MIT 协议发布，见 [LICENSE](LICENSE)。安装包里还带有
 
 在 Windows 上用打包版（`release/win-unpacked`）核对：
 
-- `npm run typecheck`、`npm test` @@TESTS@@ 项（0 失败）通过；`npm run dist`、`verify:packaged-flow`、`verify:edit-flow`、`verify:lossless`（含智能模式的界面步骤）、`verify:v060`（0.6.0 新功能的键盘 / 按钮 / 输入框操作）通过；`verify-realmedia` 5 个真实手机文件、11 个用例 0 失败。
+- `npm run typecheck`、`npm test` 118 项（0 失败）通过；`npm run dist`、`verify:packaged-flow`、`verify:edit-flow`、`verify:lossless`（含智能模式的界面步骤）、`verify:v060`（0.6.0 新功能的键盘 / 按钮 / 输入框操作）通过；`verify-realmedia` 5 个真实手机文件、11 个用例 0 失败。
 - 12 种格式组合的导入 → 预览 → 转写 → 普通导出 → 无损导出是 0.5.0 时核对的结果（样例只有约 4 秒，耗时只说明链路可用），0.6.0 没有重跑 `verify:formats`。
 - 剪辑流程：分割、删片段、撤销重做、按字幕剪、拖动重排、项目保存与重开，导出的 MP4 / MP3 / SRT 用 FFmpeg 回读通过。片段拖动重排用的是 Playwright 合成的拖放事件，没有用真实鼠标。
 - AI 模型层：设置里的 Key 落盘为加密内容；「AI 建议删句」只用本机假接口（OpenAI 兼容格式）核对了请求路径、鉴权头和确认后剪切。
