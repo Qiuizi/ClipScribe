@@ -6,7 +6,7 @@
     <title>ClipScribe：转写字幕、快剪、无损导出</title>
     <meta
       name="description"
-      content="Windows 轻剪辑。本地转写字幕，在时间轴上分割和删除，无损快速导出大约比普通导出快 18–25 倍。不做转场、调色和滤镜。"
+      content="Windows 轻剪辑。本地转写字幕，在时间轴上分割和删除，无损快速导出大约比普通导出快 18–33 倍。不做转场、调色和滤镜。"
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
@@ -32,7 +32,7 @@
           <a href="#formats">格式</a>
           <a href="#limits">限制</a>
         </nav>
-        <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 0.5.0</a>
+        <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.6.0/ClipScribe-Setup-0.6.0.exe">下载 0.6.0</a>
       </div>
     </header>
 
@@ -42,12 +42,12 @@
           <div>
             <h1>转写字幕，快剪，<br>无损导出</h1>
             <div class="measure">
-              <p>Windows 上的轻剪辑。打开本地视频或音频，或粘贴一条视频链接。时间轴上可以分割、删除和撤销。删掉一段之后，字幕按成片时间重写。画面不用改时直接拷贝码流，实测大约比普通导出快 18–25 倍。</p>
+              <p>Windows 上的轻剪辑。打开本地视频或音频，或粘贴一条视频链接。时间轴上可以分割、删除和撤销。删掉一段之后，字幕按成片时间重写。画面不用改时直接拷贝码流，实测大约比普通导出快 18–33 倍。</p>
               <p>不做转场、调色和滤镜。</p>
             </div>
             <div class="actions">
-              <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 0.5.0</a>
-              <a class="text-link" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">版本说明</a>
+              <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.6.0/ClipScribe-Setup-0.6.0.exe">下载 0.6.0</a>
+              <a class="text-link" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">版本说明</a>
             </div>
             <p class="fine">安装包未签名。Windows 可能提示「未知发布者」，点「更多信息」，再选「仍要运行」。</p>
           </div>
@@ -55,7 +55,7 @@
             <dl class="meta">
               <div>
                 <dt>版本</dt>
-                <dd>0.5.0</dd>
+                <dd>0.6.0</dd>
               </div>
               <div>
                 <dt>系统</dt>
@@ -63,19 +63,19 @@
               </div>
               <div>
                 <dt>大小</dt>
-                <dd>约 151 MB</dd>
+                <dd>约 158 MB（157,915,421 字节）</dd>
               </div>
               <div>
                 <dt>文件</dt>
-                <dd><code class="file">ClipScribe-Setup-0.5.0.exe</code></dd>
+                <dd><code class="file">ClipScribe-Setup-0.6.0.exe</code></dd>
               </div>
             </dl>
             <div class="hash">
               <div class="hash-row">
                 <span id="sha-label">SHA256</span>
-                <button type="button" class="copy" data-copy="EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478" data-target="sha" aria-controls="copy-status">复制</button>
+                <button type="button" class="copy" data-copy="E91364FC2AC4F3070B39616F7401BAE137F571B965F213E1CC7B91B91FA5590B" data-target="sha" aria-controls="copy-status">复制</button>
               </div>
-              <code id="sha">EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478</code>
+              <code id="sha">E91364FC2AC4F3070B39616F7401BAE137F571B965F213E1CC7B91B91FA5590B</code>
               <p id="copy-status" class="copy-status" role="status"></p>
             </div>
           </div>
@@ -193,18 +193,28 @@
         </div>
       </section>
 
+      <section id="v060">
+        <h2>0.6.0 新增</h2>
+        <div class="measure">
+          <p><b>快剪。</b>按 <kbd>[</kbd> / <kbd>]</kbd> 跳到上一个或下一个关键帧；按 <kbd>G</kbd> 输入时间直接跳转；入点、出点也可以手敲时间，如 <code>1:23.5</code>。按 <kbd>?</kbd> 看全部快捷键，这张表和键盘处理用的是同一份数据。</p>
+          <p><b>静音自动分段。</b>用 FFmpeg 的 silencedetect 找静音，阈值和最短时长可调。按静音的起止处分割时间轴（一步撤销），时间轴上标出静音段，可以逐段删或一键删除全部，字幕时间照常重映射。</p>
+          <p><b>新版本提示。</b>启动时查一次 GitHub Releases，有新版本就在角落提示，并可打开 Release 页。不会自动下载或安装，联网失败时不打扰，设置里可以关。</p>
+          <p>以上功能都在打包版上用键盘、按钮和输入框操作核对过。详情见 <a href="https://github.com/Qiuizi/ClipScribe/blob/main/docs/v060-features.md">0.6.0 功能说明</a>。</p>
+        </div>
+      </section>
+
       <section id="export">
         <h2>无损快速导出</h2>
         <div class="pair">
           <article>
             <h3>直接拷贝码流</h3>
-            <p>勾上「无损快速导出」之后不重新编码，容器和原片一致。5 分钟的 720p 里截 180 秒，测得普通导出 15.6–31.7 秒，无损导出 0.84–1.39 秒，大约快 18–25 倍。不同次运行会受这台机器的负载影响。无损按源码率拷贝，文件可能比重新编码更大。</p>
+            <p>勾上「无损快速导出」之后不重新编码，容器和原片一致。5 分钟的 720p 里截 180 秒，测得普通导出 15.6–31.7 秒，无损导出 0.84–1.39 秒。最近一次同一次运行里是普通 29.3 秒、无损 0.9 秒（约快 33 倍）、智能模式 11.7 秒。不同次运行会受这台机器的负载影响。无损按源码率拷贝，文件可能比重新编码更大。</p>
             <p>入点会前移到前一个关键帧，出点保持所选位置。导出前会写出实际切点。倍速、画幅或音量只要改过，这个开关就会关掉，因为这几项必须重新编码。</p>
           </article>
           <article>
             <h3>智能模式</h3>
             <p>在无损导出下面再勾「智能模式」：切点精确到帧，只重编码首尾，中间一段原样拷贝。只支持 H.264 / H.265 的 8-bit 4:2:0，容器是 MP4、M4V、MOV、MKV。条件不够就自动回到普通无损，并说明原因。</p>
-            <p>目前只在合成素材上测过，用的是 FFmpeg 生成的测试片。没有用手机、相机、剪辑软件导出的真实素材测过，也没有测可变帧率。</p>
+            <p>0.6.0 用 5 段真实手机素材核对过：安卓和 iPhone 的 H.264 可变帧率、三星 Galaxy S9 横拍和竖拍。11 个用例切点误差都是 0 帧，音画偏移不超过 0.4 毫秒，手机竖拍的旋转保持。一段 iPhone 的 10-bit HLG HEVC 按条件回退到普通无损并说明原因。相机直出（索尼、佳能、大疆）、8-bit HEVC 实拍和硬件播放器没有测过。详情见 <a href="https://github.com/Qiuizi/ClipScribe/blob/main/docs/real-media-verification.md">真实素材核对</a>。</p>
           </article>
         </div>
       </section>
@@ -397,26 +407,26 @@
           <li>只有 Windows x64 的安装包。</li>
           <li>安装包未签名。Windows 可能提示「未知发布者」。</li>
           <li>抖音解析通常要 1–3 分钟，网络不好时可能失败。</li>
-          <li>智能模式只在合成素材上测过，没有用手机、相机或可变帧率素材测过。</li>
+          <li>智能模式用 5 段真实手机素材和合成片测过；相机直出、8-bit HEVC 实拍和硬件播放器没有测。</li>
           <li>普通无损导出的入点会贴到前一个关键帧。</li>
           <li>转写模型不在安装包里，要在应用里另行下载。识别结果偶尔是繁体字。</li>
         </ul>
       </section>
 
       <section id="download">
-        <h2>下载 ClipScribe 0.5.0</h2>
+        <h2>下载 ClipScribe 0.6.0</h2>
         <div class="measure">
-          <p>安装包 <code class="file">ClipScribe-Setup-0.5.0.exe</code>，约 151 MB，只提供 Windows x64。安装时可以选择目录，并创建桌面快捷方式。安装包未签名，首次运行若被拦住，点「更多信息」，再选「仍要运行」。校验值也可以到 <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">版本说明</a> 核对。</p>
+          <p>安装包 <code class="file">ClipScribe-Setup-0.6.0.exe</code>，约 158 MB（157,915,421 字节），只提供 Windows x64。安装时可以选择目录，并创建桌面快捷方式。安装包未签名，首次运行若被拦住，点「更多信息」，再选「仍要运行」。校验值也可以到 <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">版本说明</a> 核对。</p>
         </div>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 0.5.0</a>
+          <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.6.0/ClipScribe-Setup-0.6.0.exe">下载 0.6.0</a>
         </div>
         <div class="hash">
           <div class="hash-row">
             <span id="sha-label-2">SHA256</span>
-            <button type="button" class="copy" data-copy="EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478" data-target="sha-2" aria-controls="copy-status-2">复制</button>
+            <button type="button" class="copy" data-copy="E91364FC2AC4F3070B39616F7401BAE137F571B965F213E1CC7B91B91FA5590B" data-target="sha-2" aria-controls="copy-status-2">复制</button>
           </div>
-          <code id="sha-2">EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478</code>
+          <code id="sha-2">E91364FC2AC4F3070B39616F7401BAE137F571B965F213E1CC7B91B91FA5590B</code>
           <p id="copy-status-2" class="copy-status" role="status"></p>
         </div>
       </section>
