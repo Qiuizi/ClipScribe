@@ -6,19 +6,19 @@ Windows 上的轻量快剪工具。把视频或音频拖进窗口，或粘贴哔
 
 ## 下载
 
-当前版本是 **0.5.0**，只有 Windows x64。
+当前版本是 **0.6.0**，只有 Windows x64。
 
-- 安装包：<https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe>
-- Release 页：<https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0>
+- 安装包：<https://github.com/Qiuizi/ClipScribe/releases/download/v0.6.0/ClipScribe-Setup-0.6.0.exe>
+- Release 页：<https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0>
 - 仓库：<https://github.com/Qiuizi/ClipScribe>
 - 宣传页：<https://clipscribe-qiuizis-projects.vercel.app>
 
-安装包文件名是 `ClipScribe-Setup-0.5.0.exe`（NSIS，可改安装目录，并创建桌面快捷方式）。
+安装包文件名是 `ClipScribe-Setup-0.6.0.exe`（NSIS，可改安装目录，并创建桌面快捷方式）。
 
 | | |
 | --- | --- |
-| 大小 | 157,904,580 字节（约 151 MB / 150.6 MiB） |
-| SHA256 | `EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478` |
+| 大小 | @@BYTES@@ 字节（约 @@MIB@@ MiB） |
+| SHA256 | `@@SHA@@` |
 
 安装包暂未做代码签名。Windows SmartScreen 可能提示「未知发布者」，请选「更多信息 → 仍要运行」。
 
@@ -32,6 +32,9 @@ Windows 上的轻量快剪工具。把视频或音频拖进窗口，或粘贴哔
 - **导出**：普通导出视频为 MP4（H.264，有音轨时附 AAC），音频为 MP3 / M4A / WAV。导出时可以改速度、音量、画幅，以及淡入淡出。
 - **无损快速导出**：不重新编码，几乎不占 CPU，画质和声音按原片拷贝，几秒完成；入点会对齐到关键帧。
 - **智能模式**：在无损导出下把切点做到精确到帧，只重编码每一段的头尾两小段，中间原样拷贝。
+- **快剪效率（0.6.0）**：`[` / `]` 跳到上一个 / 下一个关键帧（播放键两侧也有按钮）；按 `G` 或在「跳转」框里输入时间（`83.5`、`1:23.5`、`1:02:03.25`）直接跳过去；入点、出点也可以手敲时间。按 `?` 打开快捷键一览。
+- **静音自动分段（0.6.0）**：用 FFmpeg `silencedetect`（阈值和最短时长可调）找出静音，按静音的起止处分割时间轴（一步撤销），在时间轴上标出静音段，可以逐段删，也可以一键删除全部静音；字幕时间照常重映射。
+- **新版本提示（0.6.0）**：启动时查一次 GitHub Releases，有新版本就在左下角提示并可打开 Release 页；不会自动下载或安装，联网失败时不打扰，可在设置里关闭。
 
 右侧的「AI 校对」「AI 助手」和「AI 建议删句」可以接到你自己配置的 OpenAI 兼容接口。这些功能还没有用真实模型账号核对过，见下文「已知限制」。「AI 助手」和「用标题生成字幕」目前只对抖音来源可用：它们根据作品标题和描述生成，不读取本地音视频；本地文件请用语音转写或导入 SRT。
 
@@ -98,20 +101,31 @@ Chromium 播不了的素材（AVI、FLV、H.265 等）导入时会先生成 360p
 
 | 快捷键 | 作用 |
 | --- | --- |
-| `Ctrl+S` | 保存项目 |
-| `Ctrl+Shift+S` | 另存项目 |
-| `Ctrl+O` | 打开项目 |
-| `Space` | 播放 / 暂停 |
-| `I` / `O` | 打入点 / 出点 |
-| `←` / `→` | 后退 / 前进 0.5 秒 |
-| `Shift+←` / `Shift+→` | 后退 / 前进 5 秒 |
-| `Home` / `End` | 跳到开头 / 结尾 |
-| `+` / `-` | 放大 / 缩小时间轴 |
+| `Ctrl + O` | 打开项目 |
+| `Ctrl + S` | 保存项目 |
+| `Ctrl + Shift + S` | 另存为 |
+| `Ctrl + Z` | 撤销 |
+| `Ctrl + Shift + Z` / `Ctrl + Y` | 重做 |
 | `S` | 在播放头处分割 |
-| `Delete` 或 `Backspace` | 删除选中的片段（至少保留一段） |
-| `Ctrl+Z` | 撤销（片段、选区、字幕都可以撤回） |
-| `Ctrl+Shift+Z` 或 `Ctrl+Y` | 重做 |
-| `Esc` | 关闭当前对话框 |
+| `Delete` / `Backspace` | 删除选中的片段 |
+| `I` | 把播放头设为入点 |
+| `O` | 把播放头设为出点 |
+| `空格` | 播放 / 暂停 |
+| `←` | 后退 0.5 秒 |
+| `→` | 前进 0.5 秒 |
+| `Shift + ←` | 后退 5 秒 |
+| `Shift + →` | 前进 5 秒 |
+| `Home` | 到开头 |
+| `End` | 到结尾 |
+| `[` | 跳到上一个关键帧 |
+| `]` | 跳到下一个关键帧 |
+| `G` | 输入时间并跳转 |
+| `+` / `=` | 放大时间轴 |
+| `−` / `-` | 缩小时间轴 |
+| `?` / `F1` | 打开 / 关闭这个快捷键一览 |
+| `滚轮` | 以指针为中心缩放时间轴 |
+
+对话框打开时按 `Esc` 关闭。这张表和应用里按 `?` 看到的一览是同一份数据（`src/shared/shortcuts.ts`），键盘处理代码也读它。
 
 时间轴两端的手柄在焦点上时，左右方向键调整入点或出点（同样是 0.5 秒，加 `Shift` 为 5 秒）。滚轮也可以缩放时间轴。片段重排请用片段条拖动或左右箭头**按钮**，方向键不会移动片段。
 
@@ -125,7 +139,15 @@ Chromium 播不了的素材（AVI、FLV、H.265 等）导入时会先生成 360p
 - **倍速、画幅、音量**必须重新编码，设置了任何一项时这个开关会禁用并说明原因；淡入淡出和字幕烧录在无损模式下不会应用。
 - 音频没有「前移到关键帧」：按帧或页粒度切，OGG 约 ±1 秒；FLAC 本身无损，是重新封装（样本逐位一致）。
 
-实测（打包版，5 分钟 1280×720 H.264，截取 180 秒）：普通导出 15.6–31.7 秒，无损导出 0.84–1.39 秒，约快 18–23 倍（不同次运行受机器负载影响）。其中一次记录为普通 15.6 秒 / 71.8 MB，无损 0.84 秒 / 163.6 MB（约快 18.5 倍）。无损文件按源码率拷贝，所以往往比普通导出大。
+实测（打包版，5 分钟 1280×720 H.264，截取 180 秒，`npm run verify:lossless` 同一次运行的三个数字；机器负载不同会有出入，之前几次普通导出是 15.6–31.7 秒）：
+
+| 模式 | 耗时 | 体积 | 切点 |
+| --- | --- | --- | --- |
+| 普通导出（重新编码） | 29.3 s | 75.2 MB | 精确 |
+| 无损快速导出 | 0.9 s | 171.5 MB | 贴到前一个关键帧 |
+| 无损 + 智能模式 | 11.7 s | 171.1 MB | 精确到帧 |
+
+无损约快 33 倍，智能模式约快 2.5 倍。无损文件按源码率拷贝，所以往往比普通导出大。
 
 ## 智能模式（切点精确到帧）
 
@@ -158,19 +180,35 @@ Chromium 播不了的素材（AVI、FLV、H.265 等）导入时会先生成 360p
 
 打包版界面里同样的流程（5 分钟 H.264，选 62.4–242 秒）：智能模式 6.5 秒（重编码 48 帧、原样拷贝 5340 帧，成片 179.6 秒，切点 62.40–242.00 秒），纯无损 0.9 秒，普通导出约 16 秒。智能模式比普通导出快约 2.4–3 倍，比纯无损慢（要重编码头尾、重编码整段音频、写两遍文件）。这些数字受磁盘和机器负载影响，只在这台机器上测过。
 
-**尚未用手机、相机或剪辑软件的真实素材测过，也没有测可变帧率素材。** 头尾的重编码段把参数集写在码流里，个别硬件播放器对这种 MP4 的兼容性没有核对。MKV 的第一帧时间戳可能比从 0 起算的时间轴晚几十毫秒（B 帧延迟），按 ffprobe 的时间轴对齐，偏差小于一帧；Chromium 如何显示没有单独核对。
+**真实手机素材（0.6.0）。** 上面是合成片；0.6.0 另外用 5 段下载的真实手机原始文件核对（来源、许可和逐项数字见 [docs/real-media-verification.md](docs/real-media-verification.md)，素材没有提交进仓库）：
+
+| 文件 | 编码 / 帧率 | 智能模式结果 |
+| --- | --- | --- |
+| 安卓手机（VC-1K） | H.264 High，8-bit，VFR，旋转 90°，音频晚 1.2 秒开始 | 启用；切点 0 帧误差，逐帧对应 100%，音频偏移 ≤ 0.4 ms |
+| iPhone（VC-1K） | H.264 High，8-bit，VFR，旋转 −90° | 启用；同上 |
+| Galaxy S9 横拍 | H.264 High，8-bit，VFR，1080p | 启用；同上 |
+| Galaxy S9 竖拍 | H.264 High，8-bit，近恒定帧率，旋转 −90° | 启用；同上 |
+| iPhone 12 Pro Max | HEVC Main 10，4K，HLG / 杜比视界，VFR | 正确回退普通无损，并说明「非 8-bit 4:2:0」 |
+
+11 个用例全部通过：切点误差 0 帧，逐帧对应 100%，拷贝段与源逐像素一致，重编码段 PSNR 49.4–52.1 dB，帧间隔偏差 0.00 ms（VFR 没有被拉成恒定帧率），旋转标记保持。这轮真实素材找出并修掉了 3 个合成片测不出的问题：手机竖拍的旋转丢失、VFR 时间被吸附到 1/fps 网格（最多错 25 ms）、音频晚于视频开始时的音画差（约 90 ms）。**所以可变帧率的手机素材现在支持，不需要回退。**
+
+**还没覆盖到：** 相机直出的素材（索尼、佳能、大疆等）；8-bit HEVC 的手机实拍文件（只有合成片测过 8-bit HEVC，真实 HEVC 只拿到 10-bit HLG 那份）；硬件播放器、电视、剪映 / Premiere 里的兼容性。HEVC open-GOP 素材做多段普通无损拼接时，解码会报 `Could not find ref with POC`（v0.5.0 就有，不是智能模式引入的）。MKV 的第一帧时间戳可能比从 0 起算的时间轴晚几十毫秒（B 帧延迟），按 ffprobe 的时间轴对齐，偏差小于一帧。
 
 ## 不做什么
 
 - 不做转场、调色、滤镜，也不是多轨、多素材的专业剪辑软件。导出时可以改速度、音量、画幅和淡入淡出，仅此而已。
 - 不绕过付费墙、会员权益，不下载有 DRM 加密的内容（例如爱奇艺、优酷、腾讯视频的会员正片）。
-- 目前只有 Windows x64，没有 macOS 或 Linux 安装包，也没有代码签名和自动更新。
+- 目前只有 Windows x64，没有 macOS 或 Linux 安装包，也没有代码签名，也不会自动下载安装更新（0.6.0 起只在启动时提示有新版本，可关）。
 
 ## 常见问题
 
 **安装时提示「未知发布者」？** 安装包未签名，这是 Windows SmartScreen 的正常提示。请选「更多信息 → 仍要运行」。可用上面的 SHA256 核对下载文件。
 
-**无损导出的切点和我选的不一样？** 普通无损会把入点前移到最近的关键帧，面板里会显示实际切点。需要精确到帧时勾「智能模式」。OGG 无损按页切，误差大约 ±1 秒。智能模式目前只在合成测试片上核对过。
+**无损导出的切点和我选的不一样？** 普通无损会把入点前移到最近的关键帧，面板里会显示实际切点。需要精确到帧时勾「智能模式」。OGG 无损按页切，误差大约 ±1 秒。智能模式在 5 段真实手机素材（含可变帧率）和合成片上核对过，相机直出和 8-bit HEVC 实拍还没测。
+
+**怎么关掉新版本提示？** 设置 → 运行时 →「启动时检查新版本」。关掉后启动时不会发任何请求；开着时联网失败也不会提示。
+
+**静音分段删多了？** 按 `Ctrl+Z` 一步撤销。阈值太高会把轻声说话当成静音，可以调低「低于 (dB)」或加长「至少持续」。
 
 **抖音导入很慢或失败？** 解析通常要 1–3 分钟，抖音接口也不稳定。可以稍后重试，或在「粘贴链接」里导入浏览器 cookies 后再试。
 
@@ -178,7 +216,7 @@ Chromium 播不了的素材（AVI、FLV、H.265 等）导入时会先生成 360p
 
 **AVI / FLV / H.265 打开后要等一会儿才能预览？** 应用会先生成一份 360p 预览文件，转写和导出仍用原片。
 
-**转写提示要下载模型？** 模型不在安装包里，第一次转写需要在应用内下载。这一步在 0.5.0 没有重新核对。转写偶尔会输出繁体字。
+**转写提示要下载模型？** 模型不在安装包里，第一次转写需要在应用内下载。这一步在 0.6.0 没有重新核对。转写偶尔会输出繁体字。
 
 **「AI 建议删句」可靠吗？** 只在本机假接口上核对过请求路径、鉴权和确认后剪切，没有用真实模型账号测过。请把建议当作草稿，确认后再剪，并可用 `Ctrl+Z` 撤回。
 
@@ -199,7 +237,7 @@ npm test
 npm run dist
 ```
 
-`npm run dist` 会先构建，再打出 `release/ClipScribe-Setup-0.5.0.exe`。开发时用 `npm run build`，然后 `npm start`。
+`npm run dist` 会先构建，再打出 `release/ClipScribe-Setup-0.6.0.exe`。开发时用 `npm run build`，然后 `npm start`。
 
 常用脚本：
 
@@ -218,13 +256,15 @@ npm run dist
 | `npm run verify:packaged-flow` | 打包后的导入、剪辑、导出流程 |
 | `npm run verify:edit-flow` | 分割、删除、撤销重做、导出与项目文件 |
 | `npm run verify:lossless` | 无损导出和智能模式（含界面步骤） |
+| `npm run verify:v060` | 0.6.0 新功能：快捷键一览、关键帧跳转、时间输入、静音分段、更新提示 |
+| `npx tsx scripts/verify-realmedia.mts <素材目录>` | 真实手机素材上的智能模式核对（素材要自己下载，见 docs/real-media-verification.md） |
 | `npm run verify:formats` | 12 种格式的导入、预览、转写、导出 |
 | `npm run verify:file-drop` | 拖放导入 |
 | `npm run verify:asr` / `verify:ui-asr` | 转写链路和界面 |
 | `npm run verify:subtitle` / `verify:ui` | 字幕与界面核对 |
 | `npm run verify:online` | 在线相关的核心验证 |
 
-多数 `verify:*` 脚本需要在 Windows 上、并已准备好打包结果或本机 FFmpeg。`npm test` 共 87 项，覆盖文稿时间、素材切换、下载恢复、格式约定，以及用 FFmpeg 回读的导出测试。`tests/media.test.mjs` 在随包的 `ffmpeg.exe` 不能运行时会改用系统 `ffmpeg`。`tests/lossless.test.mjs`、`smartcut.test.mjs`、`thumbnails.test.mjs`、`waveform.test.mjs` 只要 `resources/ffmpeg/ffmpeg.exe` 存在就直接调用它，不会回退，所以在非 Windows 上这几项会失败。在 Windows 上核对 0.5.0 时，87 项全部通过。
+多数 `verify:*` 脚本需要在 Windows 上、并已准备好打包结果或本机 FFmpeg。`npm test` 共 @@TESTS@@ 项，覆盖文稿时间、素材切换、下载恢复、格式约定，以及用 FFmpeg 回读的导出测试。`tests/media.test.mjs` 在随包的 `ffmpeg.exe` 不能运行时会改用系统 `ffmpeg`。`tests/lossless.test.mjs`、`smartcut.test.mjs`、`thumbnails.test.mjs`、`waveform.test.mjs` 只要 `resources/ffmpeg/ffmpeg.exe` 存在就直接调用它，不会回退，所以在非 Windows 上这几项会失败。在 Windows 上核对 0.6.0 时，@@TESTS@@ 项全部通过。
 
 图标源文件有三份：`build/icons/icon.svg`（64 及以上）、`build/icons/icon-24.svg`（24、32、48）、`build/icons/icon-small.svg`（16，单独画在 16 栅格上）。PNG 与 `build/icon.ico` 由 `node scripts/build-icons.mjs` 从这三份 SVG 栅格化得到，16 和 24 不从大图缩放。安装包、窗口和宣传页 favicon 用的是同一套。
 
@@ -244,15 +284,15 @@ ClipScribe 以 MIT 协议发布，见 [LICENSE](LICENSE)。安装包里还带有
 
 在 Windows 上用打包版（`release/win-unpacked`）核对：
 
-- `npm test` 87 项通过（0 跳过）；`verify:packaged-flow`、`verify:edit-flow`、`verify:lossless`（含智能模式的界面步骤）通过；`npx tsx scripts/verify-smartcut.mts --speed` 16/16 区间通过。
-- 12 种格式组合的导入 → 预览 → 转写 → 普通导出 → 无损导出全部通过（样例只有约 4 秒，耗时只说明链路可用）。
+- `npm run typecheck`、`npm test` @@TESTS@@ 项（0 失败）通过；`npm run dist`、`verify:packaged-flow`、`verify:edit-flow`、`verify:lossless`（含智能模式的界面步骤）、`verify:v060`（0.6.0 新功能的键盘 / 按钮 / 输入框操作）通过；`verify-realmedia` 5 个真实手机文件、11 个用例 0 失败。
+- 12 种格式组合的导入 → 预览 → 转写 → 普通导出 → 无损导出是 0.5.0 时核对的结果（样例只有约 4 秒，耗时只说明链路可用），0.6.0 没有重跑 `verify:formats`。
 - 剪辑流程：分割、删片段、撤销重做、按字幕剪、拖动重排、项目保存与重开，导出的 MP4 / MP3 / SRT 用 FFmpeg 回读通过。片段拖动重排用的是 Playwright 合成的拖放事件，没有用真实鼠标。
 - AI 模型层：设置里的 Key 落盘为加密内容；「AI 建议删句」只用本机假接口（OpenAI 兼容格式）核对了请求路径、鉴权头和确认后剪切。
 - 链接导入以 [平台表](docs/supported-platforms.md) 里标「已实测」的为准。
 
 ## 已知限制
 
-- 智能模式只核对了 FFmpeg 6.0（随包版本）生成的 H.264 / H.265 测试片和 mp4 / mkv / mov，没有用真实拍摄素材或可变帧率素材测过。
+- 智能模式在 5 段真实手机素材（H.264 VFR、一段 10-bit HLG HEVC 回退）和合成片上核对过；相机直出（索尼、佳能、大疆等）、8-bit HEVC 实拍、硬件播放器兼容性没有测。
 - 无损导出的实际入点可能与真实关键帧差几十毫秒；OGG 约 ±1 秒。
 - 没有用真实的 AI 模型账号核对 AI 校对、AI 助手和「AI 建议删句」。
 - 需要登录的平台没有用登录后的 cookies 实测；抖音通路慢且不稳定。
@@ -261,4 +301,6 @@ ClipScribe 以 MIT 协议发布，见 [LICENSE](LICENSE)。安装包里还带有
 
 ## 更新日志
 
-各版本说明和安装包在 [GitHub Releases](https://github.com/Qiuizi/ClipScribe/releases)。当前版： [v0.5.0](https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0)。
+各版本说明和安装包在 [GitHub Releases](https://github.com/Qiuizi/ClipScribe/releases)。当前版： [v0.6.0](https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0)。
+
+**0.6.0**：关键帧跳转、精确时间输入、快捷键一览、静音自动分段、启动时新版本提示；用真实手机素材核对智能模式，修了旋转丢失、VFR 时间被吸附、音频晚起三个问题。说明见 [docs/v060-features.md](docs/v060-features.md) 和 [docs/real-media-verification.md](docs/real-media-verification.md)。
