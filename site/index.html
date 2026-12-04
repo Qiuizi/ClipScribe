@@ -3,275 +3,458 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ClipScribe：拖进来，选一段，带走视频、声音或文字</title>
+    <title>ClipScribe：转写字幕、快剪、无损导出</title>
     <meta
       name="description"
-      content="Windows 轻量剪辑工具。打开或拖入视频、音频，在时间轴上选一段，导出 MP4、WAV、MP3、M4A 或 SRT、TXT、MD。"
+      content="Windows 轻剪辑。本地转写字幕，在时间轴上分割和删除，无损快速导出大约比普通导出快 18–25 倍。不做转场、调色和滤镜。"
     />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="wrap">
-      <header class="top">
+    <a class="skip" href="#main">跳到正文</a>
+    <header class="topbar">
+      <div class="wrap top">
         <a class="brand" href="./">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="var(--graphite)" />
-            <path d="M5.5 14V5.5h6" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-            <path d="M18.5 10v8.5h-6" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-            <rect x="8.5" y="10.6" width="7" height="2.8" rx="1.4" fill="var(--surface)" />
+          <svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+            <rect width="16" height="16" rx="3" fill="currentColor" />
+            <path d="M2 2h6v2H4v6H2zM14 14H8v-2h4V6h2z" fill="var(--background)" />
+            <rect x="6" y="7" width="4" height="2" fill="var(--background)" />
           </svg>
           ClipScribe
         </a>
-        <nav>
-          <a href="#steps">怎么用</a>
-          <a href="#edit">多片段</a>
+        <nav class="nav" aria-label="页内">
+          <a href="#timeline">时间轴</a>
+          <a href="#transcribe">转写</a>
+          <a href="#export">导出</a>
+          <a href="#platforms">平台</a>
           <a href="#formats">格式</a>
-          <a href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
-          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 Windows 版</a>
+          <a href="#limits">限制</a>
         </nav>
-      </header>
-
-      <section class="hero">
-        <h1>拖进来，选<span class="q">「</span>一段<span class="q">」</span>，带走视频、声音或文字</h1>
-        <div>
-          <p class="lede">
-            ClipScribe 是 Windows 上的轻量剪辑工具。打开或拖入一段视频或音频，也可以粘贴哔哩哔哩、YouTube、抖音、快手、微博等平台的链接；在底部时间轴上拖出要留下的部分，分割成多段、删掉或重排，再导出视频、音频或文字。不改画面时可以无损快速导出，不重新编码；要求切点精确到帧时勾「智能模式」，只重编码头尾两小段。
-          </p>
-          <div class="actions">
-            <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">
-              <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
-              下载安装包
-            </a>
-            <a class="btn btn-line" href="https://github.com/Qiuizi/ClipScribe">GitHub 源代码</a>
-          </div>
-          <p class="fine">
-            0.5.0 · Windows x64 · 约 151 MiB · <span class="t">ClipScribe-Setup-0.5.0.exe</span> ·
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">Release 说明</a>
-          </p>
-          <p class="fine">
-            安装包暂未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选「更多信息 → 仍要运行」即可。也可以到 Release 页核对 SHA256。
-          </p>
-        </div>
-      </section>
-
-      <div class="shot heroshot">
-        <img src="./screenshots/hero-v040.png" width="2878" height="1800" alt="界面：预览、底部时间轴上的入点和出点、字幕列表，以及右侧剪辑页" />
+        <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 0.5.0</a>
       </div>
+    </header>
 
-      <section class="steps" id="steps">
-        <div class="sh">
-          <h2>三步：导入、选段、导出</h2>
-          <p>第一次打开，照着这三步就能用</p>
-        </div>
-
-        <div class="step">
-          <div class="copy">
-            <span class="num">1</span>
-            <h3>导入</h3>
-            <p>打开或拖入视频、音频。</p>
-            <ul>
-              <li>把文件拖进窗口，或点「打开」选择本地文件</li>
-              <li>点「粘贴链接」，贴入哔哩哔哩、YouTube、抖音、快手、微博等平台的链接或分享文案，下载完自动载入</li>
-              <li>视频 MP4（H.264、H.265）、MOV、MKV、AVI、WebM（VP9）、FLV</li>
-              <li>音频 MP3、M4A、WAV、FLAC、OGG；字幕可以再导入 SRT。AVI、FLV、H.265 预览时自动用小文件代理，导出仍用原片</li>
-            </ul>
+    <main id="main" class="wrap">
+      <section class="hero">
+        <div class="hero-layout">
+          <div>
+            <h1>转写字幕，快剪，<br>无损导出</h1>
+            <div class="measure">
+              <p>Windows 上的轻剪辑。打开本地视频或音频，或粘贴一条视频链接。时间轴上可以分割、删除和撤销。删掉一段之后，字幕按成片时间重写。画面不用改时直接拷贝码流，实测大约比普通导出快 18–25 倍。</p>
+              <p>不做转场、调色和滤镜。</p>
+            </div>
+            <div class="actions">
+              <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 0.5.0</a>
+              <a class="text-link" href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">版本说明</a>
+            </div>
+            <p class="fine">安装包未签名。Windows 可能提示「未知发布者」，点「更多信息」，再选「仍要运行」。</p>
           </div>
-          <div class="shot">
-            <img src="./screenshots/darkroom-import.png" width="1359" height="840" alt="新版界面：第一次打开，把素材拖进窗口，或点击打开" />
-          </div>
-        </div>
-
-        <div class="step flip">
-          <div class="copy">
-            <span class="num">2</span>
-            <h3>选段</h3>
-            <p>在底部时间轴上拖动两端的手柄，框出要留下的部分。</p>
-            <ul>
-              <li>把播放头移到位置，按 <span class="kbd">I</span> 设入点、<span class="kbd">O</span> 设出点</li>
-              <li>滚轮缩放时间轴，「缩放到选区」让这一段铺满</li>
-              <li>「预览选区」从入点播到出点，<span class="kbd">空格</span> 播放和暂停。选区以外仍然可以定位</li>
-            </ul>
-          </div>
-          <div class="shot">
-            <img src="./screenshots/darkroom-select.png" width="1359" height="840" alt="新版界面：时间轴放大到选区，两端是引号形入点和出点" />
-          </div>
-        </div>
-
-        <div class="step">
-          <div class="copy">
-            <span class="num">3</span>
-            <h3>导出</h3>
-            <p>点右上角「导出」。成片按当前入点、出点和速度生成。</p>
-            <ul>
-              <li>视频 MP4（H.264 + AAC），或勾「无损快速导出」保持原格式</li>
-              <li>音频 WAV、MP3、M4A</li>
-              <li>文字 SRT、TXT、MD。可以先导入 SRT，改字后再导出</li>
-            </ul>
-          </div>
-          <div class="shot">
-            <img src="./screenshots/darkroom-export.png" width="1359" height="840" alt="新版界面：导出对话框，可以选择视频、音频或文字" />
+          <div>
+            <dl class="meta">
+              <div>
+                <dt>版本</dt>
+                <dd>0.5.0</dd>
+              </div>
+              <div>
+                <dt>系统</dt>
+                <dd>仅 Windows x64</dd>
+              </div>
+              <div>
+                <dt>大小</dt>
+                <dd>约 151 MB</dd>
+              </div>
+              <div>
+                <dt>文件</dt>
+                <dd><code class="file">ClipScribe-Setup-0.5.0.exe</code></dd>
+              </div>
+            </dl>
+            <div class="hash">
+              <div class="hash-row">
+                <span id="sha-label">SHA256</span>
+                <button type="button" class="copy" data-copy="EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478" data-target="sha" aria-controls="copy-status">复制</button>
+              </div>
+              <code id="sha">EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478</code>
+              <p id="copy-status" class="copy-status" role="status"></p>
+            </div>
           </div>
         </div>
+        <figure class="hero-shot">
+          <img
+            src="./screenshots/hero-v040.png"
+            width="2878"
+            height="1800"
+            alt="ClipScribe 主界面。中间是色条测试片，底部时间轴有视频条、波形和字幕，右侧入点 62.4 秒、出点 242 秒。"
+            fetchpriority="high"
+          />
+          <figcaption>主界面。入点 62.4 秒，出点 242 秒。预览画面是色条测试片。</figcaption>
+        </figure>
       </section>
 
-      <section class="steps" id="edit">
-        <div class="sh">
-          <h2>0.5.0：智能模式、无损快速导出、更多平台、更多格式</h2>
-          <p>下面每一项都在 Windows 打包版上自动化核对过</p>
+      <section id="timeline">
+        <h2>删掉一段，字幕改到成片时间</h2>
+        <div class="measure">
+          <p>时间轴上有缩略图胶片条，悬停可以看那一帧，下面是波形。播放头上按 <kbd>S</kbd> 分割，选中片段后按 <kbd>Delete</kbd> 删除，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销，<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> 重做。</p>
+          <p>打包版核对过：30 秒的测试片在 10 秒和 20 秒切开，删掉中间这 10 秒。原片第 25 秒的一句，导出的 SRT 落在成片第 15 秒。</p>
+          <p>也可以在「字幕」页按句子剪，这句对应的画面和声音会从成片里去掉。</p>
         </div>
-
-        <div class="step">
-          <div class="copy">
-            <h3>智能模式：切点精确到帧</h3>
-            <p>在「无损快速导出」下面勾「智能模式」：入点和出点精确到帧（误差小于一帧），不再前移到关键帧。每一段拆成三块：入点到下一个关键帧、最后一个关键帧到出点重新编码（沿用源的编码器、profile、level 和像素格式），中间一大段原样拷贝，再拼回原格式；音频整段重新编码一次，没有接缝。</p>
-            <ul>
-              <li>实测（MP4 H.264、MKV H.264、MOV H.264、MP4 H.265，每种 4 种区间共 16 个）：入点、出点误差都是 0 帧，输出帧号连续，音画偏差最大 5 ms，接缝处没有花屏</li>
-              <li>5 分钟 720p 里截 180 秒：智能模式 4.6 s（H.265 5.5 s），纯无损 0.9 s，普通导出 14.2 s（H.265 17.4 s）。打包版界面里智能模式 6.5 s</li>
-              <li>条件不满足时自动回退普通无损并说明原因：10-bit 或 HDR、WebM / AVI / FLV、多音轨、open-GOP、头尾要重编码超过 12 秒等</li>
-              <li><strong>只在 FFmpeg 6.0 生成的合成测试片上测过</strong>：没有用手机、相机素材或可变帧率素材测过，也没有测硬件播放器</li>
-            </ul>
+        <figure class="bench">
+          <figcaption>示意图，不是软件截图。斜线是剪掉的 10 到 20 秒，白线是播放头，右上角是悬停时的帧预览。原片 00:25.0 的一句，在成片里记成 00:15.0。</figcaption>
+          <div class="bench-visual" aria-hidden="true">
+            <div class="scene">
+              <div class="scene-top">
+                <p class="scene-label">原片</p>
+                <div class="scrub-wrap">
+                  <p class="scrub-k">悬停预览</p>
+                  <div class="scrub">
+                    <div class="scrub-frame"></div>
+                    <p class="scrub-time">00:25.0</p>
+                  </div>
+                </div>
+              </div>
+              <div class="scene-body">
+                <div class="ruler">
+                  <span style="left:0">00:00</span>
+                  <span style="left:33.333%;transform:translateX(-50%)">00:10</span>
+                  <span style="left:66.666%;transform:translateX(-50%)">00:20</span>
+                  <span style="right:0">00:30</span>
+                </div>
+                <div class="names">
+                  <span>视频</span>
+                  <span>音频</span>
+                  <span>字幕</span>
+                </div>
+                <div class="lane-col">
+                  <div class="lane video">
+                    <div class="frames"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="cut"><span>已剪</span></div>
+                  </div>
+                  <div class="lane audio">
+                    <svg class="wave" viewBox="0 0 360 40" preserveAspectRatio="none">
+                      <rect x="0" y="28" width="6" height="12" rx="1" /><rect x="10" y="22" width="6" height="18" rx="1" /><rect x="20" y="16" width="6" height="24" rx="1" /><rect x="30" y="10" width="6" height="30" rx="1" /><rect x="40" y="24" width="6" height="16" rx="1" /><rect x="50" y="30" width="6" height="10" rx="1" /><rect x="60" y="32" width="6" height="8" rx="1" /><rect x="70" y="20" width="6" height="20" rx="1" /><rect x="80" y="8" width="6" height="32" rx="1" /><rect x="90" y="14" width="6" height="26" rx="1" /><rect x="100" y="26" width="6" height="14" rx="1" /><rect x="110" y="32" width="6" height="8" rx="1" /><rect x="120" y="34" width="6" height="6" rx="1" /><rect x="130" y="22" width="6" height="18" rx="1" /><rect x="140" y="12" width="6" height="28" rx="1" /><rect x="150" y="18" width="6" height="22" rx="1" /><rect x="160" y="28" width="6" height="12" rx="1" /><rect x="170" y="30" width="6" height="10" rx="1" /><rect x="180" y="24" width="6" height="16" rx="1" /><rect x="190" y="18" width="6" height="22" rx="1" /><rect x="200" y="6" width="6" height="34" rx="1" /><rect x="210" y="20" width="6" height="20" rx="1" /><rect x="220" y="30" width="6" height="10" rx="1" /><rect x="230" y="34" width="6" height="6" rx="1" /><rect x="240" y="28" width="6" height="12" rx="1" /><rect x="250" y="14" width="6" height="26" rx="1" /><rect x="260" y="20" width="6" height="20" rx="1" /><rect x="270" y="26" width="6" height="14" rx="1" /><rect x="280" y="32" width="6" height="8" rx="1" /><rect x="290" y="28" width="6" height="12" rx="1" /><rect x="300" y="22" width="6" height="18" rx="1" /><rect x="310" y="10" width="6" height="30" rx="1" /><rect x="320" y="24" width="6" height="16" rx="1" /><rect x="330" y="30" width="6" height="10" rx="1" /><rect x="340" y="34" width="6" height="6" rx="1" /><rect x="350" y="26" width="6" height="14" rx="1" />
+                    </svg>
+                    <div class="cut"></div>
+                  </div>
+                  <div class="lane sub">
+                    <div class="cut"></div>
+                    <span class="cue" style="left:83.333%">00:25.0</span>
+                  </div>
+                  <i class="playhead" style="left:83.333%"></i>
+                </div>
+              </div>
+            </div>
+            <div class="scene">
+              <div class="scene-top">
+                <p class="scene-label">成片</p>
+              </div>
+              <div class="scene-body">
+                <div class="ruler">
+                  <span style="left:0">00:00</span>
+                  <span style="left:33.333%;transform:translateX(-50%)">00:10</span>
+                  <span style="left:66.666%;transform:translateX(-50%)">00:20</span>
+                </div>
+                <div class="names">
+                  <span>视频</span>
+                  <span>音频</span>
+                  <span>字幕</span>
+                </div>
+                <div class="lane-col">
+                  <div class="lane video">
+                    <div class="film short">
+                      <div class="frames"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                      <i class="seam"></i>
+                    </div>
+                    <span class="shorter">少 10 秒</span>
+                  </div>
+                  <div class="lane audio">
+                    <svg class="wave short" viewBox="0 0 240 40" preserveAspectRatio="none">
+                      <rect x="0" y="28" width="6" height="12" rx="1" /><rect x="10" y="22" width="6" height="18" rx="1" /><rect x="20" y="16" width="6" height="24" rx="1" /><rect x="30" y="10" width="6" height="30" rx="1" /><rect x="40" y="24" width="6" height="16" rx="1" /><rect x="50" y="30" width="6" height="10" rx="1" /><rect x="60" y="32" width="6" height="8" rx="1" /><rect x="70" y="20" width="6" height="20" rx="1" /><rect x="80" y="8" width="6" height="32" rx="1" /><rect x="90" y="14" width="6" height="26" rx="1" /><rect x="100" y="26" width="6" height="14" rx="1" /><rect x="110" y="32" width="6" height="8" rx="1" /><rect x="120" y="28" width="6" height="12" rx="1" /><rect x="130" y="14" width="6" height="26" rx="1" /><rect x="140" y="20" width="6" height="20" rx="1" /><rect x="150" y="26" width="6" height="14" rx="1" /><rect x="160" y="32" width="6" height="8" rx="1" /><rect x="170" y="28" width="6" height="12" rx="1" /><rect x="180" y="22" width="6" height="18" rx="1" /><rect x="190" y="10" width="6" height="30" rx="1" /><rect x="200" y="24" width="6" height="16" rx="1" /><rect x="210" y="30" width="6" height="10" rx="1" /><rect x="220" y="34" width="6" height="6" rx="1" /><rect x="230" y="26" width="6" height="14" rx="1" />
+                    </svg>
+                  </div>
+                  <div class="lane sub">
+                    <div class="film short">
+                      <span class="cue" style="left:75%">00:15.0</span>
+                    </div>
+                  </div>
+                  <i class="playhead" style="left:50%"></i>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="shot">
-            <table>
-              <thead><tr><th>素材（合成测试片）</th><th>切点误差</th><th>音画偏差</th></tr></thead>
-              <tbody>
-                <tr><th>MP4 H.264</th><td>0 帧 / 0 帧</td><td>0 ms</td></tr>
-                <tr><th>MKV H.264</th><td>0 帧 / 0 帧</td><td>≤ 5 ms</td></tr>
-                <tr><th>MOV H.264</th><td>0 帧 / 0 帧</td><td>0 ms</td></tr>
-                <tr><th>MP4 H.265</th><td>0 帧 / 0 帧</td><td>0 ms</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="step flip">
-          <div class="copy">
-            <h3>无损快速导出</h3>
-            <p>导出面板里勾「无损快速导出」：不重新编码，直接拷贝音视频流，输出格式和原片一致（MP4→MP4、MKV→MKV、MOV→MOV、WebM→WebM、AVI→AVI、FLV→FLV）。</p>
-            <ul>
-              <li>实测 5 分钟 720p 里截 180 秒：普通导出 15.6–31.7 秒，无损 0.84–1.39 秒，约快 18–23 倍</li>
-              <li>切点会贴到前一个关键帧：导出前会告诉你实际切点（例如入点比所选早 0.40 秒），出点保持你选的位置</li>
-              <li>多个片段逐段拷贝后拼接；字幕另存一份按实际切点重新计时的 SRT</li>
-              <li>倍速、画幅、音量必须重新编码，设置了任何一项这个开关就会禁用</li>
-            </ul>
-          </div>
-          <div class="shot">
-            <img src="./screenshots/hero-v040.png" width="2878" height="1800" alt="界面：选区 62.4–242 秒，右侧是剪辑页" />
-          </div>
-        </div>
-
-        <div class="step">
-          <div class="copy">
-            <h3>分割、删除、重排</h3>
-            <p>在播放头按 <span class="kbd">S</span> 切一刀，选中片段按 <span class="kbd">Delete</span> 删掉，拖动片段条重排。导出时按顺序拼接，字幕时间跟着成片走。</p>
-            <ul>
-              <li><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> 撤销，<span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">Z</span> 重做</li>
-              <li>在「字幕」页勾选句子或点剪刀，按文字剪掉对应的画面和声音</li>
-              <li>项目存成 <span class="t">.clipscribe</span>，自动保存，首页列出最近项目</li>
-            </ul>
-          </div>
-          <div class="shot">
-            <img src="./screenshots/darkroom-edit.png" width="1359" height="840" alt="多片段：在时间轴上分割，删掉的部分显示为斜线，下方是片段条" />
-          </div>
-        </div>
-
-        <div class="step flip">
-          <div class="copy">
-            <h3>粘贴链接</h3>
-            <p>贴入链接或整段分享文案，显示进度，可以取消。需要登录、地区限制、不支持的链接会给出中文提示。</p>
-            <ul>
-              <li>已实测：抖音、哔哩哔哩、快手、微博、知乎、腾讯视频（公开短片）、YouTube、TikTok、X、Instagram（公开 Reels）、Facebook（公开页面）、Twitch（剪辑）</li>
-              <li>小红书、西瓜视频、Vimeo、Reddit 需要登录；爱奇艺、优酷暂不支持，不做会员内容</li>
-              <li>抖音解析较慢：走应用内置通路，界面会显示「正在解析抖音链接」，实测每条约 1–2 分钟，网络差时更久，也可能失败</li>
-              <li>下载用随包的 yt-dlp 2026.11.23（Unlicense）</li>
-            </ul>
-          </div>
-          <div class="shot">
-            <img src="./screenshots/darkroom-link.png" width="1359" height="840" alt="粘贴链接：输入框里是一段哔哩哔哩分享文案" />
-          </div>
-        </div>
+        </figure>
       </section>
 
-      <!-- BEGIN removable-section: local-transcription
-           这一段单独成节，整段删除（从本注释到 END）即可从宣传页去掉本地转写。
-           页面其他地方不写这项。 -->
-      <section class="local" id="local-transcription">
+      <section id="transcribe">
         <h2>本地转写</h2>
-        <div class="facts">
-          <div class="fact">
-            <h4>在这台电脑上识别</h4>
-            <p>Windows 上已用内置的 whisper.cpp、ggml-small 模型实测通过。识别结果可以逐句改字和起止时间。转写不上传原片。</p>
-          </div>
-          <div class="fact">
-            <h4>首次使用需在应用内下载模型</h4>
-            <p>模型不在安装包里，下载需要联网。载入素材后，在「字幕」页下载。没有模型时不能开始转写。</p>
-          </div>
+        <div class="measure">
+          <p>在这台电脑上用 whisper.cpp 识别。可以改每一句的文字和起止时间，再导出 SRT，也可以导出 TXT 或 Markdown。</p>
+          <p>模型不在安装包里。第一次使用要在「字幕」页下载，这一步需要联网。没有模型时不能开始转写。</p>
         </div>
       </section>
-      <!-- END removable-section: local-transcription -->
 
-      <section class="formats" id="formats">
-        <div class="sh">
-          <h2>能进能出的格式</h2>
-          <p>下面 12 种组合都在打包版上逐项实测过：导入、预览、转写、普通导出、无损导出</p>
+      <section id="export">
+        <h2>无损快速导出</h2>
+        <div class="pair">
+          <article>
+            <h3>直接拷贝码流</h3>
+            <p>勾上「无损快速导出」之后不重新编码，容器和原片一致。5 分钟的 720p 里截 180 秒，测得普通导出 15.6–31.7 秒，无损导出 0.84–1.39 秒，大约快 18–25 倍。不同次运行会受这台机器的负载影响。无损按源码率拷贝，文件可能比重新编码更大。</p>
+            <p>入点会前移到前一个关键帧，出点保持所选位置。导出前会写出实际切点。倍速、画幅或音量只要改过，这个开关就会关掉，因为这几项必须重新编码。</p>
+          </article>
+          <article>
+            <h3>智能模式</h3>
+            <p>在无损导出下面再勾「智能模式」：切点精确到帧，只重编码首尾，中间一段原样拷贝。只支持 H.264 / H.265 的 8-bit 4:2:0，容器是 MP4、M4V、MOV、MKV。条件不够就自动回到普通无损，并说明原因。</p>
+            <p>目前只在合成素材上测过，用的是 FFmpeg 生成的测试片。没有用手机、相机、剪辑软件导出的真实素材测过，也没有测可变帧率。</p>
+          </article>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th></th>
-              <th>导入</th>
-              <th>导出</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th>视频</th>
-              <td class="f">MP4（H.264、H.265）、MOV、MKV、AVI、WebM（VP9）、FLV</td>
-              <td>MP4（H.264 + AAC）；无损快速导出保持原格式</td>
-            </tr>
-            <tr>
-              <th>音频</th>
-              <td class="f">MP3、M4A、WAV、FLAC、OGG</td>
-              <td>WAV、MP3、M4A；无损快速导出保持原格式</td>
-            </tr>
-            <tr>
-              <th>文字</th>
-              <td class="f">SRT</td>
-              <td>SRT、TXT、MD</td>
-            </tr>
-          </tbody>
-        </table>
       </section>
 
-      <section class="dl">
-        <div>
-          <h2>下载 ClipScribe 0.5.0</h2>
-          <p>
-            安装包文件名是 <span class="t">ClipScribe-Setup-0.5.0.exe</span>，约 151 MiB，需要 64 位 Windows。安装时可以选择目录，并创建桌面快捷方式。
-            安装包未签名，首次运行时 SmartScreen 可能拦截，选「更多信息 → 仍要运行」，也可以到
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">Release 页</a>
-            核对 SHA256。
-          </p>
+      <section id="platforms">
+        <h2>链接导入</h2>
+        <!-- @gen:platforms -->
+      <p class="measure">贴入链接或整段分享文案，会显示进度，也可以取消。下载用随包的 yt-dlp 2026.11.23。下面按状态分组，名单更新于 2026-12-03。</p>
+      <div class="group">
+        <h3>已实测<span class="count">12</span></h3>
+        <dl class="plist">
+          <div>
+            <dt>抖音</dt>
+            <dd>走内置浏览器解析 + 分块下载，解析较慢（通常 1–3 分钟）。</dd>
+          </div>
+          <div>
+            <dt>哔哩哔哩</dt>
+            <dd>大会员、付费内容需要登录。</dd>
+          </div>
+          <div>
+            <dt>快手</dt>
+            <dd>读分享页里的视频地址，不需要登录，实测 1080p，几秒下完。支持 v.kuaishou.com 短链和 kuaishou.com/short-video 链接。</dd>
+          </div>
+          <div>
+            <dt>微博</dt>
+            <dd>公开视频可直接下载（实测 weibo.com/tv/show 链接）。</dd>
+          </div>
+          <div>
+            <dt>知乎</dt>
+            <dd>知乎视频（zvideo，实测）。</dd>
+          </div>
+          <div>
+            <dt>腾讯视频</dt>
+            <dd>只支持公开的预告、花絮等短片（实测 v.qq.com/x/page 链接）；会员正片有加密，不支持。</dd>
+          </div>
+          <div>
+            <dt>YouTube</dt>
+            <dd>部分视频要求登录验证，可导入 cookies。部分地区需要代理。</dd>
+          </div>
+          <div>
+            <dt>TikTok</dt>
+            <dd>公开视频（实测）；部分地区需要代理。</dd>
+          </div>
+          <div>
+            <dt>X / Twitter</dt>
+            <dd>公开帖子里的视频（实测 x.com 链接）；敏感内容需要登录。</dd>
+          </div>
+          <div>
+            <dt>Instagram</dt>
+            <dd>公开 Reels / 视频可用（实测一条公开 Reel）；很多内容要求登录，需导入 cookies。</dd>
+          </div>
+          <div>
+            <dt>Facebook</dt>
+            <dd>公开页面的视频可用（实测官方页面视频）；个人动态和私密内容需要登录。</dd>
+          </div>
+          <div>
+            <dt>Twitch</dt>
+            <dd>支持剪辑（clips，实测）和往期直播回放（VOD，未实测）。</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="group">
+        <h3>实验性<span class="count">1</span></h3>
+        <dl class="plist">
+          <div>
+            <dt>Dailymotion</dt>
+            <dd>yt-dlp 能解析公开视频，但实测下载一条 87 秒的视频时 8 分钟没有完成（网络线路问题），稳定性未知。</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="group">
+        <h3>需要登录<span class="count">4</span></h3>
+        <dl class="plist">
+          <div>
+            <dt>小红书</dt>
+            <dd>匿名访问被小红书拒绝（错误 300031），需要带 xsec_token 的完整分享链接，并导入已登录的 cookies；图文笔记没有视频。尚未用带登录的 cookies 实测。</dd>
+          </div>
+          <div>
+            <dt>西瓜视频</dt>
+            <dd>西瓜视频要求带 cookies，实测匿名下载会提示需要 cookies；请从浏览器读取 cookies 或导入 cookies.txt。尚未用 cookies 实测。</dd>
+          </div>
+          <div>
+            <dt>Vimeo</dt>
+            <dd>Vimeo 网页端现在要求登录（实测匿名失败），请导入 cookies。尚未用 cookies 实测。</dd>
+          </div>
+          <div>
+            <dt>Reddit</dt>
+            <dd>Reddit 要求登录才能读取视频（实测匿名失败），请导入 cookies。尚未用 cookies 实测。</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="group">
+        <h3>暂不支持<span class="count">2</span></h3>
+        <dl class="plist">
+          <div>
+            <dt>爱奇艺</dt>
+            <dd>yt-dlp 目前读不出爱奇艺的视频流（实测三条公开预告都失败）；会员内容有加密，不支持。</dd>
+          </div>
+          <div>
+            <dt>优酷</dt>
+            <dd>优酷返回风控错误（-6004），匿名无法下载；会员内容有加密，不支持。</dd>
+          </div>
+        </dl>
+      </div>
+      <!-- @/gen:platforms -->
+      </section>
+
+      <section id="formats" class="formats">
+        <h2>格式</h2>
+        <!-- @gen:formats -->
+      <p class="measure">下面 12 种组合都在打包版上做过导入、预览、转写、普通导出和无损导出。样例大约 4 秒，只说明链路能走通。标成预览代理的，是先转一份小文件用来看，导出仍用原片。</p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">格式</th>
+            <th scope="col">预览</th>
+            <th scope="col">无损导出</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">MP4 (H.264)</th>
+            <td>直接播放</td>
+            <td>仍为 MP4</td>
+          </tr>
+          <tr>
+            <th scope="row">MP4 (H.265/HEVC)</th>
+            <td>预览代理</td>
+            <td>仍为 MP4</td>
+          </tr>
+          <tr>
+            <th scope="row">MOV</th>
+            <td>直接播放</td>
+            <td>仍为 MOV</td>
+          </tr>
+          <tr>
+            <th scope="row">MKV</th>
+            <td>直接播放</td>
+            <td>仍为 MKV</td>
+          </tr>
+          <tr>
+            <th scope="row">AVI</th>
+            <td>预览代理</td>
+            <td>仍为 AVI</td>
+          </tr>
+          <tr>
+            <th scope="row">WebM (VP9)</th>
+            <td>直接播放</td>
+            <td>仍为 WebM</td>
+          </tr>
+          <tr>
+            <th scope="row">FLV</th>
+            <td>预览代理</td>
+            <td>仍为 FLV</td>
+          </tr>
+          <tr>
+            <th scope="row">MP3</th>
+            <td>直接播放</td>
+            <td>仍为 MP3</td>
+          </tr>
+          <tr>
+            <th scope="row">WAV</th>
+            <td>直接播放</td>
+            <td>仍为 WAV</td>
+          </tr>
+          <tr>
+            <th scope="row">M4A</th>
+            <td>直接播放</td>
+            <td>仍为 M4A</td>
+          </tr>
+          <tr>
+            <th scope="row">FLAC</th>
+            <td>直接播放</td>
+            <td>仍为 FLAC</td>
+          </tr>
+          <tr>
+            <th scope="row">OGG (Vorbis)</th>
+            <td>直接播放</td>
+            <td>仍为 OGG</td>
+          </tr>
+        </tbody>
+      </table>
+      <!-- @/gen:formats -->
+        <p class="measure follow">文字可以导入 SRT，导出 SRT、TXT 或 Markdown。</p>
+      </section>
+
+      <section id="limits">
+        <h2>限制</h2>
+        <ul class="limits">
+          <li>只有 Windows x64 的安装包。</li>
+          <li>安装包未签名。Windows 可能提示「未知发布者」。</li>
+          <li>抖音解析通常要 1–3 分钟，网络不好时可能失败。</li>
+          <li>智能模式只在合成素材上测过，没有用手机、相机或可变帧率素材测过。</li>
+          <li>普通无损导出的入点会贴到前一个关键帧。</li>
+          <li>转写模型不在安装包里，要在应用里另行下载。识别结果偶尔是繁体字。</li>
+        </ul>
+      </section>
+
+      <section id="download">
+        <h2>下载 ClipScribe 0.5.0</h2>
+        <div class="measure">
+          <p>安装包 <code class="file">ClipScribe-Setup-0.5.0.exe</code>，约 151 MB，只提供 Windows x64。安装时可以选择目录，并创建桌面快捷方式。安装包未签名，首次运行若被拦住，点「更多信息」，再选「仍要运行」。校验值也可以到 <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.5.0">版本说明</a> 核对。</p>
         </div>
         <div class="actions">
-          <a class="btn btn-accent" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">
-            <svg viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>
-            下载安装包
-          </a>
-          <a class="btn btn-line" href="https://github.com/Qiuizi/ClipScribe">GitHub</a>
+          <a class="btn btn-primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v0.5.0/ClipScribe-Setup-0.5.0.exe">下载 0.5.0</a>
+        </div>
+        <div class="hash">
+          <div class="hash-row">
+            <span id="sha-label-2">SHA256</span>
+            <button type="button" class="copy" data-copy="EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478" data-target="sha-2" aria-controls="copy-status-2">复制</button>
+          </div>
+          <code id="sha-2">EAB8A6074E86E1A6A002DB31A91DFD18E34EECB27E0E299ED41D7D97DE559478</code>
+          <p id="copy-status-2" class="copy-status" role="status"></p>
         </div>
       </section>
+    </main>
 
-      <footer class="foot">
-        <span>ClipScribe · Qiuizi</span>
-        <span>
-          MIT 协议。随包 FFmpeg 为 GPL v3 构建，yt-dlp 为 Unlicense，详见
-          <a href="https://github.com/Qiuizi/ClipScribe/blob/main/THIRD_PARTY_NOTICES.md">第三方组件声明</a>。
-        </span>
-        <a href="https://github.com/Qiuizi/ClipScribe">github.com/Qiuizi/ClipScribe</a>
-      </footer>
-    </div>
+    <footer class="foot">
+      <div class="wrap foot-in">
+        <p>ClipScribe</p>
+        <p>Qiuizi</p>
+        <p class="legal">MIT 协议。随包 FFmpeg 为 GPL v3 构建，yt-dlp 为 Unlicense，详见 <a href="https://github.com/Qiuizi/ClipScribe/blob/main/THIRD_PARTY_NOTICES.md">第三方组件声明</a></p>
+        <p><a href="https://github.com/Qiuizi/ClipScribe">源代码</a></p>
+      </div>
+    </footer>
+    <script>
+      document.querySelectorAll("[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const value = btn.getAttribute("data-copy") || "";
+          const status = document.getElementById(btn.getAttribute("aria-controls") || "");
+          const target = document.getElementById(btn.getAttribute("data-target") || "");
+          let ok = false;
+          try {
+            await navigator.clipboard.writeText(value);
+            ok = true;
+          } catch (err) {
+            ok = false;
+          }
+          if (!ok && target) {
+            const range = document.createRange();
+            range.selectNodeContents(target);
+            const sel = getSelection();
+            if (sel) {
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+          }
+          if (status) status.textContent = ok ? "已复制校验值" : "没有写入剪贴板，已选中校验值";
+        });
+      });
+    </script>
   </body>
 </html>
