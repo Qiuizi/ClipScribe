@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { extractDropLinkCandidate } from '@shared/douyinLink';
 import { extractMediaLink } from '@shared/mediaLink';
+import { matches } from '@shared/shortcuts';
+import type { UpdateInfo } from '@shared/update';
 import {
   makeAiReadableMarkdown,
   makeMarkdownTranscript,
@@ -53,6 +55,7 @@ import { SubtitlePanel, SubtitleStylePanel } from './components/SubtitlePanel';
 import { CutSuggestionsDialog } from './components/CutSuggestionsDialog';
 import { TASK_STATUS_LABEL, TaskLog } from './components/TaskLog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { ExportPanel } from './components/ExportDialog';
 import { SidePanel } from './components/SidePanel';
 import { Inspector } from './components/Inspector';
@@ -112,6 +115,45 @@ export function App() {
   const [recentProjects, setRecentProjects] = useState<RecentProjectDto[]>([]);
   const [autosaved, setAutosaved] = useState<{ text: string; savedAt: number } | null>(null);
   const [projectMenu, setProjectMenu] = useState(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+
+  // 静音列表等子组件请求跳转播放头
+  useEffect(() => {
+    const onSeek = (e: Event) => {
+      const t = Number((e as CustomEvent).detail);
+      if (Number.isFinite(t)) setSeekReq({ time: t, nonce: Date.now() });
+    };
+    window.addEventListener('clipscribe:seek', onSeek);
+    return () => window.removeEventListener('clipscribe:seek', onSeek);
+  }, []);
+
+  // 启动后查一次新版本（设置里可关；失败静默；只提示，不下载安装）
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void window.api.app
+        .checkUpdate()
+        .then((info) => {
+          if (!info?.newer) return;
+          let dismissed: string | null = null;
+          try {
+            dismissed = window.localStorage.getItem('clipscribe.update.dismissed');
+          } catch {
+            /* 没有 localStorage 就每次都提示 */
+          }
+          if (dismissed !== info.latest) setUpdate(info);
+        })
+        .catch(() => undefined);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const dismissUpdate = useCallback((info: UpdateInfo) => {
+    try {
+      window.localStorage.setItem('clipscribe.update.dismissed', info.latest);
+    } catch {
+      /* 忽略 */
+    }
+    setUpdate(null);
+  }, []);
 
   // 初始化设置与实时任务订阅
   useEffect(() => {
@@ -365,34 +407,37 @@ export function App() {
       if (st.settingsOpen || st.exportDialog.open || cutSuggestions) return;
       const t = e.target as HTMLElement | null;
       const editable = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (mod && key === 's') {
+      if (matches('saveAs', e) || matches('save', e)) {
         e.preventDefault();
-        void saveProject(e.shiftKey);
+        void saveProject(matches('saveAs', e));
         return;
       }
-      if (mod && key === 'o') {
+      if (matches('open', e)) {
         e.preventDefault();
         void openProject();
         return;
       }
-      if (editable || !st.sourcePath) return;
-      if (mod && ((key === 'z' && e.shiftKey) || key === 'y')) {
+      if (editable) return;
+      if (matches('help', e)) {
+        e.preventDefault();
+        st.toggleShortcuts();
+        return;
+      }
+      if (!st.sourcePath) return;
+      if (matches('redo', e)) {
         e.preventDefault();
         if (!st.redo()) toast('err', '没有可以重做的操作');
         return;
       }
-      if (mod && key === 'z') {
+      if (matches('undo', e)) {
         e.preventDefault();
         if (!st.undo()) toast('err', '没有可以撤销的操作');
         return;
       }
-      if (mod || e.altKey) return;
-      if (key === 's') {
+      if (matches('split', e)) {
         e.preventDefault();
         handleSplit();
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && st.selectedSegmentId && st.segments.length > 1) {
+      } else if (matches('deleteSegment', e) && st.selectedSegmentId && st.segments.length > 1) {
         e.preventDefault();
         st.deleteSegment(st.selectedSegmentId);
       }
@@ -1189,6 +1234,7 @@ export function App() {
               duration={sourceDuration}
               hasMedia={!!s.sourcePath && !s.busy}
               hasVideoTrack={!!s.media?.videoCodec}
+              hasAudioTrack={!!s.media?.hasAudio}
               segments={s.segments}
               selectedId={s.selectedSegmentId}
               onMove={s.moveSegment}
@@ -1307,6 +1353,31 @@ export function App() {
           </div>
         </div>
       )}
+
+      {update && (
+        <div className="fixed bottom-14 left-4 z-40 max-w-[360px] fade-up" role="status" data-testid="update-banner">
+          <div className="rounded-lg border border-line-strong bg-surface px-4 py-3 text-[13px] shadow-[0_12px_40px_rgba(0,0,0,.45)]">
+            <div className="font-medium text-fg">发现新版本 {update.latest}</div>
+            <div className="mt-0.5 text-fg-subtle">当前是 {update.current}。到 Release 页下载安装包，不会自动安装。</div>
+            <div className="mt-2.5 flex items-center gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void window.api.app.openRelease(update.url);
+                  dismissUpdate(update);
+                }}
+              >
+                打开 Release 页
+              </Button>
+              <Button variant="ghost" onClick={() => dismissUpdate(update)}>
+                忽略此版本
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {s.shortcutsOpen && <ShortcutsDialog onClose={s.closeShortcuts} />}
 
       {cutSuggestions && (
         <CutSuggestionsDialog

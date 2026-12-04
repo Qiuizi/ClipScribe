@@ -27,6 +27,7 @@ function stubApi(): DyVideoApi {
           ffmpegPath: '',
           browserEngine: 'auto' as const,
           linkCookies: { mode: 'none' as const, browser: 'firefox' as const, file: '' },
+          checkUpdates: true,
         }),
       set: async (patch) => ({ ...(await stubApi().settings.get()), ...patch }),
       pickOutputDir: () => Promise.resolve(null),
@@ -71,6 +72,10 @@ function stubApi(): DyVideoApi {
     tasks: {
       list: () => Promise.resolve([]),
       onUpdate: () => () => {},
+    },
+    app: {
+      checkUpdate: async () => null,
+      openRelease: async () => false,
     },
     window: {
       minimize: async () => {},

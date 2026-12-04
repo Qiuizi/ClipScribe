@@ -31,6 +31,8 @@ const api: DyVideoApi = {
     getWaveform: (filePath, buckets) => ipcRenderer.invoke(IPC.mediaWaveform, filePath, buckets).catch(() => null),
     getThumbnails: (filePath, opts) => ipcRenderer.invoke(IPC.mediaThumbnails, filePath, opts).catch(() => null),
     getFrameAt: (filePath, timeSec, height) => ipcRenderer.invoke(IPC.mediaFrameAt, filePath, timeSec, height).catch(() => null),
+    getKeyframes: (filePath) => ipcRenderer.invoke(IPC.mediaKeyframes, filePath).catch(() => null),
+    detectSilence: (filePath, opts) => ipcRenderer.invoke(IPC.mediaSilence, filePath, opts),
     render: (inputPath, outputPath, opts) => ipcRenderer.invoke(IPC.mediaRender, inputPath, outputPath, opts),
     exportMedia: (inputPath, category, preset, opts) =>
       ipcRenderer.invoke(IPC.mediaExportMedia, inputPath, category, preset, opts),
@@ -60,6 +62,10 @@ const api: DyVideoApi = {
       ipcRenderer.on(IPC.evtTaskUpdate, handler);
       return () => ipcRenderer.removeListener(IPC.evtTaskUpdate, handler);
     },
+  },
+  app: {
+    checkUpdate: (force) => ipcRenderer.invoke(IPC.appCheckUpdate, force === true).catch(() => null),
+    openRelease: (url) => ipcRenderer.invoke(IPC.appOpenRelease, url).catch(() => false),
   },
   window: {
     minimize: () => ipcRenderer.invoke(IPC.windowMinimize),

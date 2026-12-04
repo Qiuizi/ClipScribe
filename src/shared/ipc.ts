@@ -1,4 +1,5 @@
 import type { LinkPlatform } from './mediaLink.js';
+import type { UpdateInfo } from './update.js';
 /**
  * IPC 契约 —— 主进程与渲染进程共享的类型定义
  */
@@ -90,6 +91,8 @@ export interface AppSettings {
   browserEngine: 'auto' | 'electron' | 'chrome';
   /** 链接导入遇到需要登录的视频时，给 yt-dlp 的 cookies 来源 */
   linkCookies: LinkCookiesSettings;
+  /** 启动时查 GitHub Releases 有没有新版（只提示，不下载安装） */
+  checkUpdates: boolean;
 }
 
 export interface LinkCookiesSettings {
@@ -236,6 +239,10 @@ export interface DyVideoApi {
     getWaveform?(filePath: string, buckets: number): Promise<WaveformDto | null>;
     getThumbnails?(filePath: string, opts: { intervalSec: number; height: number }): Promise<ThumbnailsDto | null>;
     getFrameAt?(filePath: string, timeSec: number, height: number): Promise<string | null>;
+    /** 关键帧时间（升序，秒）；没有视频或失败返回 null */
+    getKeyframes?(filePath: string): Promise<number[] | null>;
+    /** 静音检测（ffmpeg silencedetect，不写文件） */
+    detectSilence?(filePath: string, opts: { noiseDb: number; minDur: number }): Promise<ApiResult<{ ranges: { start: number; end: number }[]; options: { noiseDb: number; minDur: number }; hasAudio: boolean }>>;
     /** 无损快速导出：先算出贴到关键帧后的实际切点（不写文件） */
     losslessPlan?(inputPath: string, opts: Pick<ClipOptionsDto, 'start' | 'end' | 'ranges' | 'smart'>): Promise<ApiResult<LosslessPlanDto>>;
     /** 无损快速导出（ffmpeg -c copy，保持原容器；取消返回 null） */
@@ -282,6 +289,12 @@ export interface DyVideoApi {
   tasks: {
     list(): Promise<TaskState[]>;
     onUpdate(listener: (task: TaskState) => void): () => void;
+  };
+  app: {
+    /** 查 GitHub Releases latest；设置里关掉或失败返回 null（force 忽略设置，给「检查更新」按钮用） */
+    checkUpdate(force?: boolean): Promise<UpdateInfo | null>;
+    /** 在系统浏览器打开本仓库的 Release 页（其它地址会被拒绝） */
+    openRelease(url: string): Promise<boolean>;
   };
   window: {
     minimize(): Promise<void>;
@@ -378,6 +391,10 @@ export const IPC = {
   linkPickCookies: 'link:pickCookies',
   mediaProbe: 'media:probe',
   mediaWaveform: 'media:waveform',
+  mediaKeyframes: 'media:keyframes',
+  mediaSilence: 'media:silence',
+  appCheckUpdate: 'app:checkUpdate',
+  appOpenRelease: 'app:openRelease',
   mediaThumbnails: 'media:thumbnails',
   mediaFrameAt: 'media:frameAt',
   mediaRender: 'media:render',

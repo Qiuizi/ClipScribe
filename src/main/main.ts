@@ -1,7 +1,7 @@
 /**
  * 主进程入口
  */
-import { app, BrowserWindow, Menu, ipcMain, dialog, protocol, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, dialog, protocol, shell, type IpcMainInvokeEvent } from 'electron';
 import { MediaLibrary, mediaTypes } from './core/media-library.js';
 import { FasterWorker } from './core/faster-worker.js';
 import path from 'node:path';
@@ -29,7 +29,7 @@ import { DownloadStalledError, pickBestCandidate } from './core/downloader.js';
 import { downloadMultiSource } from './core/multi-download.js';
 import { probeMedia, renderAudio, renderClip } from './core/ffmpeg.js';
 import { parseSrt } from './core/subtitle.js';
-import { exportLossless, planLossless, remapCuesToSegments } from './core/lossless.js';
+import { exportLossless, getKeyframes, planLossless, remapCuesToSegments } from './core/lossless.js';
 import { makeSrt } from '../shared/exportFormat.js';
 import { chat, testConnection, DEFAULT_AI_CONFIG } from './core/llm.js';
 import { runAiTask, suggestCuts } from './core/ai.js';
@@ -39,6 +39,9 @@ import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
 import { KuaishouError, resolveKuaishou } from './core/kuaishou.js';
 import { getWaveform } from './core/waveform.js';
+import { detectSilence } from './core/silence.js';
+import { checkForUpdate } from './core/update.js';
+import { isReleaseUrl } from '../shared/update.js';
 import { ThumbnailService } from './core/thumbnails.js';
 import { ProxyService, needsPreviewProxy } from './core/proxy.js';
 import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODELS } from './core/asr.js';
@@ -569,6 +572,43 @@ function registerIpc(): void {
       return await getWaveform(ff.path, filePath, buckets);
     } catch {
       return null;
+    }
+  });
+
+  handle(IPC.mediaKeyframes, async (_e, filePath: string) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff || typeof filePath !== 'string' || !Object.hasOwn(mediaTypes, path.extname(filePath).slice(1).toLowerCase())) return null;
+      return await getKeyframes(ff.path, filePath);
+    } catch {
+      return null;
+    }
+  });
+
+  handle(IPC.mediaSilence, async (_e, filePath: string, opts: { noiseDb?: number; minDur?: number }) => {
+    try {
+      const ff = detectFfmpeg(loadSettings().ffmpegPath);
+      if (!ff) throw new Error('未找到 ffmpeg，请在设置中指定路径');
+      if (typeof filePath !== 'string' || !Object.hasOwn(mediaTypes, path.extname(filePath).slice(1).toLowerCase())) throw new Error('文件格式不支持');
+      const info = await probeMedia(ff.path, filePath);
+      if (!info.hasAudio) return { ok: true as const, data: { ranges: [], options: { noiseDb: Number(opts?.noiseDb) || -35, minDur: Number(opts?.minDur) || 0.5 }, hasAudio: false } };
+      return { ok: true as const, data: await detectSilence(ff.path, filePath, info.duration, opts ?? {}) };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  handle(IPC.appCheckUpdate, async (_e, force: boolean) => {
+    if (force !== true && loadSettings().checkUpdates === false) return null;
+    return checkForUpdate(app.getVersion(), { url: process.env.CLIPSCRIBE_UPDATE_URL || undefined });
+  });
+  handle(IPC.appOpenRelease, async (_e, url: unknown) => {
+    if (!isReleaseUrl(url)) return false;
+    try {
+      await shell.openExternal(url);
+      return true;
+    } catch {
+      return false;
     }
   });
 

@@ -7,6 +7,8 @@ import { ChevronLeft, ChevronRight, Minus, Plus, Scissors, Trash2 } from 'lucide
 import type { Segment } from '@shared/edit';
 import { percentInView, ratioAtTime } from '@shared/timelineView';
 import type { WaveformDto } from '@shared/ipc';
+import { liveSilences } from '@shared/silence';
+import { useApp } from '../store';
 import { OrderLane } from './SegmentStrip';
 import { Button } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
@@ -128,6 +130,7 @@ export function Timeline({
   onOverviewPointerUp: (e: React.PointerEvent<HTMLDivElement>) => void;
   editDisabled?: boolean;
 }) {
+  const silences = useApp((st) => st.silences);
   const [locateOpen, setLocateOpen] = useState(false);
   const editing = mode === 'source' && segments.length > 0;
   const selectedIndex = segments.findIndex((seg) => seg.id === selectedSegmentId);
@@ -401,6 +404,16 @@ export function Timeline({
                   const box = place(r.start, r.end);
                   if (!box.show) return null;
                   return <div key={`a-${r.start}-${r.end}`} className="tl-cut" style={{ left: `${box.left}%`, width: `${box.width}%` }} />;
+                })}
+              {mode === 'source' &&
+                liveSilences(segments, silences).map((r) => {
+                  const box = place(r.start, r.end);
+                  if (!box.show) return null;
+                  return (
+                    <div key={`s-${r.start}-${r.end}`} className="tl-silence" data-testid="timeline-silence" style={{ left: `${box.left}%`, width: `${box.width}%` }} title={`静音 ${fmtTimeDec(r.start)} – ${fmtTimeDec(r.end)}（${(r.end - r.start).toFixed(1)} 秒）`}>
+                      {box.width > 5 && <span>静音</span>}
+                    </div>
+                  );
                 })}
             </div>
 
