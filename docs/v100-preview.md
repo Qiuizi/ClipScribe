@@ -34,3 +34,10 @@
 
 参考：[LosslessCut 快剪工作流](https://github.com/mifi/lossless-cut)、[Subtitle Edit 语音转写](https://github.com/SubtitleEdit/subtitleedit/blob/main/docs/features/speech-to-text.md)、[whisper.cpp](https://github.com/ggml-org/whisper.cpp)、[faster-whisper 基准与配置](https://github.com/SYSTRAN/faster-whisper)。
 
+
+## 本地识别复核
+
+默认 Whisper 参数保持不变。取消会等待子进程退出并清除临时输出，之后可以马上重试。
+同一台机器、相同 ggml-small、同一中英文录音各跑三次，旧版和预览的文字及时间码相同。包含抽音的中位耗时，英文 6.962 → 7.171 秒、中文 8.243 → 8.367 秒。这组数据没有观察到首轮推理提速，不对外宣传推理更快。
+
+免安装预览入口位于 release/preview/Open-ClipScribe-Preview.cmd，数据保存在同目录的 profile；本机现有模型会被复用，不复制模型，也不导入旧版设置。
