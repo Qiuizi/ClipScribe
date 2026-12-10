@@ -19,53 +19,90 @@ export const MAX_BUCKETS = 4096;
 
 /** 一边收 PCM 一边出峰值；不需要预先知道时长 */
 export class PeakAccumulator {
-  private blocks: number[] = [];
+  // Int16 magnitudes fit in an unsigned 16-bit slot, including abs(-32768).
+  private readonly blocks: Uint16Array[] = [];
+  private blockCount = 0;
   private cur = 0;
   private inBlock = 0;
   private odd: number | null = null;
   samples = 0;
 
-  /** 喂入 s16le 数据（任意切分，奇数字节会留到下一次） */
+  private append(value: number): void {
+    const i = this.blockCount++;
+    const page = i >>> 12;
+    const slab = (this.blocks[page] ??= new Uint16Array(4096));
+    slab[i & 4095] = value;
+  }
+
+  /** Feed s16le bytes; preserve a partially delivered sample across chunks. */
   push(chunk: Buffer): void {
-    let buf = chunk;
+    let offset = 0;
+    let cur = this.cur;
+    let count = this.inBlock;
+
+    if (!chunk.length) return;
+
     if (this.odd !== null) {
-      buf = Buffer.concat([Buffer.from([this.odd]), chunk]);
+      const unsigned = this.odd | (chunk[0] << 8);
+      const value = unsigned < 32768 ? unsigned : 65536 - unsigned;
+      if (value > cur) cur = value;
+      if (++count === BLOCK) {
+        this.append(cur);
+        count = 0;
+        cur = 0;
+      }
+      offset = 1;
       this.odd = null;
     }
-    const n = buf.length >> 1;
-    for (let i = 0; i < n; i++) {
-      const v = Math.abs(buf.readInt16LE(i * 2));
-      if (v > this.cur) this.cur = v;
-      if (++this.inBlock === BLOCK) {
-        this.blocks.push(this.cur);
-        this.cur = 0;
-        this.inBlock = 0;
+
+    const carried = offset;
+    const end = chunk.length - ((chunk.length - carried) & 1);
+    for (; offset < end; offset += 2) {
+      const unsigned = chunk[offset] | (chunk[offset + 1] << 8);
+      const value = unsigned < 32768 ? unsigned : 65536 - unsigned;
+      if (value > cur) cur = value;
+      if (++count === BLOCK) {
+        this.append(cur);
+        count = 0;
+        cur = 0;
       }
     }
-    this.samples += n;
-    if (buf.length & 1) this.odd = buf[buf.length - 1];
+    this.cur = cur;
+    this.inBlock = count;
+    this.samples += carried + (end - carried) / 2;
+    if (offset < chunk.length) this.odd = chunk[offset];
   }
 
   result(buckets: number): Waveform | null {
     if (this.inBlock > 0) {
-      this.blocks.push(this.cur);
+      this.append(this.cur);
       this.cur = 0;
       this.inBlock = 0;
     }
-    if (!this.blocks.length) return null;
-    return { peaks: bucketize(this.blocks, buckets), duration: this.samples / WAVEFORM_SAMPLE_RATE };
+    if (!this.blockCount) return null;
+    return {
+      peaks: bucketizeFrom(this.blockCount, (i) => this.blocks[i >>> 12][i & 4095], buckets),
+      duration: this.samples / WAVEFORM_SAMPLE_RATE,
+    };
   }
 }
 
 /** 把任意长度的块峰值合并成 buckets 个（每个桶取范围内最大值），再归一化到 0..1 */
 export function bucketize(blocks: number[], buckets: number): number[] {
+  return bucketizeFrom(blocks.length, (i) => blocks[i], buckets);
+}
+
+function bucketizeFrom(n: number, at: (i: number) => number, buckets: number): number[] {
   const out = new Array<number>(buckets).fill(0);
-  const n = blocks.length;
   for (let b = 0; b < buckets; b++) {
     const from = Math.floor((b * n) / buckets);
     const to = Math.max(from + 1, Math.floor(((b + 1) * n) / buckets));
     let m = 0;
-    for (let i = from; i < Math.min(to, n); i++) if (blocks[i] > m) m = blocks[i];
+    const end = Math.min(to, n);
+    for (let i = from; i < end; i++) {
+      const value = at(i);
+      if (value > m) m = value;
+    }
     out[b] = m;
   }
   const max = Math.max(...out);
@@ -98,7 +135,7 @@ export async function getWaveform(ffmpegPath: string, filePath: string, buckets:
   if (!n || !ffmpegPath || typeof filePath !== 'string' || !filePath) return null;
   let st: fs.Stats;
   try {
-    st = fs.statSync(filePath);
+    st = await fs.promises.stat(filePath);
     if (!st.isFile()) return null;
   } catch {
     return null;

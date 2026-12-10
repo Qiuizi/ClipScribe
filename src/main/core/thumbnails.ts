@@ -5,7 +5,7 @@
  * 任何失败（文件不存在、没有视频流、ffmpeg 出错或超时）都返回 null。
  */
 import { spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,6 +49,31 @@ function dirSize(p: string): number {
   return total;
 }
 
+async function getFileStats(file: string): Promise<fs.Stats | null> {
+  try {
+    return await fs.promises.lstat(file);
+  } catch {
+    return null;
+  }
+}
+
+const STAT_BATCH = 32;
+
+async function dirSizeAsync(dir: string): Promise<number> {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  let total = 0;
+  for (let first = 0; first < entries.length; first += STAT_BATCH) {
+    const files: Promise<fs.Stats | null>[] = [];
+    for (const entry of entries.slice(first, first + STAT_BATCH)) {
+      const file = path.join(dir, entry.name);
+      if (entry.isFile()) files.push(getFileStats(file));
+      else if (entry.isDirectory()) total += await dirSizeAsync(file).catch(() => 0);
+    }
+    for (const st of await Promise.all(files)) if (st?.isFile()) total += st.size;
+  }
+  return total;
+}
+
 function run(ffmpegPath: string, args: string[], timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
@@ -81,7 +106,9 @@ function run(ffmpegPath: string, args: string[], timeoutMs: number): Promise<boo
 }
 
 export class ThumbnailService {
-  private tokens = new Map<string, string>();
+  private readonly tokens = new Map<string, string>();
+  private readonly tokenKey = randomBytes(32);
+  private pruning: Promise<void> = Promise.resolve();
   private inflight = new Map<string, Promise<unknown>>();
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -96,38 +123,61 @@ export class ThumbnailService {
   }
 
   private urlFor(file: string): string {
-    const token = randomUUID();
+    const token = createHmac('sha256', this.tokenKey).update(file).digest('base64url');
     this.tokens.set(token, file);
     return 'media://thumb/' + token;
   }
 
-  private touch(p: string): void {
+  private async touch(p: string): Promise<void> {
     const now = new Date();
     try {
-      fs.utimesSync(p, now, now);
+      await fs.promises.utimes(p, now, now);
     } catch {
       /* 忽略 */
     }
   }
 
   /** 超过上限时，从最久没用的开始删，直到不超过上限；keep 是这次要用的，不删 */
-  prune(keep: string[] = []): void {
-    let entries: { p: string; size: number; used: number }[];
+  prune(keep: string[] = []): Promise<void> {
+    const job = this.pruning.then(() => this.pruneCache(keep));
+    // Startup calls do not await housekeeping; an unavailable cache is non-fatal.
+    this.pruning = job.catch(() => undefined);
+    return this.pruning;
+  }
+
+  private async pruneCache(keep: string[]): Promise<void> {
+    let names: string[];
     try {
-      entries = fs.readdirSync(this.cacheDir)
-        .filter((n) => !n.startsWith('.tmp-'))
-        .map((n) => {
-          const p = path.join(this.cacheDir, n);
-          return { p, size: dirSize(p), used: fs.statSync(p).mtimeMs };
-        });
+      names = await fs.promises.readdir(this.cacheDir);
     } catch {
       return;
     }
-    let total = entries.reduce((s, e) => s + e.size, 0);
+    const entries: { p: string; size: number; used: number }[] = [];
+    names = names.filter((name) => !name.startsWith('.tmp-'));
+    for (let first = 0; first < names.length; first += STAT_BATCH) {
+      const paths = names.slice(first, first + STAT_BATCH).map((name) => path.join(this.cacheDir, name));
+      const stats = await Promise.all(paths.map(getFileStats));
+      for (let i = 0; i < paths.length; i++) {
+        const p = paths[i];
+        const st = stats[i];
+        try {
+          if (st?.isDirectory()) entries.push({ p, size: await dirSizeAsync(p), used: st.mtimeMs });
+          else if (st?.isFile()) entries.push({ p, size: st.size, used: st.mtimeMs });
+        } catch {
+          // Keep scanning if another process removed a cache entry.
+        }
+      }
+    }
+    let total = entries.reduce((sum, entry) => sum + entry.size, 0);
+    const protectedPaths = new Set(keep);
     for (const e of entries.sort((a, b) => a.used - b.used)) {
       if (total <= this.maxBytes) break;
-      if (keep.includes(e.p)) continue;
-      fs.rmSync(e.p, { recursive: true, force: true });
+      if (protectedPaths.has(e.p)) continue;
+      try {
+        await fs.promises.rm(e.p, { recursive: true, force: true });
+      } catch {
+        continue;
+      }
       total -= e.size;
       for (const [t, f] of this.tokens) if (f === e.p || f.startsWith(e.p + path.sep)) this.tokens.delete(t);
     }
@@ -153,16 +203,16 @@ export class ThumbnailService {
     if (!interval || !height || !ffmpegPath || typeof filePath !== 'string' || !filePath) return null;
     let st: fs.Stats;
     try {
-      st = fs.statSync(filePath);
+      st = await fs.promises.stat(filePath);
       if (!st.isFile()) return null;
     } catch {
       return null;
     }
     const key = this.key(filePath, st, `t|${interval}|${height}`);
     const dir = path.join(this.cacheDir, key);
-    const hit = this.readDir(dir, interval);
+    const hit = await this.readDir(dir, interval);
     if (hit) {
-      this.touch(dir);
+      await this.touch(dir);
       return hit;
     }
     const running = this.inflight.get(key) as Promise<Thumbnails | null> | undefined;
@@ -177,10 +227,12 @@ export class ThumbnailService {
     }
   }
 
-  private readDir(dir: string, interval: number): Thumbnails | null {
+  private async readDir(dir: string, interval: number): Promise<Thumbnails | null> {
     try {
-      const frames = fs.readdirSync(dir).filter((n) => /^f\d{5}\.jpg$/.test(n)).sort();
-      if (!frames.length || !fs.existsSync(path.join(dir, '.done'))) return null;
+      const entries = await fs.promises.readdir(dir);
+      if (!entries.includes('.done')) return null;
+      const frames = entries.filter((n) => /^f\d{5}\.jpg$/.test(n)).sort();
+      if (!frames.length) return null;
       return { times: frames.map((_, i) => Math.round(i * interval * 1000) / 1000), urls: frames.map((n) => this.urlFor(path.join(dir, n))) };
     } catch {
       return null;
@@ -190,22 +242,22 @@ export class ThumbnailService {
   private async generate(ffmpegPath: string, filePath: string, dir: string, interval: number, height: number): Promise<Thumbnails | null> {
     const tmp = path.join(this.cacheDir, '.tmp-' + randomUUID());
     try {
-      fs.mkdirSync(tmp, { recursive: true });
+      await fs.promises.mkdir(tmp, { recursive: true });
       const ok = await run(
         ffmpegPath,
         ['-v', 'error', '-nostdin', '-threads', '2', '-i', filePath, '-an', '-sn', '-dn', '-vf', `fps=1/${interval},scale=-2:${height}`, '-frames:v', String(MAX_THUMBS), '-q:v', '5', '-f', 'image2', path.join(tmp, 'f%05d.jpg')],
         this.opts.timeoutMs ?? 30 * 60_000
       );
-      if (!ok || !fs.readdirSync(tmp).some((n) => n.endsWith('.jpg'))) return null;
-      fs.writeFileSync(path.join(tmp, '.done'), '');
-      fs.rmSync(dir, { recursive: true, force: true });
-      fs.renameSync(tmp, dir);
-      this.prune([dir]);
+      if (!ok || !(await fs.promises.readdir(tmp)).some((n) => n.endsWith('.jpg'))) return null;
+      await fs.promises.writeFile(path.join(tmp, '.done'), '');
+      await fs.promises.rm(dir, { recursive: true, force: true });
+      await fs.promises.rename(tmp, dir);
+      await this.prune([dir]);
       return this.readDir(dir, interval);
     } catch {
       return null;
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 
@@ -215,7 +267,7 @@ export class ThumbnailService {
     if (!Number.isFinite(t) || t < 0 || !height || !ffmpegPath || typeof filePath !== 'string' || !filePath) return null;
     let st: fs.Stats;
     try {
-      st = fs.statSync(filePath);
+      st = await fs.promises.stat(filePath);
       if (!st.isFile()) return null;
     } catch {
       return null;
@@ -223,8 +275,8 @@ export class ThumbnailService {
     const ms = Math.round(t * 1000);
     const key = this.key(filePath, st, `f|${ms}|${height}`);
     const out = path.join(this.cacheDir, key + '.jpg');
-    if (fs.existsSync(out)) {
-      this.touch(out);
+    if ((await getFileStats(out))?.isFile()) {
+      await this.touch(out);
       return this.urlFor(out);
     }
     const running = this.inflight.get(key) as Promise<string | null> | undefined;
@@ -232,20 +284,20 @@ export class ThumbnailService {
     const job = (async () => {
       const tmp = path.join(this.cacheDir, '.tmp-' + randomUUID() + '.jpg');
       try {
-        fs.mkdirSync(this.cacheDir, { recursive: true });
+        await fs.promises.mkdir(this.cacheDir, { recursive: true });
         const ok = await run(
           ffmpegPath,
           ['-v', 'error', '-nostdin', '-ss', String(t), '-i', filePath, '-an', '-sn', '-frames:v', '1', '-vf', `scale=-2:${height}`, '-q:v', '3', '-f', 'image2', '-y', tmp],
           this.opts.timeoutMs ?? 60_000
         );
-        if (!ok || !fs.existsSync(tmp) || fs.statSync(tmp).size === 0) return null;
-        fs.renameSync(tmp, out);
-        this.prune([out]);
+        if (!ok || !(await getFileStats(tmp))?.size) return null;
+        await fs.promises.rename(tmp, out);
+        await this.prune([out]);
         return this.urlFor(out);
       } catch {
         return null;
       } finally {
-        fs.rmSync(tmp, { force: true });
+        await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
       }
     })();
     this.inflight.set(key, job);
@@ -263,8 +315,12 @@ export class ThumbnailService {
       const file = this.tokens.get(url.pathname.slice(1));
       const root = path.resolve(this.cacheDir) + path.sep;
       if (url.host !== 'thumb' || !file || !path.resolve(file).startsWith(root)) return new Response(null, { status: 404 });
+      if (request.method === 'HEAD') {
+        const st = await fs.promises.stat(file);
+        return new Response(null, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(st.size) } });
+      }
       const buf = await fs.promises.readFile(file);
-      return new Response(request.method === 'HEAD' ? null : buf, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(buf.length) } });
+      return new Response(buf, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(buf.length) } });
     } catch {
       return new Response(null, { status: 404 });
     }

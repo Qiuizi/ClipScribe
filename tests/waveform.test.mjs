@@ -37,6 +37,20 @@ test('PeakAccumulator handles arbitrary chunking, odd bytes and negative samples
   assert.equal(new PeakAccumulator().result(10), null);
 });
 
+test('packed peaks preserve signed saturation and exact bucket boundaries across slabs', () => {
+  const blocks = Array.from({ length: 4150 }, (_, i) => (i * 77) % 32000);
+  blocks[4096] = 32768;
+  const sampleCount = blocks.length * 100 - 57;
+  const pcm = Buffer.alloc(sampleCount * 2 + 1);
+  blocks.forEach((peak, i) => pcm.writeInt16LE(-peak, i * 200));
+  const acc = new PeakAccumulator();
+  for (let offset = 0; offset < pcm.length; offset += 8191) {
+    acc.push(pcm.subarray(offset, offset + 8191));
+    acc.push(Buffer.alloc(0));
+  }
+  assert.deepEqual(acc.result(4096), { peaks: bucketize(blocks, 4096), duration: sampleCount / 8000 });
+});
+
 test('normalizeBuckets validates and caps the bucket count', () => {
   assert.equal(normalizeBuckets(200), 200);
   assert.equal(normalizeBuckets(200.9), 200);
