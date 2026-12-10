@@ -12,6 +12,7 @@ import { useApp } from '../store';
 import { OrderLane } from './SegmentStrip';
 import { Button } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
+import { CueTrack } from './CueTrack';
 
 function fmtTimeShort(s: number): string {
   if (!Number.isFinite(s) || s < 0) return '00:00';
@@ -418,19 +419,7 @@ export function Timeline({
             </div>
 
             <div className="tl-lane" style={{ height: 26 }}>
-              {mode === 'source' &&
-                subtitles.map((cue, i) => {
-                  const box = place(cue.start, cue.end);
-                  if (!box.show) return null;
-                  const cut = removed.some((r) => cue.start >= r.start - 0.02 && cue.end <= r.end + 0.02);
-                  const now = time >= cue.start && time < cue.end;
-                  const marked = pickedCueIndexes.includes(i);
-                  return (
-                    <span key={`${i}-${cue.start}`} className={`tl-cue ${cut ? 'is-off' : ''} ${now ? 'is-now' : ''} ${marked ? 'is-mark' : ''}`} style={{ left: `${box.left}%`, width: `${Math.max(box.width, 0.4)}%` }}>
-                      {cue.text}
-                    </span>
-                  );
-                })}
+              {mode === 'source' && <CueTrack cues={subtitles} removed={removed} picked={pickedCueIndexes} start={visibleStart} span={span} time={time} />}
             </div>
 
             {mode === 'source' && ready && startPct > 0 && <div className="tl-dim" style={{ left: 0, width: `${startPct}%` }} />}

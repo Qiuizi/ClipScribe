@@ -98,6 +98,7 @@ export function App() {
   const [savedRevision, setSavedRevision] = useState(0);
   const [settingsFocus, setSettingsFocus] = useState<'ai' | null>(null);
   const [pickedCues, setPickedCues] = useState<number[]>([]);
+  const [transcriptRevision, setTranscriptRevision] = useState(0);
   const linkInputRef = useRef<HTMLInputElement>(null);
   const projectMenuRef = useRef<HTMLDivElement>(null);
 
@@ -688,6 +689,7 @@ export function App() {
       if (rev !== useApp.getState().sourceRevision) return;
       setTranscriptInfo({});
       s.setSubtitles(parsed.data);
+      setTranscriptRevision((v) => v + 1);
       toast('ok', `导入 ${parsed.data.length} 条字幕`);
     } catch (e) {
       toast('err', e instanceof Error ? e.message : String(e));
@@ -715,6 +717,7 @@ export function App() {
         text: String(l.text ?? ''),
       }));
       s.setSubtitles(lines);
+      setTranscriptRevision((v) => v + 1);
       toast('ok', `生成 ${lines.length} 条字幕`);
     } catch (e) {
       toast('err', e instanceof Error ? e.message : String(e));
@@ -737,6 +740,7 @@ export function App() {
         model: s.settings?.asrEngine === 'faster' ? path2name(s.settings.modelPath) : (asrModelName ?? undefined),
       });
       s.setSubtitles(res.data.segments);
+      setTranscriptRevision((v) => v + 1);
       toast('ok', `转写完成 ${res.data.segments.length} 条字幕（语言 ${res.data.language}）`);
     } catch (e) {
       toast('err', e instanceof Error ? e.message : String(e));
@@ -1129,6 +1133,7 @@ export function App() {
           onRestore={() => void restoreAutosave()}
           subtitles={
             <SubtitlePanel
+              key={s.sourceRevision + ':' + transcriptRevision}
               cues={s.subtitles}
               onCues={s.setSubtitles}
               style={s.subtitleStyle}
@@ -1163,6 +1168,9 @@ export function App() {
               suggesting={suggesting}
               canSuggest={hasKey && s.subtitles.length > 0}
               onPickedChange={setPickedCues}
+              onSeekCue={s.sourcePath && s.previewMode === 'source'
+                ? (time) => setSeekReq({ time, nonce: performance.now() })
+                : undefined}
             />
           }
           link={

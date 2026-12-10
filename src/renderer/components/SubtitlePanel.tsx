@@ -1,11 +1,15 @@
 /**
  * 字幕页：本地转写、逐句编辑、选区内标记。文字导出走统一对话框。
  */
-import { useEffect, useState } from 'react';
-import { Scissors, Sparkles, Trash2 } from 'lucide-react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Scissors, Search, Sparkles, Trash2 } from 'lucide-react';
 import { Button, Select, Textarea, Toggle } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
 import type { SubtitleCueDto, AsrLanguage } from '@shared/ipc';
+import { cutLookup } from '../lib/cue-index';
+
+const PAGE_SIZE = 80;
+const NO_CUTS: { start: number; end: number }[] = [];
 
 export interface SubtitleStyleDto {
   fontFamily: string;
@@ -60,12 +64,13 @@ export function SubtitlePanel({
   clipStart,
   clipEnd,
   usingFaster,
-  removed = [],
+  removed = NO_CUTS,
   onCutCues,
   onSuggestCuts,
   suggesting = false,
   canSuggest = false,
   onPickedChange,
+  onSeekCue,
 }: {
   cues: SubtitleCueDto[];
   onCues: (c: SubtitleCueDto[]) => void;
@@ -104,6 +109,7 @@ export function SubtitlePanel({
   canSuggest?: boolean;
   /** 勾选的句子，时间轴字幕轨用来描边 */
   onPickedChange?: (indexes: number[]) => void;
+  onSeekCue?: (time: number) => void;
 }) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   useEffect(() => {
@@ -111,11 +117,46 @@ export function SubtitlePanel({
     // 只跟随勾选变化。父组件传入的回调常常是内联函数，放进依赖会来回 setState。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picked]);
-  const isCut = (c: SubtitleCueDto) => removed.some((r) => c.start >= r.start - 0.02 && c.end <= r.end + 0.02);
-  const pickedList = [...picked].filter((i) => i < cues.length && !isCut(cues[i]));
   const [editing, setEditing] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const normalizedQuery = useDeferredValue(query.trim().toLocaleLowerCase());
   const total = cues.length;
-  const inCount = cues.filter((c) => c.end > clipStart && c.start < clipEnd && !isCut(c)).length;
+  const isCut = useMemo(() => cutLookup(removed), [removed]);
+  const pickedList = useMemo(() => [...picked].filter((i) => i < total && !isCut(cues[i])), [picked, cues, total, isCut]);
+  const inCount = useMemo(() => {
+    let count = 0;
+    for (const c of cues) if (c.end > clipStart && c.start < clipEnd && !isCut(c)) count++;
+    return count;
+  }, [cues, clipStart, clipEnd, isCut]);
+  const matches = useMemo(() => {
+    if (!normalizedQuery) return null;
+    const indexes: number[] = [];
+    cues.forEach((cue, i) => {
+      // Keep the open editor mounted even when its corrected text stops matching.
+      if (i === editing || cue.text.toLocaleLowerCase().includes(normalizedQuery)) indexes.push(i);
+    });
+    return indexes;
+  }, [cues, editing, normalizedQuery]);
+  const resultCount = matches?.length ?? total;
+  const pageCount = Math.max(1, Math.ceil(resultCount / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageStart = currentPage * PAGE_SIZE;
+  const pageEnd = Math.min(resultCount, pageStart + PAGE_SIZE);
+  const visibleIndexes = Array.from({ length: pageEnd - pageStart }, (_, offset) =>
+    matches?.[pageStart + offset] ?? pageStart + offset,
+  );
+  const goToPage = (index: number) => {
+    setEditing(null);
+    setPage(index);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  };
+  const deleteCue = (index: number) => {
+    setEditing(null);
+    setPicked((prev) => new Set([...prev].filter((i) => i !== index).map((i) => i > index ? i - 1 : i)));
+    onCues(cues.filter((_, i) => i !== index));
+  };
 
   const generateTitle = !douyinSource
     ? '仅抖音来源可用。这一步只把抖音作品的标题和描述发给 AI 模型 生成字幕，不读取音频。'
@@ -206,12 +247,6 @@ export function SubtitlePanel({
             复制全文
           </button>
         </div>
-        <p className="mt-2 text-[12px] leading-relaxed text-fg-subtle">
-          {douyinSource
-            ? '「用标题生成字幕」只把抖音作品的标题和描述发给 AI 模型，不读取音频。仅抖音来源可用。'
-            : '「用标题生成字幕」仅抖音来源可用：它不读取音频，只根据作品标题和描述生成。本地文件请用语音转写或导入 SRT。'}
-        </p>
-
         {!asrReady && !usingFaster && asrModels.length > 0 && (
           <div className="mt-3 space-y-1.5">
             <p className="text-[12.5px] leading-relaxed text-fg-muted">语音转写在这台电脑上完成。引擎已内置，还需下载一个模型：</p>
@@ -246,7 +281,7 @@ export function SubtitlePanel({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {total === 0 ? (
           <p className="px-4 py-8 text-center text-[12.5px] leading-relaxed text-fg-subtle">导入 SRT，或用本地语音转写生成</p>
         ) : (
@@ -299,13 +334,42 @@ export function SubtitlePanel({
                 选区内 <span className="tnum">{inCount}</span> 条
               </span>
             </div>
+            <div className="sticky top-0 z-10 space-y-1.5 border-b border-line bg-surface px-3 py-2">
+              <label className="flex h-7 items-center gap-2 rounded-md bg-surface-2 px-2 text-fg-muted">
+                <Search size={13} aria-hidden />
+                <input
+                  type="search"
+                  aria-label="搜索字幕"
+                  placeholder="搜索字幕"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    goToPage(0);
+                  }}
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none"
+                />
+              </label>
+              {pageCount > 1 && (
+                <nav aria-label="字幕分页" className="flex items-center justify-between gap-1.5 text-[12px] text-fg-muted">
+                  <button type="button" className="grid h-6 w-7 place-items-center rounded hover:bg-surface-2 disabled:opacity-35" aria-label="上一页字幕" title="上一页" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)}>
+                    <ChevronLeft size={14} aria-hidden />
+                  </button>
+                  <span className="tnum" aria-live="polite">{pageStart + 1}–{pageEnd} / {resultCount}</span>
+                  <button type="button" className="grid h-6 w-7 place-items-center rounded hover:bg-surface-2 disabled:opacity-35" aria-label="下一页字幕" title="下一页" disabled={currentPage + 1 >= pageCount} onClick={() => goToPage(currentPage + 1)}>
+                    <ChevronRight size={14} aria-hidden />
+                  </button>
+                </nav>
+              )}
+            </div>
+            {resultCount === 0 && <p role="status" className="px-4 py-6 text-center text-[13px] text-fg-muted">没有匹配的字幕</p>}
             <div>
-              {cues.map((c, i) => {
+              {visibleIndexes.map((i) => {
+                const c = cues[i];
                 const inside = c.end > clipStart && c.start < clipEnd;
                 const open = editing === i;
                 const cut = isCut(c);
                 return (
-                  <div key={`${i}-${c.start}`} className={open ? 'rounded-md bg-surface-2' : ''}>
+                  <div key={i} className={open ? 'rounded-md bg-surface-2' : ''}>
                     <div className="cue-row grid grid-cols-[16px_52px_minmax(0,1fr)_auto] items-start gap-2 px-2 py-1.5">
                       {onCutCues ? (
                         <input
@@ -326,7 +390,17 @@ export function SubtitlePanel({
                       ) : (
                         <span />
                       )}
-                      <span className={`tnum pt-0.5 text-[12px] ${inside ? 'text-fg-muted' : 'text-fg-subtle'}`}>{fmtTimeDec(c.start)}</span>
+                      {onSeekCue ? (
+                        <button
+                          type="button"
+                          onClick={() => onSeekCue(c.start)}
+                          title="跳到原片这一句"
+                          aria-label={'定位第 ' + (i + 1) + ' 句'}
+                          className="tnum min-w-0 truncate pt-0.5 text-left text-[12px] text-fg-muted hover:text-accent focus-visible:text-accent"
+                        >{fmtTimeDec(c.start)}</button>
+                      ) : (
+                        <span className="tnum min-w-0 truncate pt-0.5 text-[12px] text-fg-subtle">{fmtTimeDec(c.start)}</span>
+                      )}
                       <button
                         type="button"
                         data-testid="cue-text"
@@ -354,7 +428,7 @@ export function SubtitlePanel({
                             )}
                             <button
                               type="button"
-                              onClick={() => onCues(cues.filter((_, j) => j !== i))}
+                              onClick={() => deleteCue(i)}
                               className="grid h-6 w-6 shrink-0 place-items-center rounded text-fg-subtle hover:text-danger"
                               title="只删字幕文字，不剪画面"
                               aria-label="删除这句字幕"
