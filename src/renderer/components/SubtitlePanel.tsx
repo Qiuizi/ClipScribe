@@ -42,6 +42,8 @@ export function SubtitlePanel({
   onStyle,
   onPickFile,
   onCopy,
+  onExportTxt,
+  textExporting,
   language,
   setLanguage,
   onCancel,
@@ -78,6 +80,8 @@ export function SubtitlePanel({
   onStyle: (p: Partial<SubtitleStyleDto>) => void;
   onPickFile: () => void;
   onCopy: (format: 'copy' | 'copyAi') => void;
+  onExportTxt: () => void;
+  textExporting: boolean;
   language: AsrLanguage;
   setLanguage: (value: AsrLanguage) => void;
   onCancel: () => void;
@@ -237,10 +241,13 @@ export function SubtitlePanel({
           >
             {polishing ? '正在校对…' : 'AI 校对'}
           </button>
+          <Button variant="secondary" disabled={!total || textExporting} onClick={onExportTxt} title="直接保存全文为 TXT">
+            导出 TXT
+          </Button>
           <button
             type="button"
             onClick={() => onCopy('copy')}
-            disabled={!total}
+            disabled={!total || textExporting}
             title="复制全部字幕的纯文本。带时间戳的稿件从右上角「导出」的文本页复制。"
             className="ml-auto h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-45"
           >

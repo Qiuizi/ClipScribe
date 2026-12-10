@@ -75,6 +75,25 @@ async function main() {
         await cue.click();
         await page.locator('textarea').first().fill('Corrected transcript');
         assert.equal(await cue.first().textContent(), 'Corrected transcript');
+        if (run === 0) {
+          const txt = path.join(work, 'quick-export.txt');
+          await app.evaluate(({ dialog }, local) => {
+            globalThis.__clipTextSaveDialogs = 0;
+            dialog.showSaveDialog = async () => {
+              globalThis.__clipTextSaveDialogs += 1;
+              return { canceled: false, filePath: local };
+            };
+          }, txt);
+          await page.getByRole('button', { name: '导出 TXT', exact: true }).evaluate((btn) => {
+            btn.click();
+            btn.click();
+          });
+          await page.getByText(/已导出至/).first().waitFor();
+          const exported = fs.readFileSync(txt, 'utf8');
+          assert.ok(exported.includes('Corrected transcript') && exported.includes('Sample row 10000'));
+          assert.equal(await app.evaluate(() => globalThis.__clipTextSaveDialogs), 1);
+          assert.equal(await search.inputValue(), '晚安 tail NEEDLE');
+        }
         await search.fill('missing utterance');
         await page.getByText('没有匹配的字幕', { exact: true }).waitFor();
         await search.fill('');

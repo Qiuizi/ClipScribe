@@ -451,7 +451,6 @@ function registerIpc(): void {
     if (!Object.hasOwn(suffixes, format)) return { ok: false, error: '不支持的导出格式' };
     const base = path.parse(source).name || '转写';
     const suffix = suffixes[format];
-    let partial: string | undefined;
     try {
       const result = await dialog.showSaveDialog(mainWindow!, {
         title: '导出转写稿',
@@ -460,15 +459,10 @@ function registerIpc(): void {
       });
       if (result.canceled || !result.filePath) return { ok: true, data: null };
       const target = path.resolve(result.filePath);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      partial = path.join(path.dirname(target), '.' + randomUUID() + suffix);
-      await fs.promises.writeFile(partial, content, 'utf8');
-      await fs.promises.rename(partial, target);
+      await writeAtomic(target, content);
       return { ok: true, data: target };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    } finally {
-      if (partial) await fs.promises.rm(partial, { force: true }).catch(() => undefined);
     }
   });
   handle(IPC.settingsGet, (): AppSettings => settingsForEditor());

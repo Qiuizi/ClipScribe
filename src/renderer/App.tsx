@@ -76,6 +76,8 @@ export function App() {
   const [transcriptInfo, setTranscriptInfo] = useState<{ language?: string; model?: string }>({});
   const [downloading, setDownloading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [textExporting, setTextExporting] = useState(false);
+  const textExportingRef = useRef(false);
   const [generating, setGenerating] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
   const [chatMessages, setChatMessages] = useState<{ role: string; content: string }[]>([]);
@@ -629,7 +631,10 @@ export function App() {
   );
 
   const handleExportText = useCallback(
-    async (format: TranscriptFormat, scope: TextExportScope, copyOnly = false) => {
+    async (format: TranscriptFormat, scope: TextExportScope, copyOnly = false, keepEditor = false) => {
+      if (textExportingRef.current || !s.subtitles.length) return;
+      textExportingRef.current = true;
+      setTextExporting(true);
       try {
         const source = s.sourcePath ? path2name(s.sourcePath) : '转写';
         const { start, end } = clampClipRange(s.clip.start, s.clip.end, sourceDuration);
@@ -660,12 +665,17 @@ export function App() {
         const result = await window.api.media.exportText(format, source, content);
         if (!result.ok) throw new Error(result.error);
         if (result.data) {
-          s.closeExportDialog();
-          setInspectorTab('clip');
+          if (!keepEditor) {
+            s.closeExportDialog();
+            setInspectorTab('clip');
+          }
           toast('ok', '已导出至 ' + result.data);
         }
       } catch (error) {
         toast('err', error instanceof Error ? error.message : String(error));
+      } finally {
+        textExportingRef.current = false;
+        setTextExporting(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1140,6 +1150,8 @@ export function App() {
               onStyle={s.setSubtitleStyle}
               onPickFile={handlePickSubtitle}
               onCopy={handleQuickCopy}
+              onExportTxt={() => void handleExportText('txt', 'full', false, true)}
+              textExporting={textExporting}
               language={language}
               setLanguage={setLanguage}
               onCancel={() => void window.api.asr.cancel()}
@@ -1280,7 +1292,7 @@ export function App() {
               clip={s.clip}
               ranges={multiSegment ? editRanges : undefined}
               subtitles={s.subtitles}
-              exporting={exporting}
+              exporting={exporting || textExporting}
               outputDir={s.settings?.outputDir}
               onChangeDir={() => {
                 void (async () => {

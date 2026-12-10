@@ -29,12 +29,21 @@ export function mapSegmentsToClip<T extends { start: number; end: number; text: 
     }));
 }
 
+const rightLatin = /[\p{Script=Latin}\d.!?]$/u;
+const leftLatin = /^[\p{Script=Latin}\d]/u;
+
 export function makeTranscriptText(segments: TranscriptSegment[]): string {
-  return segments.reduce((text, segment) => {
-    const next = segment.text;
-    const space = /[\p{Script=Latin}\d.!?]$/u.test(text) && /^[\p{Script=Latin}\d]/u.test(next);
-    return text + (space ? " " : "") + next;
-  }, "").trim();
+  const chunks: string[] = [];
+  let tail = "";
+  for (const { text } of segments) {
+    if (!text) continue;
+    if (rightLatin.test(tail) && leftLatin.test(text)) chunks.push(" ");
+    chunks.push(text);
+    // Only the last code point (at most two UTF-16 units) can affect spacing.
+    // A short tail also handles a surrogate pair split across imported cues.
+    tail = text.length >= 4 ? text.slice(-4) : (tail + text).slice(-4);
+  }
+  return chunks.join("").trim();
 }
 
 export function srtTimestamp(seconds: number): string {
@@ -47,15 +56,15 @@ export function srtTimestamp(seconds: number): string {
 }
 
 export function makeSrt(segments: TranscriptSegment[]): string {
-  return segments
-    .filter((segment) => segment.text.trim())
-    .map((segment, index) => {
-      const start = Math.max(0, segment.start);
-      const end = Math.max(start, segment.end);
-      const text = segment.text.trim().replace(/\r?\n/g, " ");
-      return `${index + 1}\n${srtTimestamp(start)} --> ${srtTimestamp(end)}\n${text}`;
-    })
-    .join("\n\n");
+  const blocks: string[] = [];
+  for (const segment of segments) {
+    const text = segment.text.trim();
+    if (!text) continue;
+    const start = Math.max(0, segment.start);
+    const end = Math.max(start, segment.end);
+    blocks.push((blocks.length + 1) + "\n" + srtTimestamp(start) + " --> " + srtTimestamp(end) + "\n" + text.replace(/\r?\n/g, " "));
+  }
+  return blocks.join("\n\n");
 }
 
 function metadataValue(value: string | undefined): string | undefined {

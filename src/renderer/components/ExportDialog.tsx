@@ -374,7 +374,7 @@ export function ExportPanel({
       <footer className="border-t border-line px-4 py-3">
         <div className="flex gap-2">
           {isText(format) && (
-            <Button variant="secondary" icon={<Copy size={14} aria-hidden />} disabled={!!textReason} onClick={() => void onExportText(format, textScope, true)}>
+            <Button variant="secondary" icon={<Copy size={14} aria-hidden />} disabled={!!textReason || exporting} onClick={() => void onExportText(format, textScope, true)}>
               复制
             </Button>
           )}
