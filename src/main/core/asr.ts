@@ -186,26 +186,37 @@ export function detectAsr(): { cliPath: string | null; modelPath: string | null 
 }
 
 /** whisper-cli 需要输入音频文件；用 ffmpeg 抽成 16kHz 单声道 wav */
-export function extractAudio(
+export async function extractAudio(
   ffmpegPath: string,
   videoPath: string,
   outWav: string,
   signal?: AbortSignal
 ): Promise<{ filePath: string }> {
-  fs.mkdirSync(path.dirname(outWav), { recursive: true });
-  return new Promise((resolve, reject) => {
-    const p = spawn(
-      ffmpegPath,
-      ['-y', '-hide_banner', '-loglevel', 'error', '-i', videoPath, '-vn', '-ar', '16000', '-ac', '1', outWav],
-      { windowsHide: true, signal }
-    );
-    let err = '';
-    p.stderr.on('data', (d) => (err += d.toString()));
-    p.on('error', reject);
-    p.on('close', (code) => {
-      if (code === 0 && fs.existsSync(outWav)) resolve({ filePath: outWav });
-      else reject(new Error(`抽音轨失败: ${err.slice(-400)}`));
-    });
+  signal?.throwIfAborted();
+  await fs.promises.mkdir(path.dirname(outWav), { recursive: true });
+  signal?.throwIfAborted();
+  const child = spawn(
+    ffmpegPath,
+    ['-y', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', videoPath, '-vn', '-ar', '16000', '-ac', '1', outWav],
+    { windowsHide: true, signal, stdio: ['ignore', 'ignore', 'pipe'] }
+  );
+  let diagnostics = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    diagnostics = (diagnostics + chunk).slice(-400);
+  });
+  const { code, error } = await waitForChild(child);
+  signal?.throwIfAborted();
+  if (error) throw error;
+  if (code !== 0) throw new Error('抽音轨失败: ' + diagnostics);
+  return { filePath: outWav };
+}
+
+function waitForChild(child: ReturnType<typeof spawn>): Promise<{ code: number | null; error?: Error }> {
+  return new Promise((resolve) => {
+    let error: Error | undefined;
+    child.on('error', (err) => { error = err; });
+    // An abort reports an error before the child has closed its handles.
+    child.once('close', (code) => resolve({ code, error }));
   });
 }
 
@@ -217,67 +228,71 @@ export async function transcribe(
   audioPath: string,
   opts: AsrOptions
 ): Promise<AsrResult> {
-  if (!fs.existsSync(opts.cliPath)) throw new Error(`未找到 whisper-cli.exe：${opts.cliPath}`);
-  if (!fs.existsSync(opts.modelPath)) throw new Error(`未找到 ASR 模型：${opts.modelPath}`);
-
-  // 输出文件：用无点号后缀，避免 whisper 把 ".asr" 当扩展名剥掉
-  const outBase = audioPath.replace(/\.[^.]+$/, '') + '_asr';
-  const args = ['-m', opts.modelPath, '-f', audioPath, '-l', opts.language && opts.language !== 'auto' ? opts.language : 'auto'];
-
-  // 线程数：whisper.cpp 的 -t 0 会导致崩溃，必须 >= 1；默认取 CPU 核数的一半
-  const threads = opts.threads && opts.threads > 0 ? opts.threads : Math.max(1, Math.floor(os.cpus().length / 2));
-  args.push('-t', String(threads));
-
-  args.push('-oj', '-of', outBase);
-  if (opts.translate) args.push('-tr');
+  opts.signal?.throwIfAborted();
+  const [cliFound, modelFound] = await Promise.all([
+    fs.promises.stat(opts.cliPath).then(v => v.isFile(), () => false),
+    fs.promises.stat(opts.modelPath).then(v => v.isFile(), () => false),
+  ]);
+  if (!cliFound) throw new Error('未找到 whisper-cli.exe: ' + opts.cliPath);
+  if (!modelFound) throw new Error('未找到 ASR 模型: ' + opts.modelPath);
   opts.signal?.throwIfAborted();
 
-  const proc = spawn(opts.cliPath, args, { windowsHide: true });
+  // A unique stem prevents cancelled/overlapping jobs from reading a stale sidecar.
+  // It has no dot so older CLI builds cannot mistake the suffix for an extension.
+  const outBase = path.join(path.dirname(audioPath), 'whisper_' + randomUUID());
+  const args = ['-m', opts.modelPath, '-f', audioPath, '-l', opts.language && opts.language !== 'auto' ? opts.language : 'auto'];
 
-  let stdout = '';
-  proc.stdout.on('data', (d) => {
-    stdout += d.toString();
-    // whisper-cli 会打印 [00:00:00.000 --> ...] 进度行，粗略换算百分比
-    const m = d.toString().match(/\[(\d+):(\d+):(\d+\.\d+)/);
-    if (m && opts.onProgress) {
-      const sec = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
-      opts.onProgress(sec);
-    }
-  });
-  proc.stderr.on('data', () => undefined);
+  // whisper.cpp requires at least one thread.
+  const threads = opts.threads && opts.threads > 0 ? opts.threads : Math.max(1, Math.floor(os.cpus().length / 2));
+  args.push('-t', String(threads), '-oj', '-of', outBase);
+  if (opts.translate) args.push('-tr');
+  const candidates = [outBase + '.json', outBase + '.asr.json'];
 
-  const onAbort = () => proc.kill();
-  opts.signal?.addEventListener('abort', onAbort, { once: true });
-
-  const code = await new Promise<number>((resolve) => {
-    proc.on('error', () => resolve(-1));
-    proc.on('close', (c) => resolve(c ?? -1));
-  });
-  opts.signal?.removeEventListener('abort', onAbort);
-
-  if (code !== 0) {
-    throw new Error(`whisper 转写失败 (exit ${code})`);
-  }
-
-  // whisper 不同版本对 -of 后缀的处理略有差异，逐个兜底查找
-  const candidates = [outBase + '.json', outBase + '.asr.json', audioPath.replace(/\.[^.]+$/, '') + '.json'];
-  const jsonPath = candidates.find((p) => fs.existsSync(p));
-  if (!jsonPath) {
-    throw new Error(`whisper 未生成 JSON 输出（查找：${candidates.join(', ')}）`);
-  }
-  const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-  const segments: AsrSegment[] = (parsed.transcription ?? []).map((s: any, i: number) => ({
-    id: i,
-    start: Number(s.offsets?.from ?? 0) / 1000,
-    end: Number(s.offsets?.to ?? 0) / 1000,
-    text: String(s.text ?? ''),
-  }));
-
+  let stdoutTail = '';
+  let stderrTail = '';
+  let partialLine = '';
   try {
-    fs.unlinkSync(jsonPath);
-  } catch {
-    /* ignore */
-  }
+    const proc = spawn(opts.cliPath, args, { windowsHide: true, signal: opts.signal, stdio: ['ignore', 'pipe', 'pipe'] });
+    proc.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdoutTail = (stdoutTail + chunk).slice(-2000);
+      if (!opts.onProgress) return;
+      const lines = (partialLine + chunk).split(/\r?\n/);
+      partialLine = (lines.pop() ?? '').slice(-4096);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const t = lines[i].match(/\[(\d+):(\d+):(\d+\.\d+)/);
+        if (t) {
+          opts.onProgress(Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3]));
+          break;
+        }
+      }
+    });
+    proc.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      stderrTail = (stderrTail + chunk).slice(-400);
+    });
+    const { code, error } = await waitForChild(proc);
+    opts.signal?.throwIfAborted();
+    if (error) throw error;
+    if (code !== 0) throw new Error('Whisper 转写失败 (exit ' + code + '): ' + stderrTail.trim());
 
-  return { language: parsed.result?.language ?? 'unknown', segments, raw: stdout.slice(-2000) };
+    let encoded: string | undefined;
+    for (const file of candidates) {
+      try {
+        encoded = await fs.promises.readFile(file, { encoding: 'utf8', signal: opts.signal });
+        break;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+    }
+    if (encoded === undefined) throw new Error('Whisper 未生成 JSON 输出');
+    const parsed = JSON.parse(encoded);
+    const segments: AsrSegment[] = (parsed.transcription ?? []).map((s: any, i: number) => ({
+      id: i,
+      start: Number(s.offsets?.from ?? 0) / 1000,
+      end: Number(s.offsets?.to ?? 0) / 1000,
+      text: String(s.text ?? ''),
+    }));
+    return { language: parsed.result?.language ?? 'unknown', segments, raw: stdoutTail };
+  } finally {
+    await Promise.all(candidates.map((file) => fs.promises.rm(file, { force: true }).catch(() => undefined)));
+  }
 }
