@@ -241,10 +241,10 @@ async function main() {
     await page.mouse.move(box.x + box.width * (26 / 60), box.y + box.height / 2, { steps: 5 });
     await page.mouse.up();
 
-    const inInput = page.locator('label', { hasText: '入点' }).locator('input[type="number"]');
-    const outInput = page.locator('label', { hasText: '出点' }).locator('input[type="number"]');
-    const draggedIn = Number(await inInput.inputValue());
-    const draggedOut = Number(await outInput.inputValue());
+    const inInput = page.getByTestId('in-time');
+    const outInput = page.getByTestId('out-time');
+    const draggedIn = Number(await startHandle.getAttribute('aria-valuenow'));
+    const draggedOut = Number(await endHandle.getAttribute('aria-valuenow'));
     assert.ok(draggedIn > 7 && draggedIn < 13, `dragged in expected ~10, got ${draggedIn}`);
     assert.ok(draggedOut > 23 && draggedOut < 29, `dragged out expected ~26, got ${draggedOut}`);
 
@@ -252,19 +252,21 @@ async function main() {
     await track.focus();
     await page.mouse.click(box.x + box.width * (12 / 60), box.y + box.height / 2);
     await page.keyboard.press('i');
-    const markedIn = Number(await inInput.inputValue());
+    const markedIn = Number(await startHandle.getAttribute('aria-valuenow'));
     assert.ok(markedIn > 10.5 && markedIn < 13.5, `I shortcut failed: ${markedIn}`);
 
     const cueTextarea = page.locator('textarea').first();
     await cueTextarea.click();
     await cueTextarea.type(' io ');
-    assert.equal(Number(await inInput.inputValue()), markedIn, 'typing i/o in textarea must not change trim start');
+    assert.equal(Number(await startHandle.getAttribute('aria-valuenow')), markedIn, 'typing i/o in textarea must not change trim start');
     assert.equal(await page.evaluate(() => document.querySelector('video')?.paused), true, 'Space in textarea must not toggle play');
 
     // 精确设为 10..26s 与 2 倍速。入点、出点和速度在「剪辑」页。
     await openClip();
     await inInput.fill('10');
+    await inInput.press('Enter');
     await outInput.fill('26');
+    await outInput.press('Enter');
     const speedSlider = page.locator('label', { hasText: '速度' }).locator('input[type="range"]');
     await speedSlider.fill('2');
     await speedSlider.dispatchEvent('change');
@@ -417,8 +419,8 @@ async function main() {
 
     // 纯音频裁剪 + 导出音量=0 导出 WAV，验证纯音频可剪且零音量生成静音 WAV
     const pureAudioWavOut = path.join(work, 'pure-muted.wav');
-    await page.locator('label', { hasText: '入点' }).locator('input[type="number"]').fill('2');
-    await page.locator('label', { hasText: '出点' }).locator('input[type="number"]').fill('6');
+    await page.getByTestId('in-time').fill('2');
+    await page.getByTestId('out-time').fill('6');
     await page.locator('label', { hasText: '音量' }).locator('input[type="range"]').fill('0');
     await button('导出').click();
     exportDlg = page.getByRole('region', { name: '导出' });
