@@ -1,6 +1,6 @@
 {
   "name": "clipscribe",
-  "version": "0.6.0",
+  "version": "1.0.0-preview.1",
   "description": "本地音视频转写、字幕编辑与轻剪辑",
   "author": "Qiuizi",
   "license": "MIT",
@@ -55,8 +55,8 @@
     "esbuild": "0.28.2"
   },
   "build": {
-    "appId": "cn.qiuizi.clipscribe",
-    "productName": "ClipScribe",
+    "appId": "cn.qiuizi.clipscribe.preview",
+    "productName": "ClipScribe Preview",
     "directories": {
       "output": "release"
     },
@@ -73,13 +73,14 @@
       "icon": "build/icon.ico",
       "target": [
         "nsis"
-      ]
+      ],
+      "executableName": "ClipScribe"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "ClipScribe",
+      "shortcutName": "ClipScribe Preview",
       "artifactName": "ClipScribe-Setup-${version}.exe",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
@@ -118,5 +119,6 @@
       }
     ]
   },
-  "private": true
+  "private": true,
+  "productName": "ClipScribe Preview"
 }

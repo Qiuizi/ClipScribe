@@ -51,7 +51,21 @@ test('retry appends the exact remainder and cache reuse requires server validati
     if (requests === 1) {
       res.writeHead(200, { 'Content-Length': data.length, ETag: '"v1"' });
       res.write(data.slice(0, 4));
-      setTimeout(() => res.destroy(), 80);
+      // Wait for the client to persist its first bytes before simulating a drop.
+      // A fixed 80 ms timer races FFmpeg-backed tests on busy Windows hosts.
+      const started = Date.now();
+      const check = () => {
+        const dir = path.dirname(file);
+        const partial = fs.readdirSync(dir).find(name => name.startsWith('source.mp4.') && name.endsWith('.part'));
+        if (partial && fs.statSync(path.join(dir, partial), { throwIfNoEntry: false })?.size === 4) {
+          res.destroy();
+        } else if (Date.now() - started < 5000 && !res.destroyed) {
+          setTimeout(check, 10);
+        } else if (!res.destroyed) {
+          res.destroy();
+        }
+      };
+      setTimeout(check, 10);
     } else if (requests === 2) {
       res.writeHead(206, { 'Content-Range': 'bytes 4-18/19', 'Content-Length': 15, ETag: '"v1"' });
       res.end(data.slice(4));

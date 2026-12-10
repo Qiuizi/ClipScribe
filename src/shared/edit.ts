@@ -108,12 +108,38 @@ export function removedRegions(segments: Segment[], duration: number): TimeRange
   return out;
 }
 
-/**
- * 把原片坐标的字幕映射到「按区间拼接、再按倍速」后的成片坐标。
- * 一条字幕跨两个区间时拆成两条；区间被重排时字幕跟着区间走。
- */
-export function mapCuesToRanges<T extends { start: number; end: number }>(cues: T[], ranges: TimeRange[], speed = 1): T[] {
-  if (!(speed > 0)) return [];
+/** Source-time overlap index; preserves original order for equal output timestamps. */
+function cueOverlapIndex<T extends TimeRange>(cues: T[]) {
+  const order = cues.map((_, i) => i).sort((a, b) => cues[a].start - cues[b].start || a - b);
+  let leaf = 1;
+  while (leaf < order.length) leaf *= 2;
+  const maxEnd = new Float64Array(leaf * 2).fill(-Infinity);
+  for (let i = 0; i < order.length; i++) maxEnd[leaf + i] = cues[order[i]].end;
+  for (let i = leaf - 1; i > 0; i--) maxEnd[i] = Math.max(maxEnd[i * 2], maxEnd[i * 2 + 1]);
+  const matches: number[] = [];
+  function collect(node: number, lo: number, hi: number, limit: number, start: number): void {
+    if (lo >= limit || maxEnd[node] <= start) return;
+    if (hi - lo === 1) { matches.push(order[lo]); return; }
+    const mid = (lo + hi) / 2;
+    collect(node * 2, lo, mid, limit, start);
+    collect(node * 2 + 1, mid, hi, limit, start);
+  }
+  return (r: TimeRange, visit: (cue: T) => void) => {
+    let lo = 0;
+    let hi = order.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (cues[order[mid]].start < r.end) lo = mid + 1;
+      else hi = mid;
+    }
+    matches.length = 0;
+    collect(1, 0, leaf, lo, r.start);
+    if (matches.length > 1) matches.sort((a, b) => a - b);
+    for (const i of matches) visit(cues[i]);
+  };
+}
+
+function mapSmallEdit<T extends TimeRange>(cues: T[], ranges: TimeRange[], speed: number): T[] {
   const out: T[] = [];
   let offset = 0;
   for (const r of ranges) {
@@ -124,6 +150,30 @@ export function mapCuesToRanges<T extends { start: number; end: number }>(cues: 
       if (e - s < 0.01) continue;
       out.push({ ...c, start: r3((s - r.start + offset) / speed), end: r3((e - r.start + offset) / speed) });
     }
+    offset += r.end - r.start;
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** Map source-time subtitles onto reordered, stitched ranges and adjust for speed. */
+export function mapCuesToRanges<T extends TimeRange>(cues: T[], ranges: TimeRange[], speed = 1): T[] {
+  if (!(speed > 0) || !cues.length || !ranges.length) return [];
+  const finite = (r: TimeRange) => Number.isFinite(r.start) && Number.isFinite(r.end);
+  // Keep tiny edits on the linear path; imported cues need not be sorted or disjoint.
+  const indexed = ranges.length >= 8 && cues.length * ranges.length >= 65536
+    && cues.every(finite) && ranges.every(finite) ? cueOverlapIndex(cues) : null;
+  if (!indexed) return mapSmallEdit(cues, ranges, speed);
+  const out: T[] = [];
+  let offset = 0;
+  for (const r of ranges) {
+    const visit = (c: T) => {
+      if (c.end <= r.start || c.start >= r.end) return;
+      const s = Math.max(c.start, r.start);
+      const e = Math.min(c.end, r.end);
+      if (e - s < 0.01) return;
+      out.push({ ...c, start: r3((s - r.start + offset) / speed), end: r3((e - r.start + offset) / speed) });
+    };
+    indexed(r, visit);
     offset += r.end - r.start;
   }
   return out.sort((a, b) => a.start - b.start);
