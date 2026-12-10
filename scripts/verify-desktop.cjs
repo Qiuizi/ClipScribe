@@ -74,6 +74,25 @@ async function main() {
     const profile = await app.evaluate(({ app }) => app.getPath('userData'));
     assert.ok(!fs.readFileSync(path.join(profile, 'settings.json'), 'utf8').includes(fakeKey));
 
+    // Save, overwrite, reopen and clear an isolated draft through the same IPC as the menus.
+    const projectPath = path.join(work, 'round-trip.clipscribe');
+    const projectRoundTrip = await page.evaluate(async (file) => {
+      const p = window.api.project;
+      const save = await p.save(file, '{"test":"old"}');
+      const replace = await p.save(file, '{"test":"新版本"}');
+      const opened = await p.open(file);
+      const wrote = p.autosave('{"test":"draft"}');
+      const read = p.readAutosave();
+      const clear = p.autosave('');
+      const empty = p.readAutosave();
+      await Promise.all([wrote, clear]);
+      return { save, replace, opened, read: await read, empty: await empty };
+    }, projectPath);
+    assert.ok(projectRoundTrip.save.ok && projectRoundTrip.replace.ok && projectRoundTrip.opened.ok);
+    assert.equal(JSON.parse(projectRoundTrip.opened.data.text).test, '新版本');
+    assert.equal(JSON.parse(projectRoundTrip.read.text).test, 'draft');
+    assert.equal(projectRoundTrip.empty, null);
+
     const engine = process.argv.includes('--faster') ? 'faster' : 'cpp';
     if (engine === 'faster') {
       assert.ok(env.CLIPSCRIBE_PYTHON && env.CLIPSCRIBE_MODEL, 'Set CLIPSCRIBE_PYTHON and CLIPSCRIBE_MODEL');
