@@ -9,6 +9,8 @@ const { execFileSync } = require('node:child_process');
 async function main() {
   const root = path.resolve(__dirname, '..');
   const baseline = process.argv.includes('--baseline');
+  const packagedExe = process.env.CLIPSCRIBE_VERIFY_EXE;
+  const shot = process.env.CLIPSCRIBE_VERIFY_SCREENSHOT;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clipscribe-transcript-'));
   const file = path.join(work, 'long.srt');
   const count = 10000;
@@ -21,7 +23,8 @@ async function main() {
   delete env.ELECTRON_RUN_AS_NODE;
   for (let run = 0; run < 3; run++) {
     const app = await _electron.launch({
-      executablePath: require('electron'), args: [root, '--user-data-dir=' + path.join(work, String(run))],
+      executablePath: packagedExe || require('electron'),
+      args: [...(packagedExe ? [] : [root]), '--mute-audio', '--user-data-dir=' + path.join(work, String(run))],
       env, cwd: root, timeout: 45000,
     });
     try {
@@ -52,7 +55,15 @@ async function main() {
         rows: document.querySelectorAll('[data-testid="cue-text"]').length,
         rowDom: [...document.querySelectorAll('.cue-row')].reduce((n, row) => n + row.getElementsByTagName('*').length + 1, 0),
       }));
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('HeapProfiler.collectGarbage');
+      info.rendererJsHeapMiB = +((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576).toFixed(2);
+      await cdp.detach();
       rows.push(info);
+      if (!baseline && run === 0 && shot) {
+        fs.mkdirSync(path.dirname(shot), { recursive: true });
+        await page.screenshot({ path: shot });
+      }
       assert.equal(info.rows, baseline ? count : 80);
       if (!baseline) {
         const search = page.getByRole('searchbox', { name: '搜索字幕' });
@@ -101,6 +112,10 @@ async function main() {
       await app.close();
     }
   }
-  console.log(JSON.stringify({ baseline, count, rows, medianMs: rows.map((x) => x.ms).sort((a, b) => a - b)[1] }));
+  console.log(JSON.stringify({ baseline, count, rows,
+    medianMs: rows.map((x) => x.ms).sort((a, b) => a - b)[1],
+    medianRendererJsHeapMiB: rows.map((x) => x.rendererJsHeapMiB).sort((a, b) => a - b)[1],
+  }));
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
