@@ -33,7 +33,8 @@ import { exportLossless, getKeyframes, planLossless, remapCuesToSegments } from 
 import { makeSrt } from '../shared/exportFormat.js';
 import { chat, testConnection, DEFAULT_AI_CONFIG } from './core/llm.js';
 import { runAiTask, suggestCuts } from './core/ai.js';
-import { autosaveFile, isProjectPath, listRecent, readProjectText, rememberRecent, writeAtomic } from './core/projects.js';
+import { autosaveFile, isProjectPath, listRecent, rememberRecent } from './core/projects.js';
+import { isProjectText, ProjectDiskQueue, readProjectFile, writeAtomic } from './core/project-disk.js';
 import { PROJECT_EXT } from '../shared/project.js';
 import { extractMediaLink, platformLabel } from '../shared/mediaLink.js';
 import { LinkDownloadError, ytDlpDownload } from './core/ytdlp.js';
@@ -49,6 +50,7 @@ import { detectAsr, extractAudio, transcribe, downloadModel, modelsDir, ASR_MODE
 // 注意：CommonJS 已内置 __dirname，此处不可重复声明
 const appDir = path.dirname(typeof __filename !== 'undefined' ? __filename : process.cwd());
 const mediaLibrary = new MediaLibrary();
+const projectDisk = new ProjectDiskQueue();
 const faster = new FasterWorker();
 let recognition: AbortController | undefined;
 let approvedSubtitle: string | undefined;
@@ -105,7 +107,7 @@ function thumbs(): ThumbnailService {
     thumbService = new ThumbnailService(path.join(app.getPath('userData'), 'cache', 'thumbs'));
     fs.mkdirSync(thumbService.cacheDir, { recursive: true });
     thumbService.cleanTemp();
-    thumbService.prune();
+    void thumbService.prune();
   }
   return thumbService;
 }
@@ -897,9 +899,12 @@ function registerIpc(): void {
         if (path.extname(target).toLowerCase() !== '.' + PROJECT_EXT) target += '.' + PROJECT_EXT;
       }
       if (!isProjectPath(target)) throw new Error('项目文件必须以 .' + PROJECT_EXT + ' 结尾');
-      if (typeof json !== 'string' || json.length > 50 * 1024 * 1024) throw new Error('项目内容无效');
-      writeAtomic(target, json);
-      rememberRecent(target);
+      if (!isProjectText(json)) throw new Error('项目内容无效或过大');
+      const destination = target;
+      await projectDisk.run(async () => {
+        await writeAtomic(destination, json);
+        await rememberRecent(destination);
+      });
       return { ok: true as const, data: target };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
@@ -919,36 +924,32 @@ function registerIpc(): void {
         target = res.filePaths[0];
       }
       if (!isProjectPath(target)) throw new Error('请选择 .' + PROJECT_EXT + ' 项目文件');
-      if (!fs.existsSync(target)) throw new Error('项目文件不存在：' + target);
-      const text = readProjectText(target);
-      rememberRecent(target);
+      const source = target;
+      const { text } = await projectDisk.run(async () => {
+        const project = await readProjectFile(source).catch((error: NodeJS.ErrnoException) => {
+          if (error.code === 'ENOENT') throw new Error('项目文件不存在：' + source);
+          throw error;
+        });
+        await rememberRecent(source);
+        return project;
+      });
       return { ok: true as const, data: { filePath: target, text } };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
   });
 
-  handle(IPC.projectRecent, () => listRecent());
+  handle(IPC.projectRecent, () => projectDisk.run(listRecent));
 
   handle(IPC.projectAutosave, (_e, json: string) => {
-    if (typeof json !== 'string' || json.length > 50 * 1024 * 1024) return;
-    // 传空串表示内容已经存进项目文件，清掉自动保存
-    if (!json) {
-      fs.rmSync(autosaveFile(), { force: true });
-      return;
-    }
-    writeAtomic(autosaveFile(), json);
+    if (!isProjectText(json)) return;
+    const file = autosaveFile();
+    return projectDisk.run(() => json ? writeAtomic(file, json) : fs.promises.rm(file, { force: true }));
   });
 
-  handle(IPC.projectReadAutosave, () => {
-    try {
-      const f = autosaveFile();
-      if (!fs.existsSync(f)) return null;
-      return { text: readProjectText(f), savedAt: fs.statSync(f).mtimeMs };
-    } catch {
-      return null;
-    }
-  });
+  handle(IPC.projectReadAutosave, () =>
+    projectDisk.run(() => readProjectFile(autosaveFile())).catch(() => null),
+  );
 
   handle(IPC.tasksList, () => taskManager.list());
 
@@ -1066,4 +1067,25 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('before-quit', () => { cancelRecognition(); linkJob?.abort(); resetBrowserSession(); });
+let drainingProjectSaves = false;
+let projectQuitReleased = false;
+app.on('before-quit', (event) => {
+  if (!projectQuitReleased && projectDisk.busy) {
+    event.preventDefault();
+    if (!drainingProjectSaves) {
+      drainingProjectSaves = true;
+      // A disconnected drive must not hold shutdown forever.
+      const release = () => {
+        if (projectQuitReleased) return;
+        projectQuitReleased = true;
+        app.quit();
+      };
+      const timeout = setTimeout(release, 3000);
+      void projectDisk.drain().then(() => { clearTimeout(timeout); release(); });
+    }
+    return;
+  }
+  cancelRecognition();
+  linkJob?.abort();
+  resetBrowserSession();
+});
