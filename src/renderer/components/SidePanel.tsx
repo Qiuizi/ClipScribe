@@ -18,6 +18,7 @@ export function SidePanel({
   onRestore,
   link,
   subtitles,
+  localOnly = false,
 }: {
   tab: 'media' | 'sub' | 'link';
   onTab: (tab: 'media' | 'sub' | 'link') => void;
@@ -29,6 +30,7 @@ export function SidePanel({
   onRestore: () => void;
   link: ReactNode;
   subtitles: ReactNode;
+  localOnly?: boolean;
 }) {
   return (
     <aside data-testid="side-panel" className="flex min-h-0 min-w-0 flex-col border-r border-line bg-surface">
@@ -39,7 +41,7 @@ export function SidePanel({
         tabs={[
           { value: 'media', label: '素材', icon: <Film size={15} aria-hidden /> },
           { value: 'sub', label: '字幕', count: subtitleCount, icon: <Subtitles size={15} aria-hidden /> },
-          { value: 'link', label: '链接', icon: <Link2 size={15} aria-hidden /> },
+          ...(!localOnly ? [{ value: 'link' as const, label: '链接', icon: <Link2 size={15} aria-hidden /> }] : []),
         ]}
       />
       <div className={tab === 'media' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'} role="tabpanel">

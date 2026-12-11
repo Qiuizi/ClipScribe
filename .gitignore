@@ -13,3 +13,7 @@ resources/asr/models/
 
 __pycache__/
 *.pyc
+
+/src-tauri/target/
+/src-tauri/gen/
+/clip-core/target/

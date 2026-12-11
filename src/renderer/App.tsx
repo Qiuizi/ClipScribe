@@ -62,6 +62,7 @@ import { SidePanel } from './components/SidePanel';
 import { Inspector } from './components/Inspector';
 import { BrandMark, Button } from './components/ui';
 import { clampClipRange, useApp } from './store';
+import { rustDesktop, chooseRustModel, listenRustDrop } from './lib/rust-bridge';
 import { createPlaybackClock } from './lib/transcript-review';
 
 declare global {
@@ -794,6 +795,15 @@ export function App() {
     });
   }, []);
   useEffect(refreshAsr, [refreshAsr]);
+  useEffect(() => listenRustDrop((path) => void openLocal(path)), [exporting, transcribing]);
+  const pickLocalModel = async () => {
+    try {
+      const model = await chooseRustModel();
+      if (model) refreshAsr();
+    } catch (error) {
+      toast('err', error instanceof Error ? error.message : String(error));
+    }
+  };
 
   const handleDownloadModel = useCallback(
     async (name: string) => {
@@ -1022,7 +1032,7 @@ export function App() {
     >
       <header
         className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-surface pl-3"
-        style={{ WebkitAppRegion: 'drag', paddingRight: windowsOverlay ? 138 : 8 } as React.CSSProperties}
+        style={{ WebkitAppRegion: 'drag', paddingRight: windowsOverlay && !rustDesktop ? 138 : 8 } as React.CSSProperties}
       >
         <div className="flex shrink-0 items-center gap-2" style={noDrag}>
           <BrandMark size={20} />
@@ -1158,6 +1168,7 @@ export function App() {
 
       <div data-transcript-focus={transcriptFocused || undefined} className="editor-workspace grid min-h-0 flex-1 grid-cols-[var(--cs-side-w)_minmax(0,1fr)_var(--cs-inspector-w)]">
         <SidePanel
+          localOnly={rustDesktop}
           tab={sideTab}
           onTab={setSideTab}
           subtitleCount={s.subtitles.length}
@@ -1214,6 +1225,7 @@ export function App() {
               clipStart={clipRange.start}
               clipEnd={clipRange.end}
               usingFaster={usingFaster}
+              onPickLocalModel={rustDesktop ? () => void pickLocalModel() : undefined}
               removed={removed}
               onCutCues={s.sourcePath ? handleCutCues : undefined}
               onSuggestCuts={() => void handleSuggestCuts()}
@@ -1281,6 +1293,7 @@ export function App() {
           }
         />
         <Inspector
+          localOnly={rustDesktop}
           tab={inspectorTab}
           onTab={(tab) => {
             setInspectorTab(tab);
@@ -1340,6 +1353,7 @@ export function App() {
                 task: activeAsrTask,
                 open: () => void openLocal(),
                 configure: () => {
+                  if (rustDesktop) { void pickLocalModel(); return; }
                   closeExport();
                   setSideTab('sub');
                 },

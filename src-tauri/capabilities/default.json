@@ -1,0 +1,10 @@
+{
+  "identifier": "main-window",
+  "description": "Events only. File paths, native dialogs and media processing are checked in Rust.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

@@ -70,6 +70,7 @@ export function SubtitlePanel({
   clipStart,
   clipEnd,
   usingFaster,
+  onPickLocalModel,
   removed = NO_CUTS,
   onCutCues,
   onSuggestCuts,
@@ -118,6 +119,7 @@ export function SubtitlePanel({
   clipStart: number;
   clipEnd: number;
   usingFaster: boolean;
+  onPickLocalModel?: () => void;
   /** 已从成片里剪掉的原片区间：整句落在里面的字幕显示为删除线 */
   removed?: { start: number; end: number }[];
   /** 按文字剪：把这些字幕句对应的原片区间从成片里删掉 */
@@ -234,7 +236,7 @@ export function SubtitlePanel({
   const transcribeTitle = !asrReady
     ? usingFaster
       ? '请在设置中检查 Faster-Whisper 的 Python 路径和模型目录'
-      : '模型还没下载，请先在下面选择一个'
+      : onPickLocalModel ? '请先选择本地 Whisper 模型' : '模型还没下载，请先在下面选择一个'
     : !hasAudio
       ? '当前素材没有可转写的音轨'
       : cues.length > 0
@@ -355,7 +357,8 @@ export function SubtitlePanel({
             ))}
           </div>
         )}
-        {!asrReady && (usingFaster || asrModels.length === 0) && (
+        {!asrReady && onPickLocalModel && <Button className="mt-3" variant="secondary" onClick={onPickLocalModel}>选择本地 Whisper 模型</Button>}
+        {!asrReady && !onPickLocalModel && (usingFaster || asrModels.length === 0) && (
           <p className="mt-3 text-[12.5px] text-fg-muted">请在设置中检查转写引擎与模型路径。</p>
         )}
         {asrReady && (

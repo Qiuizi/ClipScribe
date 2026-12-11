@@ -11,6 +11,7 @@ export function Inspector({
   style,
   ai,
   exportPanel,
+  localOnly = false,
 }: {
   tab: 'clip' | 'style' | 'ai' | 'export';
   onTab: (tab: 'clip' | 'style' | 'ai' | 'export') => void;
@@ -18,6 +19,7 @@ export function Inspector({
   style: ReactNode;
   ai: ReactNode;
   exportPanel: ReactNode;
+  localOnly?: boolean;
 }) {
   return (
     <aside className="flex min-h-0 min-w-0 flex-col border-l border-line bg-surface">
@@ -28,7 +30,7 @@ export function Inspector({
         tabs={[
           { value: 'clip', label: '剪辑' },
           { value: 'style', label: '字幕样式' },
-          { value: 'ai', label: 'AI 助手' },
+          ...(!localOnly ? [{ value: 'ai' as const, label: 'AI 助手' }] : []),
           { value: 'export', label: '导出' },
         ]}
       />
