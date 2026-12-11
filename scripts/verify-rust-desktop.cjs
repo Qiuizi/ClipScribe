@@ -10,7 +10,7 @@ const run = promisify(execFile);
 const root = path.resolve(__dirname, '..');
 const fixture = path.join(root,'tests','fixtures','English sample.wav');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clipscribe-rust-e2e-'));
-const exe = path.join(root,'release','rust-preview','ClipScribe-Rust.exe');
+const exe = process.env.CLIPSCRIBE_TEST_EXE || path.join(root,'release','rust-preview','ClipScribe-Rust.exe');
 const env = { ...process.env, CLIPSCRIBE_RUST_PROFILE: path.join(work,'profile'), WEBVIEW2_USER_DATA_FOLDER: path.join(work,'webview') };
 delete env.WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER;
 const sleep = (ms)=>new Promise(r=>setTimeout(r,ms));
@@ -45,6 +45,11 @@ async function main() {
     await toolbar.waitFor();
     const state=await page.evaluate(()=>({rust:!!window.__TAURI__,api:!!window.api,scale:devicePixelRatio}));
     assert.ok(state.rust&&state.api, JSON.stringify(state));
+    for (const label of ['粘贴链接', 'AI 助手', '字幕样式']) assert.equal(await page.getByText(label,{exact:true}).filter({visible:true}).count(),0,label);
+    assert.equal(await page.getByRole('button',{name:'选择本地转写模型'}).count(),1);
+    const ungranted=path.join(work,'ungranted.wav'); fs.copyFileSync(fixture,ungranted);
+    const denied=await page.evaluate(p=>window.api.media.probe(p), ungranted);
+    assert.equal(denied.ok, false, 'ungranted local media must not be accepted');
     const asr=await page.evaluate(()=>window.api.asr.status());
     assert.ok(asr.cliReady&&asr.modelReady, JSON.stringify(asr));
 
@@ -78,7 +83,22 @@ async function main() {
     const srt=fs.readFileSync(dest,'utf8');
     assert.match(srt,/ --> /);
     assert.match(srt,/[a-z]{3,}/i);
-    console.log(JSON.stringify({window:state,player:a.duration,tests:['native open','WebView2 playback','real whisper','progress','cancel/retry','native SRT save'],subtitleBytes:Buffer.byteLength(srt),output:dest}));
+    await toolbar.click();
+    await exportPane.getByRole('radio',{name:'WAV',exact:true}).click();
+    const waveOut=path.join(work,'rust-preview.wav');
+    await picker(button('导出 WAV…'),waveOut);
+    for(let attempt=0;attempt<80 && !fs.existsSync(waveOut);attempt++)await sleep(250);
+    const wav=fs.readFileSync(waveOut);
+    assert.equal(wav.subarray(0,4).toString('ascii'),'RIFF');
+    assert.equal(wav.subarray(8,12).toString('ascii'),'WAVE');
+    const saved = path.join(work,'rust-preview.clipscribe');
+    const projectJson=JSON.stringify({app:'ClipScribe',version:1,source:{path:fixture}});
+    const ipc = page.evaluate(text=>window.api.project.save(null,text),projectJson);
+    await run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts','rust-preview-picker.ps1'),'-AppPid',String(child.pid),'-PathToEnter',saved],{windowsHide:true,timeout:25000});
+    const sr=await ipc; assert.equal(sr.ok,true,JSON.stringify(sr));
+    const project=await page.evaluate(p=>window.api.project.open(p),saved);
+    assert.equal(project.ok,true,JSON.stringify(project));assert.equal(JSON.parse(project.data.text).source.path,fixture);
+    console.log(JSON.stringify({window:state,player:a.duration,tests:['available-only UI','ungranted file denial','native open','WebView2 playback','real whisper','progress','cancel/retry','native SRT save','native WAV render','project save/reopen'],subtitleBytes:Buffer.byteLength(srt),waveBytes:wav.length,output:dest}));
   } finally {
     if (browser) {
       try { await Promise.all(browser.contexts().flatMap(ctx=>ctx.pages().map(page=>page.evaluate(()=>window.api.window.close()).catch(()=>null)))); } catch {}

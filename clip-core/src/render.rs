@@ -30,7 +30,7 @@ pub fn export(ff:&Path,source:&Path,target:&Path,format:&str,o:Options)->R<u64>{
     let dir=tempfile::tempdir().map_err(n::err)?;
     let mut filters=Vec::new();let mut input=String::new();
     for (i,r) in ranges.iter().enumerate(){
-        if video{filters.push(format!("[0:v:0]trim=start={}:end={},setpts=(PTS-STARTPTS)/{speed}[v{i}]",r.start,r.end));input.push_str(&format!("[v{i}]"));}
+        if video{filters.push(format!("[0:V:0]trim=start={}:end={},setpts=(PTS-STARTPTS)/{speed}[v{i}]",r.start,r.end));input.push_str(&format!("[v{i}]"));}
         if audio{
             let mut tempo=speed;let mut chain=String::new();
             while tempo<0.5{chain.push_str(",atempo=0.5");tempo*=2.;}
@@ -81,8 +81,23 @@ mod tests{
         assert!(text.contains("00:00:00,500 --> 00:00:01,000"));
     }
     #[test] fn actual_local_ffmpeg_workflow(){
-        if !cfg!(target_os="linux"){return;}
-        let ff=Path::new("/usr/bin/ffmpeg");if !ff.is_file(){return;}
+        let ff = if let Some(explicit) = std::env::var_os("CLIPSCRIBE_TEST_FFMPEG") {
+            let path = std::path::PathBuf::from(explicit);
+            assert!(path.is_file(), "CLIPSCRIBE_TEST_FFMPEG does not identify a file");
+            path
+        } else if cfg!(windows) {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../resources/ffmpeg/ffmpeg.exe")
+        } else {
+            std::path::PathBuf::from("/usr/bin/ffmpeg")
+        };
+        if !ff.is_file(){
+            if cfg!(windows) { panic!("Missing bundled FFmpeg at {}", ff.display()); }
+            eprintln!("Skipping FFmpeg integration outside Windows: {}", ff.display());
+            return;
+        }
+        // An absolute path is required when the export changes the subprocess working directory.
+        let ff = n::canonical(&ff).expect("Resolve test FFmpeg executable");
+        let ff = ff.as_path();
         let tmp=tempfile::tempdir().unwrap();let src=tmp.path().join("input.mp4");let dst=tmp.path().join("out.mp4");
         assert!(Command::new(ff).args(["-v","error","-f","lavfi","-i","color=c=black:s=160x90:r=25","-f","lavfi","-i","sine=frequency=1000","-t","4","-c:v","libx264","-c:a","aac"]).arg(&src).status().unwrap().success());
         let m=n::probe(ff,&src).unwrap();assert_eq!(m.video_codec,"h264");assert!(m.has_audio);

@@ -71,6 +71,7 @@ export function SubtitlePanel({
   clipEnd,
   usingFaster,
   onPickLocalModel,
+  localOnly = false,
   removed = NO_CUTS,
   onCutCues,
   onSuggestCuts,
@@ -120,6 +121,7 @@ export function SubtitlePanel({
   clipEnd: number;
   usingFaster: boolean;
   onPickLocalModel?: () => void;
+  localOnly?: boolean;
   /** 已从成片里剪掉的原片区间：整句落在里面的字幕显示为删除线 */
   removed?: { start: number; end: number }[];
   /** 按文字剪：把这些字幕句对应的原片区间从成片里删掉 */
@@ -286,7 +288,7 @@ export function SubtitlePanel({
           <button type="button" onClick={onPickFile} className="h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg">
             导入 SRT
           </button>
-          <button
+          {!localOnly && (<button
             type="button"
             onClick={onGenerate}
             disabled={!canGenerate || generating}
@@ -294,8 +296,8 @@ export function SubtitlePanel({
             className="h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
           >
             {generating ? '正在生成…' : '用标题生成字幕'}
-          </button>
-          <button
+          </button>)}
+          {!localOnly && (<button
             type="button"
             onClick={onPolish}
             disabled={!canPolish || polishing}
@@ -303,7 +305,7 @@ export function SubtitlePanel({
             className="h-7 rounded px-2 text-[12.5px] text-fg-muted hover:bg-surface-2 hover:text-fg disabled:cursor-not-allowed disabled:opacity-45"
           >
             {polishing ? '正在校对…' : 'AI 校对'}
-          </button>
+          </button>)}
           <Button variant="secondary" disabled={!total || textExporting} onClick={onExportTxt} title="直接保存全文为 TXT">
             导出 TXT
           </Button>
@@ -399,7 +401,7 @@ export function SubtitlePanel({
                 >
                   剪掉选中句
                 </Button>
-                {onSuggestCuts && (
+                {!localOnly && onSuggestCuts && (
                   <Button
                     size="sm"
                     variant="ghost"

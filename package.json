@@ -1,6 +1,6 @@
 {
   "name": "clipscribe",
-  "version": "2.0.0-preview.2",
+  "version": "2.0.0",
   "description": "本地音视频转写、字幕编辑与轻剪辑",
   "author": "Qiuizi",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "build:main": "tsc -p tsconfig.main.json && esbuild src/main/preload.ts --bundle --platform=node --external:electron --outfile=dist/main/preload.js",
     "build": "npm run build:main && npm run build:renderer",
     "start": "electron .",
-    "dist": "npm run build && electron-builder --win --x64",
+    "dist": "npm run dist:rust",
     "verify": "npm run verify:all",
     "verify:subtitle": "npx tsx scripts/verify-subtitle.mts",
     "verify:ui": "npx tsx scripts/verify-ui.mts",
@@ -32,7 +32,9 @@
     "test:worker": "python -m unittest discover -s tests -p test_worker_cancellation.py",
     "verify:desktop": "node scripts/verify-desktop.cjs",
     "verify:online": "tsx scripts/verify-core.mts",
-    "predist": "node node_modules/electron/install.js"
+    "dist:rust": "pwsh -NoProfile -File scripts/package-rust-release.ps1",
+    "dist:legacy": "npm run build && electron-builder --win --x64",
+    "predist:legacy": "node node_modules/electron/install.js"
   },
   "dependencies": {
     "lucide-react": "^1.66.0",

@@ -995,6 +995,7 @@ export function App() {
     return '自定义';
   })();
   const focusLink = () => {
+    if (rustDesktop) return;
     setSideTab('link');
     window.setTimeout(() => linkInputRef.current?.focus(), 0);
   };
@@ -1107,7 +1108,7 @@ export function App() {
           <Button variant="ghost" disabled={exporting || transcribing} onClick={() => void openLocal()} icon={<FolderOpen size={15} aria-hidden />}>
             打开
           </Button>
-          <button
+          {!rustDesktop && (<button
             type="button"
             className="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] whitespace-nowrap text-fg-muted hover:bg-surface-2 hover:text-fg"
             aria-expanded={sideTab === 'link'}
@@ -1115,13 +1116,14 @@ export function App() {
           >
             <Link2 size={15} aria-hidden />
             粘贴链接
-          </button>
+          </button>)}
           <button
             type="button"
             className="grid h-7 w-7 place-items-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg"
-            aria-label="设置"
-            title="设置"
+            aria-label={rustDesktop ? "选择本地转写模型" : "设置"}
+            title={rustDesktop ? "选择本地转写模型" : "设置"}
             onClick={() => {
+              if (rustDesktop) { void pickLocalModel(); return; }
               setSettingsFocus(null);
               s.toggleSettings();
             }}
@@ -1226,6 +1228,7 @@ export function App() {
               clipEnd={clipRange.end}
               usingFaster={usingFaster}
               onPickLocalModel={rustDesktop ? () => void pickLocalModel() : undefined}
+              localOnly={rustDesktop}
               removed={removed}
               onCutCues={s.sourcePath ? handleCutCues : undefined}
               onSuggestCuts={() => void handleSuggestCuts()}
@@ -1302,6 +1305,7 @@ export function App() {
           }}
           clip={
             <ClipPanel
+              localOnly={rustDesktop}
               clip={s.clip}
               onChange={s.setClip}
               duration={sourceDuration}
@@ -1402,7 +1406,7 @@ export function App() {
             <span>就绪</span>
           )}
         </div>
-        <button
+        {!rustDesktop && (<button
           type="button"
           className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-fg-muted hover:text-fg"
           onClick={() => {
@@ -1411,7 +1415,7 @@ export function App() {
           }}
         >
           AI 模型 {aiName}（{s.settings?.ai.model || '未命名'}）
-        </button>
+        </button>)}
         <div className="relative shrink-0">
           <button type="button" className="whitespace-nowrap text-fg-muted" onClick={() => setTaskOpen((v) => !v)} aria-expanded={taskOpen}>
             任务 <span className="tnum">{s.tasks.length}</span>
@@ -1428,7 +1432,7 @@ export function App() {
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/55">
           <div className="rounded-lg bg-surface px-16 py-8 text-center shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="text-[16px] font-semibold">松开即可导入</div>
-            <p className="mt-1 text-[13px] text-fg-subtle">本地视频、音频，或视频链接</p>
+            <p className="mt-1 text-[13px] text-fg-subtle">{rustDesktop ? '本地视频、音频' : '本地视频、音频，或视频链接'}</p>
           </div>
         </div>
       )}
@@ -1479,7 +1483,7 @@ export function App() {
         />
       )}
 
-      {s.settingsOpen && s.settings && (
+      {!rustDesktop && s.settingsOpen && s.settings && (
         <SettingsDialog
           settings={s.settings}
           focusSection={settingsFocus}

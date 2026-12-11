@@ -53,7 +53,7 @@ export function SidePanel({
         </div>
         <ol className="grid gap-3 border-b border-line px-4 py-3 text-[13px]">
           {[
-            ['1', '导入', '拖进窗口、打开文件，或粘贴视频链接和分享文案'],
+            ['1', '导入', localOnly ? '拖进窗口或打开本地音视频' : '拖进窗口、打开文件，或粘贴视频链接和分享文案'],
             ['2', '选段', '在下方时间轴拖动两端手柄，或在播放头处按 I / O'],
             ['3', '导出', '点右上角「导出」，选视频、音频或文字'],
           ].map(([n, title, desc]) => (

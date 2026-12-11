@@ -29,8 +29,7 @@ export function Inspector({
         onChange={onTab}
         tabs={[
           { value: 'clip', label: '剪辑' },
-          { value: 'style', label: '字幕样式' },
-          ...(!localOnly ? [{ value: 'ai' as const, label: 'AI 助手' }] : []),
+          ...(!localOnly ? [{ value: 'style' as const, label: '字幕样式' }, { value: 'ai' as const, label: 'AI 助手' }] : []),
           { value: 'export', label: '导出' },
         ]}
       />

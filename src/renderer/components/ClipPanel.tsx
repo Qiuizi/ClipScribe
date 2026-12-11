@@ -29,6 +29,7 @@ export function ClipPanel({
   hasAudioTrack = true,
   segments = [],
   selectedId = null,
+  localOnly = false,
   onMove,
   onDelete,
 }: {
@@ -40,6 +41,7 @@ export function ClipPanel({
   hasAudioTrack?: boolean;
   segments?: { id: string; start: number; end: number }[];
   selectedId?: string | null;
+  localOnly?: boolean;
   onMove?: (from: number, to: number) => void;
   onDelete?: (id: string) => void;
 }) {
@@ -222,7 +224,7 @@ export function ClipPanel({
               );
             })}
           </div>
-          {clip.aspect !== 'origin' && (
+          {!localOnly && clip.aspect !== 'origin' && (
             <div className="mt-3">
               <Toggle
                 checked={clip.blurredBackground ?? true}

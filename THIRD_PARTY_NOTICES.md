@@ -1,5 +1,7 @@
 # 第三方组件声明
 
+> 本页对应历史 Electron 版。ClipScribe 2.0 Rust 版请见 [2.0 发布包组件声明](docs/third-party-rust-release.md)。
+
 ClipScribe 本身以 MIT 协议发布（见 `LICENSE`）。安装包里还带有下列第三方程序和库，它们各自遵循自己的许可证。
 
 安装后，这些文件位于安装目录的 `resources\licenses\` 下：

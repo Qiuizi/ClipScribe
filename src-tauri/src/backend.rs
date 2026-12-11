@@ -26,7 +26,19 @@ impl State{
         Ok(Self(Arc::new(Inner{resources,data,files:Mutex::default(),config,recent,draft_lock:Mutex::default(),task:Mutex::default(),asr:Mutex::default(),id:AtomicU64::new(1)})))
     }
     fn ff(&self)->PathBuf{
-        #[cfg(windows)] {self.0.resources.join("ffmpeg/ffmpeg.exe")}
+        #[cfg(windows)] {
+            let local=self.0.resources.join("ffmpeg/ffmpeg.exe");
+            let override_path=std::env::var_os("CLIPSCRIBE_FFMPEG_PATH").map(PathBuf::from)
+                .filter(|p| n::local(p).is_ok() && p.is_file());
+            if let Some(p)=override_path{return p;}
+            if local.is_file(){return local;}
+            if let Some(p)=std::env::var_os("PATH").into_iter()
+                .flat_map(|dirs|std::env::split_paths(&dirs).collect::<Vec<_>>())
+                .filter(|p|n::local(p).is_ok()).map(|p|p.join("ffmpeg.exe")).find(|p|p.is_file()) {
+                return p;
+            }
+            local
+        }
         #[cfg(not(windows))] {PathBuf::from("/usr/bin/ffmpeg")}
     }
     fn cli(&self)->PathBuf{self.0.resources.join(if cfg!(windows){"asr/whisper-cli.exe"}else{"asr/whisper-cli"})}
@@ -103,7 +115,7 @@ fn cfg(s:&State)->R<Value>{
     let s=state(&app);bg(move||choose("导入 SRT",&["srt"]).map(|p|s.grant(&p,SRT).map(|p|n::strpath(&p))).transpose()).await
 }
 #[tauri::command] pub async fn probe_media(app:AppHandle,path:String)->R<n::MediaInfo>{
-    let s=state(&app);bg(move||n::probe(&s.ff(),&s.checked(&path,MEDIA)?)).await
+    let s=state(&app);bg(move||{let ff=s.ff();if !ff.is_file(){return Err("未找到 FFmpeg。请将其加入 PATH，或把 ffmpeg.exe 放到程序的 resources/ffmpeg 文件夹，再重启。".into());}n::probe(&ff,&s.checked(&path,MEDIA)?)}).await
 }
 #[tauri::command] pub fn media_path(app:AppHandle,path:String)->R<String>{
     let p=state(&app).checked(&path,MEDIA)?;

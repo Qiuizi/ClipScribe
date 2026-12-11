@@ -1,306 +1,45 @@
-# ClipScribe
+# ClipScribe 2.0
 
-Windows 上的轻量快剪工具。把视频或音频拖进窗口，或粘贴哔哩哔哩、YouTube、抖音、快手等平台的链接；在底部时间轴上选段、分割、删掉或重排，导出视频、音频或文字。不需要改画面时可以「无损快速导出」，不重新编码；要求切点精确到帧时再勾「智能模式」，只重编码头尾两小段。语音转写在本机完成。
+**在 Windows 上，把音视频剪成片段，把声音转成可编辑的文字。**
 
-![预览、时间轴选区和导出](site/screenshots/hero-v040.png)
+ClipScribe 是一款本地音视频编辑器。打开文件后，可以用时间轴剪辑，用离线语音识别生成字幕，再导出成片、音频或文稿。
 
-## 下载
+[下载 Windows x64](https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip) · [官网](https://clipscribe-khaki.vercel.app/) · [27 秒演示](https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Trailer.mp4) · [版本说明与校验文件](https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0)
 
-当前版本是 **0.6.0**，只有 Windows x64。
+<img src="site/2.0.0-workbench.webp" alt="ClipScribe 2.0 转写工作台、时间轴及文稿导出，使用合成演示素材" width="960">
 
-- 安装包：<https://github.com/Qiuizi/ClipScribe/releases/download/v0.6.0/ClipScribe-Setup-0.6.0.exe>
-- Release 页：<https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0>
-- 仓库：<https://github.com/Qiuizi/ClipScribe>
-- 宣传页：<https://clipscribe-qiuizis-projects.vercel.app>
+## 开始使用
 
-安装包文件名是 `ClipScribe-Setup-0.6.0.exe`（NSIS，可改安装目录，并创建桌面快捷方式）。
+1. **运行。** 解压下载的 ZIP，双击 `Open-ClipScribe.cmd`。需要 Windows x64 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。压缩包不包含 FFmpeg，首次使用前请按下方说明加入 `ffmpeg.exe`。
+2. **转写并校对。** 打开音视频，在「字幕」里点「语音转写」，也可以直接在「导出」选择 TXT/SRT 并点「语音转文字」。首次请在字幕页选择本地 whisper.cpp GGML 模型（`.bin`，不随包分发）。已有字幕可以直接导入 SRT，不必下载模型。
+3. **编辑与导出。** 在时间轴上定入点、出点，分割或调整片段顺序。字幕可跟随播放、逐句编辑；在导出面板选择 MP4、MP3/M4A/WAV，或者 TXT、SRT、Markdown 文稿。
 
-| | |
-| --- | --- |
-| 大小 | 157,915,421 字节（约 150.6 MiB） |
-| SHA256 | `E91364FC2AC4F3070B39616F7401BAE137F571B965F213E1CC7B91B91FA5590B` |
+### 首次使用
 
-安装包暂未做代码签名。Windows SmartScreen 可能提示「未知发布者」，请选「更多信息 → 仍要运行」。
+- **FFmpeg**：从 [FFmpeg 官方下载页](https://ffmpeg.org/download.html#build-windows)进入 Windows 构建，解压后将里面的 `ffmpeg.exe` 加入 Windows `PATH`，或放到 ClipScribe 解压目录的 `resources\ffmpeg\ffmpeg.exe`。探测、转写前的音频提取及视频/音频导出都用它。
+- **语音模型**：从 [whisper.cpp 模型仓库](https://huggingface.co/ggerganov/whisper.cpp/tree/main)选择标准 GGML 模型，例如 `ggml-base.bin`。中文请选择名称不带 `.en` 的多语言模型。下载后从字幕页选择，后续可离线使用。
+- **项目文件**：`.clipscribe` 保存选区、字幕与原片路径，不复制素材。移动项目时请保留原片，并另留一份备份。
 
-宣传页源码在 `site/`。
+### 2.0 的范围
 
-## 能做什么
+2.0 采用 **Rust + Tauri**，以本地剪辑、离线转写和文稿导出为主。在线链接导入、云端 AI、时间轴缩略图和智能无损导出尚未迁移。如果依赖这些功能，可继续使用 [0.6.0 旧版](https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0)（[Windows 安装包](https://github.com/Qiuizi/ClipScribe/releases/download/v0.6.0/ClipScribe-Setup-0.6.0.exe)）。新版可与旧版并存，不需要卸载旧版。
 
-- **导入**：打开或拖入本地文件；也可以粘贴视频链接或分享文案，下载完自动载入。
-- **转写和字幕**：用随包的 whisper.cpp 在本机转写，或导入 SRT，再逐句编辑。导出时可烧录进视频（普通导出），或另存 TXT / SRT / Markdown。字幕会跟着片段拼接重新计时。
-- **快剪**：拖动入点、出点，或按 `I` / `O` 打点；按 `S` 分割，删除或重排片段；也可以按字幕句子剪掉对应画面。
-- **导出**：普通导出视频为 MP4（H.264，有音轨时附 AAC），音频为 MP3 / M4A / WAV。导出时可以改速度、音量、画幅，以及淡入淡出。
-- **无损快速导出**：不重新编码，几乎不占 CPU，画质和声音按原片拷贝，几秒完成；入点会对齐到关键帧。
-- **智能模式**：在无损导出下把切点做到精确到帧，只重编码每一段的头尾两小段，中间原样拷贝。
-- **快剪效率（0.6.0）**：`[` / `]` 跳到上一个 / 下一个关键帧（播放键两侧也有按钮）；按 `G` 或在「跳转」框里输入时间（`83.5`、`1:23.5`、`1:02:03.25`）直接跳过去；入点、出点也可以手敲时间。按 `?` 打开快捷键一览。
-- **静音自动分段（0.6.0）**：用 FFmpeg `silencedetect`（阈值和最短时长可调）找出静音，按静音的起止处分割时间轴（一步撤销），在时间轴上标出静音段，可以逐段删，也可以一键删除全部静音；字幕时间照常重映射。
-- **新版本提示（0.6.0）**：启动时查一次 GitHub Releases，有新版本就在左下角提示并可打开 Release 页；不会自动下载或安装，联网失败时不打扰，可在设置里关闭。
+本地剪辑和语音转写不上传素材。切片和播放能否直接支持某个文件取决于本地媒体编码；优先使用常见的 H.264/AAC MP4 或 PCM WAV。
 
-右侧的「AI 校对」「AI 助手」和「AI 建议删句」可以接到你自己配置的 OpenAI 兼容接口。这些功能还没有用真实模型账号核对过，见下文「已知限制」。「AI 助手」和「用标题生成字幕」目前只对抖音来源可用：它们根据作品标题和描述生成，不读取本地音视频；本地文件请用语音转写或导入 SRT。
+## 开发
 
-## 三步上手
-
-1. **导入。** 把文件拖进窗口，或点「打开」。也可以点「粘贴链接」，贴入视频链接或整段分享文案。
-2. **选段。** 拖时间轴两端的手柄，或把播放头移到位置后按 `I` / `O`。滚轮缩放，也可以点「缩放到选区」。空格播放。选区以外仍然可以定位。
-3. **导出。** 点「导出」，选择视频、音频或文字。成片按当前入点、出点、片段顺序和速度生成。不改画面时勾「无损快速导出」；要切点精确到帧，再勾「智能模式」。
-
-还可以：
-
-- 播放头处按 `S` 或点「分割」切一刀。点片段条选中一段，按 `Delete` 或「删除片段」删掉（至少留一段）。片段条可以拖动重排，也可以用左右箭头按钮前移、后移。
-- 在「字幕」页勾选句子点「剪掉选中句」，或点某一句后面的剪刀，这句对应的画面和声音就从成片里去掉。
-- 「项目」菜单可保存、另存、打开 `.clipscribe` 项目（`Ctrl+S` / `Ctrl+Shift+S` / `Ctrl+O`）。项目是 JSON，记着原片路径、片段、选区和字幕，不复制原片；原片挪走后打开会提示找不到。保存过的项目改动后会自动写回；没保存过的编辑会自动存在用户目录，下次可以「恢复上次未保存的编辑」。首页列出最近的项目。
-
-## 支持的平台
-
-点「粘贴链接」，贴入链接或带链接的分享文案。下载用随包的 yt-dlp（版本 2026.11.23），显示进度，可以取消。需要登录、地区限制或不支持的链接会给出中文提示，可选用浏览器 cookies 或 cookies.txt。完整说明见 [docs/supported-platforms.md](docs/supported-platforms.md)，数据在 `src/shared/platforms.json`。
-
-**已在打包版实测**（下载 → 选段 → 转写 → 导出 SRT 和 MP4）：
-
-| 平台 | 说明 |
-| --- | --- |
-| 抖音 | 走内置浏览器解析 + 分块下载，解析较慢（通常 1–3 分钟），接口不稳定 |
-| 哔哩哔哩 | 大会员、付费内容需要登录 |
-| 快手 | 读分享页视频地址，不需登录；实测 1080p，几秒下完 |
-| 微博、知乎 | 公开视频 |
-| 腾讯视频 | 只支持公开的预告、花絮等短片；会员正片有加密，不支持 |
-| YouTube、TikTok | 部分视频或地区需要登录或代理 |
-| X / Twitter | 公开帖子里的视频；敏感内容需要登录 |
-| Instagram | 实测一条公开 Reel；很多内容要求登录 |
-| Facebook | 实测公开页面视频；个人动态和私密内容需要登录 |
-| Twitch | 剪辑已实测；往期直播回放（VOD）未实测 |
-
-**需要登录**（匿名会失败，**尚未用登录后的 cookies 实测**）：小红书、西瓜视频、Vimeo、Reddit。可以在「粘贴链接」里选择从浏览器读取 cookies，或导入 cookies.txt。
-
-**实验性：** Dailymotion（能解析，但实测一条 87 秒的视频 8 分钟没下完）。
-
-**暂不支持：** 爱奇艺（yt-dlp 读不出视频流）、优酷（风控）。会员正片等有 DRM 的内容不会做。
-
-抖音走应用内置通路：界面显示「正在解析抖音链接」，通常要 1–3 分钟；下载时先测速，再 4 路分块，某块 20 秒没有数据会换线路，整体 60 秒没有数据会中止并提示。网络差时可能失败。yt-dlp 支持的其他网站也可以试试，没有逐一核对。
-
-## 支持的格式
-
-文件选择器按扩展名接收素材；能不能预览、转写和导出，还取决于文件里的编码，应用用 FFmpeg 探测。下面 12 种组合都在打包版里用约 4 秒的样例逐项实测通过。完整表见 [docs/supported-formats.md](docs/supported-formats.md)，数据在 `src/shared/formats.json`。
-
-| 格式 | 预览 | 导入 / 转写 / 普通导出 / 无损导出 |
-| --- | --- | --- |
-| MP4（H.264）、MOV（H.264）、MKV（H.264）、WebM（VP9 + Opus） | 直接播放 | 支持，无损导出保持原容器 |
-| MP4（H.265 / HEVC）、AVI（MPEG-4 + MP3）、FLV（H.264 + AAC） | 预览代理 | 支持，无损导出保持原容器 |
-| MP3、WAV、M4A、FLAC、OGG（Vorbis） | 直接播放 | 支持，无损导出保持原格式 |
-
-其他扩展名（M4V、Opus、AAC、WMA、AIFF 等）可以选择导入，但没有逐一核对。
-
-Chromium 播不了的素材（AVI、FLV、H.265 等）导入时会先生成 360p H.264 + AAC 的小文件用于预览，缓存在 `userData/cache/proxy`（上限 2 GB，按最近使用清理）。转写、普通导出和无损导出始终使用原文件。H.265 能否直接播放取决于电脑有没有硬解，所以统一走预览代理。
-
-普通导出：视频只有 MP4；音频为 MP3、M4A（AAC）、WAV（16 位 PCM）；文字为 UTF-8 的 TXT、SRT、Markdown，以及带段级时间戳的 AI Markdown。导入字幕目前只支持 SRT。没有视频轨时不能导出 MP4，没有音轨时不能导出音频，没有稿件时不能导出文字，对话框会说明原因。音量设为 0 时仍然可以导出，结果是静音音轨。播放器上的试听静音不影响导出。
-
-转写使用安装包里的 whisper.cpp。模型不在安装包和 Git 仓库里，首次使用需要在应用内下载。
-
-## 快捷键
-
-在设置、导出等对话框打开时，或焦点在输入框里时，大部分快捷键不会触发（`Ctrl+S` / `Ctrl+O` 仍然可用；输入框里按空格不会播放）。
-
-| 快捷键 | 作用 |
-| --- | --- |
-| `Ctrl + O` | 打开项目 |
-| `Ctrl + S` | 保存项目 |
-| `Ctrl + Shift + S` | 另存为 |
-| `Ctrl + Z` | 撤销 |
-| `Ctrl + Shift + Z` / `Ctrl + Y` | 重做 |
-| `S` | 在播放头处分割 |
-| `Delete` / `Backspace` | 删除选中的片段 |
-| `I` | 把播放头设为入点 |
-| `O` | 把播放头设为出点 |
-| `空格` | 播放 / 暂停 |
-| `←` | 后退 0.5 秒 |
-| `→` | 前进 0.5 秒 |
-| `Shift + ←` | 后退 5 秒 |
-| `Shift + →` | 前进 5 秒 |
-| `Home` | 到开头 |
-| `End` | 到结尾 |
-| `[` | 跳到上一个关键帧 |
-| `]` | 跳到下一个关键帧 |
-| `G` | 输入时间并跳转 |
-| `+` / `=` | 放大时间轴 |
-| `−` / `-` | 缩小时间轴 |
-| `?` / `F1` | 打开 / 关闭这个快捷键一览 |
-| `滚轮` | 以指针为中心缩放时间轴 |
-
-对话框打开时按 `Esc` 关闭。这张表和应用里按 `?` 看到的一览是同一份数据（`src/shared/shortcuts.ts`），键盘处理代码也读它。
-
-时间轴两端的手柄在焦点上时，左右方向键调整入点或出点（同样是 0.5 秒，加 `Shift` 为 5 秒）。滚轮也可以缩放时间轴。片段重排请用片段条拖动或左右箭头**按钮**，方向键不会移动片段。
-
-## 无损快速导出
-
-导出面板里勾「无损快速导出」：用 FFmpeg `-c copy` 直接拷贝音视频流，不重新编码，几乎不占 CPU，画质和声音按原片保留。输出容器和原片一致（MP4→MP4、MKV→MKV、MOV→MOV、WebM→WebM、AVI→AVI、FLV→FLV；音频 MP3、M4A、WAV、FLAC、OGG 保持原格式）。
-
-- **切点会贴关键帧。** 视频只能在关键帧处开始，所以入点会前移到它之前最近的一个关键帧，出点保持你选的位置。面板会在导出前显示实际切点和「入点比所选早 X 秒」，完成后也会再报一次。报告的入点可能和真实关键帧差几十毫秒，成片时长相对实际切点约有 0.4 秒以内的误差。
-- **多个片段**逐段拷贝后用 concat 拼接。
-- **字幕**不能烧录进无损视频：有字幕时会在成片旁边另存一份按实际切点重新计时的 `.srt`。
-- **倍速、画幅、音量**必须重新编码，设置了任何一项时这个开关会禁用并说明原因；淡入淡出和字幕烧录在无损模式下不会应用。
-- 音频没有「前移到关键帧」：按帧或页粒度切，OGG 约 ±1 秒；FLAC 本身无损，是重新封装（样本逐位一致）。
-
-实测（打包版，5 分钟 1280×720 H.264，截取 180 秒，`npm run verify:lossless` 同一次运行的三个数字；机器负载不同会有出入，之前几次普通导出是 15.6–31.7 秒）：
-
-| 模式 | 耗时 | 体积 | 切点 |
-| --- | --- | --- | --- |
-| 普通导出（重新编码） | 29.3 s | 75.2 MB | 精确 |
-| 无损快速导出 | 0.9 s | 171.5 MB | 贴到前一个关键帧 |
-| 无损 + 智能模式 | 11.7 s | 171.1 MB | 精确到帧 |
-
-无损约快 33 倍，智能模式约快 2.5 倍。无损文件按源码率拷贝，所以往往比普通导出大。
-
-## 智能模式（切点精确到帧）
-
-在「无损快速导出」下面勾「智能模式」：入点和出点精确到帧（误差小于一帧），不再前移到关键帧。做法是把每一段拆成三块：
-
-- **头**：入点 → 下一个关键帧，重新编码；**尾**：最后一个关键帧 → 出点，重新编码。重编码时沿用源的编码器、profile、level、像素格式、颜色标记、帧率和参考帧设置（H.264 用 libx264，H.265 用 libx265）。
-- **中**：关键帧 → 关键帧，`-c copy` 原样拷贝。
-- 三块各自写成带参数集的 MPEG-TS，再用 concat 拼成原容器。**音频**不分块：整段按帧边界在一条滤镜链里重新编码一次（编码器和采样率、声道、码率沿用源），所以音频没有接缝。
-- 面板在导出前显示精确切点、重编码多少帧、原样拷贝多少帧；多个片段、旁挂 SRT 都按这些精确切点处理。
-
-只有满足这些条件才会启用，否则自动用普通无损，并在面板和日志里说明原因：H.264（Baseline / Main / High）或 H.265（Main），8-bit 4:2:0、非 HDR；容器是 mp4 / m4v / mov / mkv；只有一条音轨且音频编码能重编码（aac、mp3、opus、vorbis、ac3、eac3、flac、pcm）；关键帧不是 open-GOP；需要重编码的头 / 尾不超过 12 秒；FFmpeg 带有对应的编码器。导出过程中如果拷贝段没有从预期的关键帧开始，也会回退到普通无损。
-
-实测（`scripts/verify-smartcut.mts`，随包 FFmpeg 6.0，ffprobe 逐帧回读；素材是 1280×720、每帧左上角带帧号、每秒一个 beep 的**合成测试片**；4 种素材 × 4 种区间：中间入出点、整段在一个 GOP 内、两段拼接、入点正好在关键帧上）：
-
-| 素材 | 入点 / 出点误差 | 中间拷贝段 | 重编码段 PSNR | 音画偏差 | 解码报错 |
-| --- | --- | --- | --- | --- | --- |
-| MP4 H.264 | 0 帧 / 0 帧 | 与源逐像素一致 | 53.8–54.4 dB | 0 ms | 无 |
-| MKV H.264 | 0 帧 / 0 帧 | 与源逐像素一致 | 53.7–54.9 dB | ≤ 5 ms | 无 |
-| MOV H.264 | 0 帧 / 0 帧 | 与源逐像素一致 | 53.8–54.6 dB | 0 ms | 无 |
-| MP4 H.265 | 0 帧 / 0 帧 | 与源逐像素一致 | 52.6–52.9 dB | 0 ms | 无 |
-
-16 个区间全部通过：输出帧号连续（没有丢帧、重复帧），帧数与请求一致，接缝处的音频跳变不超过源文件自己的最大跳变（1.00–1.01 倍），接缝前后各一帧的截图已逐张看过，没有花屏。回退用例（10-bit H.265、要重编码的头 / 尾超过 12 秒、WebM）都给出了原因并且仍能导出。
-
-速度（5 分钟 1280×720，截取 180 秒，同一台机器连续测）：
-
-| 素材 | 智能模式 | 纯无损 | 普通导出（重新编码） |
-| --- | --- | --- | --- |
-| H.264 | 4.6 s | 0.9 s | 14.2 s |
-| H.265 | 5.5 s | 0.9 s | 17.4 s |
-
-打包版界面里同样的流程（5 分钟 H.264，选 62.4–242 秒）：智能模式 6.5 秒（重编码 48 帧、原样拷贝 5340 帧，成片 179.6 秒，切点 62.40–242.00 秒），纯无损 0.9 秒，普通导出约 16 秒。智能模式比普通导出快约 2.4–3 倍，比纯无损慢（要重编码头尾、重编码整段音频、写两遍文件）。这些数字受磁盘和机器负载影响，只在这台机器上测过。
-
-**真实手机素材（0.6.0）。** 上面是合成片；0.6.0 另外用 5 段下载的真实手机原始文件核对（来源、许可和逐项数字见 [docs/real-media-verification.md](docs/real-media-verification.md)，素材没有提交进仓库）：
-
-| 文件 | 编码 / 帧率 | 智能模式结果 |
-| --- | --- | --- |
-| 安卓手机（VC-1K） | H.264 High，8-bit，VFR，旋转 90°，音频晚 1.2 秒开始 | 启用；切点 0 帧误差，逐帧对应 100%，音频偏移 ≤ 0.4 ms |
-| iPhone（VC-1K） | H.264 High，8-bit，VFR，旋转 −90° | 启用；同上 |
-| Galaxy S9 横拍 | H.264 High，8-bit，VFR，1080p | 启用；同上 |
-| Galaxy S9 竖拍 | H.264 High，8-bit，近恒定帧率，旋转 −90° | 启用；同上 |
-| iPhone 12 Pro Max | HEVC Main 10，4K，HLG / 杜比视界，VFR | 正确回退普通无损，并说明「非 8-bit 4:2:0」 |
-
-11 个用例全部通过：切点误差 0 帧，逐帧对应 100%，拷贝段与源逐像素一致，重编码段 PSNR 49.4–52.1 dB，帧间隔偏差 0.00 ms（VFR 没有被拉成恒定帧率），旋转标记保持。这轮真实素材找出并修掉了 3 个合成片测不出的问题：手机竖拍的旋转丢失、VFR 时间被吸附到 1/fps 网格（最多错 25 ms）、音频晚于视频开始时的音画差（约 90 ms）。**所以可变帧率的手机素材现在支持，不需要回退。**
-
-**还没覆盖到：** 相机直出的素材（索尼、佳能、大疆等）；8-bit HEVC 的手机实拍文件（只有合成片测过 8-bit HEVC，真实 HEVC 只拿到 10-bit HLG 那份）；硬件播放器、电视、剪映 / Premiere 里的兼容性。HEVC open-GOP 素材做多段普通无损拼接时，解码会报 `Could not find ref with POC`（v0.5.0 就有，不是智能模式引入的）。MKV 的第一帧时间戳可能比从 0 起算的时间轴晚几十毫秒（B 帧延迟），按 ffprobe 的时间轴对齐，偏差小于一帧。
-
-## 不做什么
-
-- 不做转场、调色、滤镜，也不是多轨、多素材的专业剪辑软件。导出时可以改速度、音量、画幅和淡入淡出，仅此而已。
-- 不绕过付费墙、会员权益，不下载有 DRM 加密的内容（例如爱奇艺、优酷、腾讯视频的会员正片）。
-- 目前只有 Windows x64，没有 macOS 或 Linux 安装包，也没有代码签名，也不会自动下载安装更新（0.6.0 起只在启动时提示有新版本，可关）。
-
-## 常见问题
-
-**安装时提示「未知发布者」？** 安装包未签名，这是 Windows SmartScreen 的正常提示。请选「更多信息 → 仍要运行」。可用上面的 SHA256 核对下载文件。
-
-**无损导出的切点和我选的不一样？** 普通无损会把入点前移到最近的关键帧，面板里会显示实际切点。需要精确到帧时勾「智能模式」。OGG 无损按页切，误差大约 ±1 秒。智能模式在 5 段真实手机素材（含可变帧率）和合成片上核对过，相机直出和 8-bit HEVC 实拍还没测。
-
-**怎么关掉新版本提示？** 设置 → 运行时 →「启动时检查新版本」。关掉后启动时不会发任何请求；开着时联网失败也不会提示。
-
-**静音分段删多了？** 按 `Ctrl+Z` 一步撤销。阈值太高会把轻声说话当成静音，可以调低「低于 (dB)」或加长「至少持续」。
-
-**抖音导入很慢或失败？** 解析通常要 1–3 分钟，抖音接口也不稳定。可以稍后重试，或在「粘贴链接」里导入浏览器 cookies 后再试。
-
-**小红书、Vimeo 等提示需要登录？** 匿名访问会被拒绝。请导入已登录的 cookies。这几家还没有用登录后的 cookies 实测过，不保证一定能下。
-
-**AVI / FLV / H.265 打开后要等一会儿才能预览？** 应用会先生成一份 360p 预览文件，转写和导出仍用原片。
-
-**转写提示要下载模型？** 模型不在安装包里，第一次转写需要在应用内下载。这一步在 0.6.0 没有重新核对。转写偶尔会输出繁体字。
-
-**「AI 建议删句」可靠吗？** 只在本机假接口上核对过请求路径、鉴权和确认后剪切，没有用真实模型账号测过。请把建议当作草稿，确认后再剪，并可用 `Ctrl+Z` 撤回。
-
-## 隐私
-
-- 语音转写、剪辑、导出都在你这台电脑上完成，安装包不会把音视频上传到 ClipScribe 的服务器。
-- 转写模型要在应用内下载到本机；设置里可选的 Faster-Whisper 需要你自己提供本地 Python 环境，安装包不带 Python 运行时。
-- 粘贴链接时，会由本机的 yt-dlp 或内置通路去访问对应网站并下载到本地。需要登录时，只使用你提供的浏览器 cookies 或 cookies.txt，并且只在本机使用；不会收集账号密码。导入 cookies.txt 时会先复制一份再交给 yt-dlp，避免改动你原来的文件。
-- 如果你在「设置 → AI 模型」里填写了接口地址和 Key，AI 校对、助手和「建议删句」会把相关文本发到你指定的服务。Key 用系统加密（Electron `safeStorage`）存在本机，界面上只显示占位符。不配置则不会走这些接口。
-
-## 从源码构建
-
-需要 Windows x64、Node.js 和 npm（仓库未指定最低版本）。仓库里的 `resources/ffmpeg/ffmpeg.exe` 和 `resources/asr/whisper-cli.exe` 是 Windows 程序，构建时不要删掉，也不要把模型大文件提交进来。
+在 Windows x64 配好 Node.js、Rust MSVC 工具链、Microsoft C++ Build Tools、PowerShell 7 和 WebView2。已有环境的情况下，在仓库根目录执行：
 
 ```powershell
 npm ci
-npm test
-npm run dist
+npm run dist:rust
 ```
 
-`npm run dist` 会先构建，再打出 `release/ClipScribe-Setup-0.6.0.exe`。开发时用 `npm run build`，然后 `npm start`。
+产物目录：`release\staged-<时间>\`。Rust 媒体核心在 `clip-core/`，桌面桥接在 `src-tauri/`，界面在 `src/renderer/`，官网源码在 `site/`。
 
-常用脚本：
+```powershell
+npm run typecheck
+cargo test --locked --manifest-path clip-core/Cargo.toml
+```
 
-| 脚本 | 作用 |
-| --- | --- |
-| `npm test` | 单元测试（`tsx --test tests/*.test.mjs`） |
-| `npm run test:worker` | Python 工作进程取消测试 |
-| `npm run typecheck` | TypeScript 检查 |
-| `npm run build` | 构建主进程和渲染进程 |
-| `npm start` | 启动 Electron |
-| `npm run dist` | 构建并打 Windows x64 安装包 |
-| `npm run icons` | 从 SVG 生成 PNG 和图标 |
-| `npm run verify` / `verify:all` | typecheck + 单元测试 + worker 测试 + 构建 + 桌面验证 |
-| `npm run verify:desktop` / `verify:electron` | 开发构建的桌面验证 |
-| `npm run verify:packaged` | 对已打包应用做同样的桌面验证 |
-| `npm run verify:packaged-flow` | 打包后的导入、剪辑、导出流程 |
-| `npm run verify:edit-flow` | 分割、删除、撤销重做、导出与项目文件 |
-| `npm run verify:lossless` | 无损导出和智能模式（含界面步骤） |
-| `npm run verify:v060` | 0.6.0 新功能：快捷键一览、关键帧跳转、时间输入、静音分段、更新提示 |
-| `npx tsx scripts/verify-realmedia.mts <素材目录>` | 真实手机素材上的智能模式核对（素材要自己下载，见 docs/real-media-verification.md） |
-| `npm run verify:formats` | 12 种格式的导入、预览、转写、导出 |
-| `npm run verify:file-drop` | 拖放导入 |
-| `npm run verify:asr` / `verify:ui-asr` | 转写链路和界面 |
-| `npm run verify:subtitle` / `verify:ui` | 字幕与界面核对 |
-| `npm run verify:online` | 在线相关的核心验证 |
-
-多数 `verify:*` 脚本需要在 Windows 上、并已准备好打包结果或本机 FFmpeg。`npm test` 共 118 项，覆盖文稿时间、素材切换、下载恢复、格式约定，以及用 FFmpeg 回读的导出测试。`tests/media.test.mjs` 在随包的 `ffmpeg.exe` 不能运行时会改用系统 `ffmpeg`。`tests/lossless.test.mjs`、`smartcut.test.mjs`、`thumbnails.test.mjs`、`waveform.test.mjs` 只要 `resources/ffmpeg/ffmpeg.exe` 存在就直接调用它，不会回退，所以在非 Windows 上这几项会失败。在 Windows 上核对 0.6.0 时，118 项全部通过。
-
-图标源文件有三份：`build/icons/icon.svg`（64 及以上）、`build/icons/icon-24.svg`（24、32、48）、`build/icons/icon-small.svg`（16，单独画在 16 栅格上）。PNG 与 `build/icon.ico` 由 `node scripts/build-icons.mjs` 从这三份 SVG 栅格化得到，16 和 24 不从大图缩放。安装包、窗口和宣传页 favicon 用的是同一套。
-
-平台表、格式表分别由 `node scripts/gen-platforms-doc.cjs`、`node scripts/gen-formats-doc.cjs` 根据 JSON 生成，请改 JSON 后再生成，不要手改 Markdown。
-
-## 许可证与第三方组件
-
-ClipScribe 以 MIT 协议发布，见 [LICENSE](LICENSE)。安装包里还带有：
-
-- FFmpeg（`resources/ffmpeg/ffmpeg.exe`，gyan.dev 6.0 essentials 构建）为 **GPL v3**，以独立进程调用
-- whisper.cpp / ggml 为 MIT
-- yt-dlp（`resources/yt-dlp/yt-dlp.exe`，版本 2026.11.23）为 Unlicense
-
-版本、来源、源码获取地址和许可证全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [licenses/](licenses/)，安装后在 `resources\licenses\`。如果你再分发带有 `ffmpeg.exe` 的安装包，需要同样遵守 GPL v3。
-
-## 本版核对过的范围
-
-在 Windows 上用打包版（`release/win-unpacked`）核对：
-
-- `npm run typecheck`、`npm test` 118 项（0 失败）通过；`npm run dist`、`verify:packaged-flow`、`verify:edit-flow`、`verify:lossless`（含智能模式的界面步骤）、`verify:v060`（0.6.0 新功能的键盘 / 按钮 / 输入框操作）通过；`verify-realmedia` 5 个真实手机文件、11 个用例 0 失败。
-- 12 种格式组合的导入 → 预览 → 转写 → 普通导出 → 无损导出是 0.5.0 时核对的结果（样例只有约 4 秒，耗时只说明链路可用），0.6.0 没有重跑 `verify:formats`。
-- 剪辑流程：分割、删片段、撤销重做、按字幕剪、拖动重排、项目保存与重开，导出的 MP4 / MP3 / SRT 用 FFmpeg 回读通过。片段拖动重排用的是 Playwright 合成的拖放事件，没有用真实鼠标。
-- AI 模型层：设置里的 Key 落盘为加密内容；「AI 建议删句」只用本机假接口（OpenAI 兼容格式）核对了请求路径、鉴权头和确认后剪切。
-- 链接导入以 [平台表](docs/supported-platforms.md) 里标「已实测」的为准。
-
-## 已知限制
-
-- 智能模式在 5 段真实手机素材（H.264 VFR、一段 10-bit HLG HEVC 回退）和合成片上核对过；相机直出（索尼、佳能、大疆等）、8-bit HEVC 实拍、硬件播放器兼容性没有测。
-- 无损导出的实际入点可能与真实关键帧差几十毫秒；OGG 约 ±1 秒。
-- 没有用真实的 AI 模型账号核对 AI 校对、AI 助手和「AI 建议删句」。
-- 需要登录的平台没有用登录后的 cookies 实测；抖音通路慢且不稳定。
-- 转写偶尔输出繁体字。转写模型的首次下载没有在本版重新核对。
-- 安装包未签名。
-
-## 更新日志
-
-各版本说明和安装包在 [GitHub Releases](https://github.com/Qiuizi/ClipScribe/releases)。当前版： [v0.6.0](https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0)。
-
-**0.6.0**：关键帧跳转、精确时间输入、快捷键一览、静音自动分段、启动时新版本提示；用真实手机素材核对智能模式，修了旋转丢失、VFR 时间被吸附、音频晚起三个问题。说明见 [docs/v060-features.md](docs/v060-features.md) 和 [docs/real-media-verification.md](docs/real-media-verification.md)。
+ClipScribe 源码使用 [MIT 许可证](LICENSE)。FFmpeg、whisper.cpp 与模型使用各自的许可证，见[第三方组件声明](docs/third-party-rust-release.md)。问题与建议请提到 [GitHub Issues](https://github.com/Qiuizi/ClipScribe/issues)。
