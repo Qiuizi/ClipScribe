@@ -433,7 +433,8 @@ async function main() {
     await exportDlg.getByText('素材没有视频轨', { exact: true }).waitFor();
     assert.equal(await exportDlg.getByRole('button', { name: '导出 MP4…', exact: true }).isDisabled(), true);
     await exportDlg.getByRole('radio', { name: 'SRT 字幕', exact: true }).click();
-    await exportDlg.getByText('先转写或导入 SRT', { exact: true }).waitFor();
+    await exportDlg.getByRole('button', { name: '语音转文字', exact: true }).waitFor();
+    assert.equal(await exportDlg.getByRole('button', { name: '导出文稿…', exact: true }).count(), 0);
     await page.getByRole('tab', { name: '剪辑', exact: true }).click();
 
     // 纯音频裁剪 + 导出音量=0 导出 WAV，验证纯音频可剪且零音量生成静音 WAV
