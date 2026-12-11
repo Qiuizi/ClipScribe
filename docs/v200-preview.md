@@ -33,3 +33,12 @@ This preview does not include speaker diarization, GPU model changes, resumable 
 - Real English WAV: progress displayed and the old transcript was preserved until adoption; undo restored it. Separately, the packaged Chinese test checked cancel/retry, real native recognition, four text formats, project/draft behavior, timeline interactions, and MP4/MP3/M4A/WAV exports.
 - Packaged 10,000-cue fixture, three runs: first laid-out subtitle 77/78/99 ms (median 78 ms); 80 cue rows mounted; renderer JS heap after GC 5.51 MiB median. These are not total memory or ASR timing measurements.
 - Launcher check found the versioned executable and existing local models. The preview is unsigned; no install, remote push, or public release was performed.
+
+
+## 2.0.0-preview.2 — Export panel
+
+The updated Windows launcher is `release\export-fix\Open-ClipScribe-2.cmd`. Save and close the previous 2.0 Preview window before opening this one. The patch uses the same 2.0 preview profile and existing local models; no installation is needed.
+
+In **导出**, select one of the text formats. If there is no transcript yet, the panel offers **打开音视频**, **语音转文字** or setup guidance, plus **导入 SRT**. Recognition shows its actual stage/progress and supports cancellation. Once text is ready, **复制** and **导出文稿…** become available. An empty clip selection explains why and allows returning to **原片全文**. The audio/video lossless controls do not appear for text.
+
+Run `node scripts/verify-export-transcript.cjs` with the installed Whisper model directory in `CLIPSCRIBE_MODELS_DIR` to verify the portable package at 248px and 320px inspector widths. This uses a real spoken WAV fixture and verifies that the SRT is saved.

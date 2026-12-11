@@ -1333,6 +1333,20 @@ export function App() {
               ranges={multiSegment ? editRanges : undefined}
               subtitles={s.subtitles}
               exporting={exporting || textExporting}
+              speech={{
+                ready: usingFaster ? !!s.settings?.pythonPath && !!s.settings.modelPath : asrReady,
+                running: transcribing,
+                sourceBusy: s.busy,
+                task: activeAsrTask,
+                open: () => void openLocal(),
+                configure: () => {
+                  closeExport();
+                  setSideTab('sub');
+                },
+                transcribe: () => void handleTranscribe(),
+                cancel: () => void window.api.asr.cancel(),
+              }}
+              onImportSubtitle={handlePickSubtitle}
               outputDir={s.settings?.outputDir}
               onChangeDir={() => {
                 void (async () => {
