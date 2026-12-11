@@ -11,8 +11,8 @@ const release = 'https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0';
 const repo = 'https://github.com/Qiuizi/ClipScribe';
 
 test('local preview remains isolated while public download links stay on 0.6.0', () => {
-  assert.match(pkg.version, /^1\.0\.0-preview\.\d+$/);
-  assert.equal(pkg.build.appId, 'cn.qiuizi.clipscribe.preview');
+  assert.match(pkg.version, /^2\.0\.0-preview\.\d+$/);
+  assert.equal(pkg.build.appId, 'cn.qiuizi.clipscribe.preview2');
   assert.equal(pkg.productName, 'ClipScribe Preview');
   assert.equal(pkg.build.productName, pkg.productName);
   assert.equal(pkg.build.nsis.shortcutName, pkg.productName);

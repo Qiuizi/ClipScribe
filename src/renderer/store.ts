@@ -147,7 +147,7 @@ interface AppState {
 
   /** 字幕 */
   subtitles: { index: number; start: number; end: number; text: string }[];
-  setSubtitles: (v: { index: number; start: number; end: number; text: string }[], record?: boolean) => void;
+  setSubtitles: (v: { index: number; start: number; end: number; text: string }[], record?: boolean, coalesce?: boolean) => void;
 
   subtitleStyle: {
     fontFamily: string;
@@ -358,8 +358,10 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   subtitles: [],
-  setSubtitles: (subtitles, record = true) => {
-    if (record && get().sourcePath) get().record(true);
+  setSubtitles: (subtitles, record = true, coalesce = true) => {
+    const current = get();
+    if (subtitles === current.subtitles) return;
+    if (record) current.record(coalesce);
     set((s) => ({ subtitles, editRevision: s.editRevision + 1 }));
   },
 

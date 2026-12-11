@@ -40,6 +40,7 @@ import type {
   AppSettings,
   LinkCookiesSettings,
   AsrLanguage,
+  AsrTranscribeDto,
   ExportCategory,
   MediaExportPreset,
   SubtitleCueDto,
@@ -61,6 +62,7 @@ import { SidePanel } from './components/SidePanel';
 import { Inspector } from './components/Inspector';
 import { BrandMark, Button } from './components/ui';
 import { clampClipRange, useApp } from './store';
+import { createPlaybackClock } from './lib/transcript-review';
 
 declare global {
   interface Window {
@@ -85,6 +87,9 @@ export function App() {
   const [aiResult, setAiResult] = useState<AiSuggestion | null>(null);
   const [fallbackDuration, setFallbackDuration] = useState(0);
   const [transcribing, setTranscribing] = useState(false);
+  const transcribingRef = useRef(false);
+  const [pendingTranscript, setPendingTranscript] = useState<{ source: number; result: AsrTranscribeDto; model?: string } | null>(null);
+  const activeAsrTask = transcribing ? s.tasks.find((task) => task.kind === 'asr' && task.status === 'running') : undefined;
   const [polishing, setPolishing] = useState(false);
   const [asrReady, setAsrReady] = useState(false);
   const [asrModels, setAsrModels] = useState<{ name: string; label: string; size: number; note: string }[]>([]);
@@ -96,6 +101,7 @@ export function App() {
   const windowsOverlay = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
   const [taskOpen, setTaskOpen] = useState(false);
   const [sideTab, setSideTab] = useState<'media' | 'sub' | 'link'>('media');
+  const [transcriptFocus, setTranscriptFocus] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<'clip' | 'style' | 'ai' | 'export'>('clip');
   const [savedRevision, setSavedRevision] = useState(0);
   const [settingsFocus, setSettingsFocus] = useState<'ai' | null>(null);
@@ -109,9 +115,14 @@ export function App() {
   const sourceSeqRef = useRef(0);
   const activeImportRef = useRef<{ seq: number; key: string } | null>(null);
   const timeRef = useRef(0);
+  const [playbackClock] = useState(createPlaybackClock);
   const handleTimeUpdate = useCallback((t: number) => {
     timeRef.current = t;
-  }, []);
+    playbackClock.update(t);
+  }, [playbackClock]);
+  useEffect(() => { playbackClock.update(0); }, [s.sourceRevision, playbackClock]);
+  const transcriptFocused = sideTab === 'sub' && transcriptFocus && !s.exportDialog.open;
+  const availableTranscript = pendingTranscript?.source === s.sourceRevision ? pendingTranscript : null;
   const [seekReq, setSeekReq] = useState<{ time: number; nonce: number } | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [cutSuggestions, setCutSuggestions] = useState<AiCutSuggestionDto[] | null>(null);
@@ -177,6 +188,7 @@ export function App() {
   );
 
   const clearContext = () => {
+    setPendingTranscript(null);
     setAiResult(null);
     setChatMessages([]);
     setChatInput('');
@@ -426,7 +438,6 @@ export function App() {
         st.toggleShortcuts();
         return;
       }
-      if (!st.sourcePath) return;
       if (matches('redo', e)) {
         e.preventDefault();
         if (!st.redo()) toast('err', '没有可以重做的操作');
@@ -437,6 +448,7 @@ export function App() {
         if (!st.undo()) toast('err', '没有可以撤销的操作');
         return;
       }
+      if (!st.sourcePath) return;
       if (matches('split', e)) {
         e.preventDefault();
         handleSplit();
@@ -737,24 +749,37 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.detail]);
 
+  const acceptTranscript = (result: AsrTranscribeDto, model?: string) => {
+    if (!result.segments.length) return;
+    const st = useApp.getState();
+    st.setSubtitles(result.segments, true, false);
+    setTranscriptInfo({ language: result.language, model });
+    setTranscriptRevision((v) => v + 1);
+  };
+
   const handleTranscribe = useCallback(async () => {
     if (!s.sourcePath) return toast('err', '请先打开音视频');
+    if (transcribingRef.current) return;
     const rev = useApp.getState().sourceRevision;
+    transcribingRef.current = true;
     setTranscribing(true);
     try {
       const res = await window.api.asr.transcribe(s.sourcePath, { language });
       if (!res.ok) throw new Error(res.error);
       if (rev !== useApp.getState().sourceRevision) return;
-      setTranscriptInfo({
-        language: res.data.language,
-        model: s.settings?.asrEngine === 'faster' ? path2name(s.settings.modelPath) : (asrModelName ?? undefined),
-      });
-      s.setSubtitles(res.data.segments);
-      setTranscriptRevision((v) => v + 1);
-      toast('ok', `转写完成 ${res.data.segments.length} 条字幕（语言 ${res.data.language}）`);
+      if (!res.data.segments.length) return toast('ok', '没有识别到语音，当前字幕未改动');
+      const model = s.settings?.asrEngine === 'faster' ? path2name(s.settings.modelPath) : (asrModelName ?? undefined);
+      if (useApp.getState().subtitles.length) {
+        setPendingTranscript({ source: rev, result: res.data, model });
+      } else {
+        acceptTranscript(res.data, model);
+        toast('ok', `转写完成 ${res.data.segments.length} 条字幕（语言 ${res.data.language}）`);
+      }
     } catch (e) {
-      toast('err', e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      toast(message === '转写已取消' ? 'ok' : 'err', message);
     } finally {
+      transcribingRef.current = false;
       setTranscribing(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1131,7 +1156,7 @@ export function App() {
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[var(--cs-side-w)_minmax(0,1fr)_var(--cs-inspector-w)]">
+      <div data-transcript-focus={transcriptFocused || undefined} className="editor-workspace grid min-h-0 flex-1 grid-cols-[var(--cs-side-w)_minmax(0,1fr)_var(--cs-inspector-w)]">
         <SidePanel
           tab={sideTab}
           onTab={setSideTab}
@@ -1146,6 +1171,21 @@ export function App() {
               key={s.sourceRevision + ':' + transcriptRevision}
               cues={s.subtitles}
               onCues={s.setSubtitles}
+              onReplace={(cues) => s.setSubtitles(cues, true, false)}
+              onExportSrt={() => void handleExportText('srt', 'full', false, true)}
+              clock={playbackClock}
+              visible={sideTab === 'sub'}
+              focused={transcriptFocused}
+              onFocus={() => setTranscriptFocus((value) => !value)}
+              asrTask={activeAsrTask}
+              pendingTranscription={availableTranscript?.result.segments.length ?? null}
+              onAdopt={() => {
+                if (!availableTranscript) return;
+                acceptTranscript(availableTranscript.result, availableTranscript.model);
+                setPendingTranscript(null);
+                toast('ok', '已替换为新转写，可撤销');
+              }}
+              onDismissTranscription={() => setPendingTranscript(null)}
               style={s.subtitleStyle}
               onStyle={s.setSubtitleStyle}
               onPickFile={handlePickSubtitle}

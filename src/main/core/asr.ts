@@ -246,28 +246,32 @@ export async function transcribe(
   const threads = opts.threads && opts.threads > 0 ? opts.threads : Math.max(1, Math.floor(os.cpus().length / 2));
   args.push('-t', String(threads), '-oj', '-of', outBase);
   if (opts.translate) args.push('-tr');
+  if (opts.onProgress) args.push('-pp');
   const candidates = [outBase + '.json', outBase + '.asr.json'];
 
   let stdoutTail = '';
   let stderrTail = '';
-  let partialLine = '';
+  let progressLine = '';
+  let reported = -1;
   try {
     const proc = spawn(opts.cliPath, args, { windowsHide: true, signal: opts.signal, stdio: ['ignore', 'pipe', 'pipe'] });
     proc.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       stdoutTail = (stdoutTail + chunk).slice(-2000);
-      if (!opts.onProgress) return;
-      const lines = (partialLine + chunk).split(/\r?\n/);
-      partialLine = (lines.pop() ?? '').slice(-4096);
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const t = lines[i].match(/\[(\d+):(\d+):(\d+\.\d+)/);
-        if (t) {
-          opts.onProgress(Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3]));
-          break;
-        }
-      }
+
     });
     proc.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       stderrTail = (stderrTail + chunk).slice(-400);
+      if (!opts.onProgress) return;
+      const lines = (progressLine + chunk).split(/[\r\n]+/);
+      progressLine = (lines.pop() ?? '').slice(-256);
+      for (const line of lines) {
+        const match = /whisper_print_progress_callback:\s*progress\s*=\s*(\d+)%/.exec(line);
+        if (!match) continue;
+        const percent = Number(match[1]);
+        if (percent <= reported || percent > 100) continue;
+        reported = percent;
+        opts.onProgress(percent);
+      }
     });
     const { code, error } = await waitForChild(proc);
     opts.signal?.throwIfAborted();

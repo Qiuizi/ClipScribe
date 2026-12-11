@@ -1,12 +1,16 @@
 /**
  * 字幕页：本地转写、逐句编辑、选区内标记。文字导出走统一对话框。
  */
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Scissors, Search, Sparkles, Trash2 } from 'lucide-react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ChevronLeft, ChevronRight, Crosshair, ListChecks, PanelLeft, Replace, Scissors, Search, Sparkles, Trash2 } from 'lucide-react';
 import { Button, Select, Textarea, Toggle } from './ui';
 import { fmtTimeDec } from './VideoPlayer';
-import type { SubtitleCueDto, AsrLanguage } from '@shared/ipc';
+import type { SubtitleCueDto, AsrLanguage, TaskState } from '@shared/ipc';
 import { cutLookup } from '../lib/cue-index';
+import { buildLiteralReplacement, buildPlaybackIndex, findReviewFlags, mergeCueWithNext, splitCueAt, type PlaybackClock } from '../lib/transcript-review';
+
+const REVIEW_LABELS = { empty: '空白', timing: '时间无效', overlap: '时间重叠' } as const;
+const noActiveCue = () => null;
 
 const PAGE_SIZE = 80;
 const NO_CUTS: { start: number; end: number }[] = [];
@@ -73,6 +77,16 @@ export function SubtitlePanel({
   canSuggest = false,
   onPickedChange,
   onSeekCue,
+  onReplace,
+  onExportSrt,
+  clock,
+  visible,
+  focused,
+  onFocus,
+  asrTask,
+  pendingTranscription,
+  onAdopt,
+  onDismissTranscription,
 }: {
   cues: SubtitleCueDto[];
   onCues: (c: SubtitleCueDto[]) => void;
@@ -114,6 +128,16 @@ export function SubtitlePanel({
   /** 勾选的句子，时间轴字幕轨用来描边 */
   onPickedChange?: (indexes: number[]) => void;
   onSeekCue?: (time: number) => void;
+  onReplace: (cues: SubtitleCueDto[]) => void;
+  onExportSrt: () => void;
+  clock: PlaybackClock;
+  visible: boolean;
+  focused: boolean;
+  onFocus: () => void;
+  asrTask?: TaskState;
+  pendingTranscription: number | null;
+  onAdopt: () => void;
+  onDismissTranscription: () => void;
 }) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   useEffect(() => {
@@ -124,6 +148,19 @@ export function SubtitlePanel({
   const [editing, setEditing] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const [follow, setFollow] = useState(false);
+  const [review, setReview] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [find, setFind] = useState('');
+  const [replacement, setReplacement] = useState('');
+  const [replaceStatus, setReplaceStatus] = useState('');
+  const [cueActionStatus, setCueActionStatus] = useState('');
+  const [editingTick, setEditingTick] = useState(0);
+  const playbackIndex = useMemo(() => visible && onSeekCue ? buildPlaybackIndex(cues) : noActiveCue, [cues, visible, !!onSeekCue]);
+  const readActive = useCallback(() => playbackIndex(clock.read()), [playbackIndex, clock]);
+  const active = useSyncExternalStore(clock.subscribe, readActive, noActiveCue);
+  const flags = useMemo(() => review ? findReviewFlags(cues) : null, [cues, review]);
+  const replacementPlan = useMemo(() => replaceOpen ? buildLiteralReplacement(cues, find, replacement) : null, [cues, find, replacement, replaceOpen]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const normalizedQuery = useDeferredValue(query.trim().toLocaleLowerCase());
   const total = cues.length;
@@ -135,24 +172,44 @@ export function SubtitlePanel({
     return count;
   }, [cues, clipStart, clipEnd, isCut]);
   const matches = useMemo(() => {
-    if (!normalizedQuery) return null;
+    if (!normalizedQuery && !flags) return null;
     const indexes: number[] = [];
     cues.forEach((cue, i) => {
       // Keep the open editor mounted even when its corrected text stops matching.
-      if (i === editing || cue.text.toLocaleLowerCase().includes(normalizedQuery)) indexes.push(i);
+      if (i === editing || ((!flags || flags.has(i)) && (!normalizedQuery || cue.text.toLocaleLowerCase().includes(normalizedQuery)))) indexes.push(i);
     });
     return indexes;
-  }, [cues, editing, normalizedQuery]);
+  }, [cues, editing, normalizedQuery, flags]);
   const resultCount = matches?.length ?? total;
   const pageCount = Math.max(1, Math.ceil(resultCount / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
-  const pageStart = currentPage * PAGE_SIZE;
+  const following = follow && editing === null && !query && !review && !replaceOpen && active !== null;
+  const followPage = following ? Math.floor(active / PAGE_SIZE) : null;
+  const displayPage = followPage ?? currentPage;
+  useEffect(() => { if (followPage !== null) setPage(followPage); }, [followPage]);
+  const pageStart = displayPage * PAGE_SIZE;
+  useEffect(() => {
+    if (!following || !visible) return;
+    const row = scrollRef.current?.querySelector<HTMLElement>('[data-playing-cue="true"]');
+    if (!row || !scrollRef.current) return;
+    const rect = row.getBoundingClientRect();
+    const viewport = scrollRef.current.getBoundingClientRect();
+    const toolbarBottom = scrollRef.current.querySelector('[data-transcript-toolbar]')?.getBoundingClientRect().bottom ?? viewport.top;
+    if (rect.top < toolbarBottom || rect.bottom > viewport.bottom) {
+      scrollRef.current.scrollTop += rect.top - Math.max(toolbarBottom, viewport.top) - 8;
+    }
+  }, [active, following, visible]);
+  useEffect(() => {
+    if (editingTick && editing !== null) scrollRef.current?.querySelector('textarea')?.focus({ preventScroll: true });
+  }, [editingTick, editing]);
   const pageEnd = Math.min(resultCount, pageStart + PAGE_SIZE);
   const visibleIndexes = Array.from({ length: pageEnd - pageStart }, (_, offset) =>
     matches?.[pageStart + offset] ?? pageStart + offset,
   );
   const goToPage = (index: number) => {
+    setFollow(false);
     setEditing(null);
+    setCueActionStatus('');
     setPage(index);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   };
@@ -187,6 +244,10 @@ export function SubtitlePanel({
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0 border-b border-line px-4 py-3.5">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold text-fg">转写工作台</h2>
+          <button type="button" className="transcript-tool" aria-pressed={focused} onClick={onFocus}><PanelLeft size={13} aria-hidden />{focused ? '退出专注' : '专注模式'}</button>
+        </div>
         <div className="flex items-center gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">识别语言</span>
@@ -206,7 +267,7 @@ export function SubtitlePanel({
           <button
             type="button"
             onClick={onTranscribe}
-            disabled={!asrReady || !hasAudio || transcribing}
+            disabled={!asrReady || !hasAudio || transcribing || pendingTranscription !== null}
             title={transcribeTitle}
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[13px] text-fg shadow-[inset_0_0_0_1px_var(--line)] disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -254,6 +315,24 @@ export function SubtitlePanel({
             复制全文
           </button>
         </div>
+        {transcribing && (
+          <div className="mt-3" data-testid="transcription-progress">
+            <div className="mb-1 flex items-center justify-between gap-2 text-[12px] text-fg-muted">
+              <span className="truncate">{asrTask?.message || asrTask?.stage || '准备转写'}</span>
+              {asrTask?.progressKnown && <span className="tnum">{Math.floor(asrTask.progress)}%</span>}
+            </div>
+            <progress className="transcript-progress" aria-label="转写进度" max={100} value={asrTask?.progressKnown ? asrTask.progress : undefined} />
+          </div>
+        )}
+        {pendingTranscription !== null && (
+          <div className="mt-3 rounded-md bg-accent-soft px-2.5 py-2 text-[12px]">
+            <p role="status">新转写已就绪 · {pendingTranscription} 句。当前字幕未被覆盖。</p>
+            <div className="mt-1.5 flex gap-2">
+              <Button size="sm" variant="primary" onClick={onAdopt}>替换为新转写</Button>
+              <Button size="sm" variant="ghost" onClick={onDismissTranscription}>保留当前字幕</Button>
+            </div>
+          </div>
+        )}
         {!asrReady && !usingFaster && asrModels.length > 0 && (
           <div className="mt-3 space-y-1.5">
             <p className="text-[12.5px] leading-relaxed text-fg-muted">语音转写在这台电脑上完成。引擎已内置，还需下载一个模型：</p>
@@ -341,7 +420,7 @@ export function SubtitlePanel({
                 选区内 <span className="tnum">{inCount}</span> 条
               </span>
             </div>
-            <div className="sticky top-0 z-10 space-y-1.5 border-b border-line bg-surface px-3 py-2">
+            <div data-transcript-toolbar className="sticky top-0 z-10 space-y-2 border-b border-line bg-surface px-3 py-2">
               <label className="flex h-7 items-center gap-2 rounded-md bg-surface-2 px-2 text-fg-muted">
                 <Search size={13} aria-hidden />
                 <input
@@ -356,19 +435,58 @@ export function SubtitlePanel({
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none"
                 />
               </label>
+              <div className="flex flex-wrap gap-1.5">
+                {onSeekCue && <button type="button" className="transcript-tool" aria-pressed={follow} title="播放时自动定位当前字幕；搜索或编辑时暂停跟随" onClick={() => {
+                  if (follow) { setPage(displayPage); setFollow(false); }
+                  else { setQuery(''); setReview(false); setReplaceOpen(false); setEditing(null); setFollow(true); }
+                }}><Crosshair size={13} aria-hidden />跟随播放</button>}
+                <button type="button" className="transcript-tool" aria-pressed={review} title="检查空白、时间无效和时间重叠" onClick={() => { goToPage(0); setReview(!review); setReplaceOpen(false); }}>
+                  <ListChecks size={13} aria-hidden />检查字幕{review ? ' · ' + flags!.size : ''}
+                </button>
+                <button type="button" className="transcript-tool" aria-expanded={replaceOpen} onClick={() => {
+                  if (!replaceOpen) { setFind(query); setReplacement(''); setReplaceStatus(''); }
+                  setFollow(false); setReview(false); setReplaceOpen(!replaceOpen);
+                }}><Replace size={13} aria-hidden />替换</button>
+                <button type="button" className="transcript-tool" disabled={textExporting} onClick={onExportSrt}>导出 SRT</button>
+              </div>
+              {replaceOpen && (
+                <div className="transcript-replace">
+                  <input aria-label="查找原文" placeholder="查找原文（区分大小写）" value={find} onChange={(e) => { setReplaceStatus(''); setFind(e.target.value); }} />
+                  <input aria-label="替换文字" placeholder="替换为（留空则删除）" value={replacement} onChange={(e) => { setReplaceStatus(''); setReplacement(e.target.value); }} />
+                  {replacementPlan?.examples.map(({ index, before, after }) => (
+                    <div key={index} className="text-[12px] leading-relaxed">
+                      <del className="line-clamp-1 text-fg-muted">{before}</del>
+                      <span className="line-clamp-1 text-accent">{after || '（空白字幕）'}</span>
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span role="status" className="mr-auto text-[12px] text-fg-muted">
+                      {replaceStatus || (replacementPlan?.occurrences ? replacementPlan.affected + ' 句 · ' + replacementPlan.occurrences + ' 处' : '没有需要替换的文字')}
+                    </span>
+                    <Button size="sm" variant="primary" disabled={!replacementPlan?.occurrences} onClick={() => {
+                      if (!replacementPlan?.occurrences) return;
+                      onReplace(replacementPlan.cues);
+                      setReplaceStatus('已替换 ' + replacementPlan.occurrences + ' 处，可撤销');
+                      setFind('');
+                      setQuery('');
+                      goToPage(0);
+                    }}>替换全文</Button>
+                  </div>
+                </div>
+              )}
               {pageCount > 1 && (
                 <nav aria-label="字幕分页" className="flex items-center justify-between gap-1.5 text-[12px] text-fg-muted">
-                  <button type="button" className="grid h-6 w-7 place-items-center rounded hover:bg-surface-2 disabled:opacity-35" aria-label="上一页字幕" title="上一页" disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)}>
+                  <button type="button" className="grid h-6 w-7 place-items-center rounded hover:bg-surface-2 disabled:opacity-35" aria-label="上一页字幕" title="上一页" disabled={displayPage === 0} onClick={() => goToPage(displayPage - 1)}>
                     <ChevronLeft size={14} aria-hidden />
                   </button>
                   <span className="tnum" aria-live="polite">{pageStart + 1}–{pageEnd} / {resultCount}</span>
-                  <button type="button" className="grid h-6 w-7 place-items-center rounded hover:bg-surface-2 disabled:opacity-35" aria-label="下一页字幕" title="下一页" disabled={currentPage + 1 >= pageCount} onClick={() => goToPage(currentPage + 1)}>
+                  <button type="button" className="grid h-6 w-7 place-items-center rounded hover:bg-surface-2 disabled:opacity-35" aria-label="下一页字幕" title="下一页" disabled={displayPage + 1 >= pageCount} onClick={() => goToPage(displayPage + 1)}>
                     <ChevronRight size={14} aria-hidden />
                   </button>
                 </nav>
               )}
             </div>
-            {resultCount === 0 && <p role="status" className="px-4 py-6 text-center text-[13px] text-fg-muted">没有匹配的字幕</p>}
+            {resultCount === 0 && <p role="status" className="px-4 py-6 text-center text-[13px] text-fg-muted">{review && !query ? '没有发现空白或时间问题' : '没有匹配的字幕'}</p>}
             <div>
               {visibleIndexes.map((i) => {
                 const c = cues[i];
@@ -377,7 +495,7 @@ export function SubtitlePanel({
                 const cut = isCut(c);
                 return (
                   <div key={i} className={open ? 'rounded-md bg-surface-2' : ''}>
-                    <div className="cue-row grid grid-cols-[16px_52px_minmax(0,1fr)_auto] items-start gap-2 px-2 py-1.5">
+                    <div data-playing-cue={active === i ? true : undefined} className="cue-row grid grid-cols-[16px_52px_minmax(0,1fr)_auto] items-start gap-2 px-2 py-1.5">
                       {onCutCues ? (
                         <input
                           type="checkbox"
@@ -411,11 +529,11 @@ export function SubtitlePanel({
                       <button
                         type="button"
                         data-testid="cue-text"
-                        onClick={() => setEditing(open ? null : i)}
+                        onClick={() => { setPage(displayPage); setFollow(false); setEditing(open ? null : i); setCueActionStatus(''); if (!open) setEditingTick((tick) => tick + 1); }}
                         className={`truncate text-left text-[13px] leading-relaxed ${cut ? 'text-fg-off line-through' : inside || open ? 'text-fg' : 'text-fg-subtle'}`}
                         title={cut ? '这句已从成片里剪掉（Ctrl+Z 撤销）' : c.text}
                       >
-                        {c.text}
+                        {c.text || '（空白字幕）'}
                       </button>
                       <span className="cue-acts flex shrink-0 gap-0.5">
                         {cut ? (
@@ -446,14 +564,16 @@ export function SubtitlePanel({
                         )}
                       </span>
                     </div>
+                    {flags?.has(i) && <p className="px-3 pb-1 text-[12px] text-fg-muted">{[...flags.get(i)!].map((k) => REVIEW_LABELS[k]).join(' · ')}</p>}
                     {open && (
                       <div className="px-2 pb-2">
                         <div className="mt-2">
                           <div className="mb-2 flex gap-1.5">
                             <input
                               type="number"
-                              step={0.1}
-                              value={Number(c.start.toFixed(2))}
+                              aria-label="开始时间（秒）"
+                              step={0.001}
+                              value={Number(c.start.toFixed(3))}
                               onChange={(e) => {
                                 const next = [...cues];
                                 next[i] = { ...c, start: Number(e.target.value) };
@@ -463,8 +583,9 @@ export function SubtitlePanel({
                             />
                             <input
                               type="number"
-                              step={0.1}
-                              value={Number(c.end.toFixed(2))}
+                              aria-label="结束时间（秒）"
+                              step={0.001}
+                              value={Number(c.end.toFixed(3))}
                               onChange={(e) => {
                                 const next = [...cues];
                                 next[i] = { ...c, end: Number(e.target.value) };
@@ -474,14 +595,37 @@ export function SubtitlePanel({
                             />
                           </div>
                           <Textarea
+                            aria-label="修改字幕文字"
                             value={c.text}
-                            rows={2}
+                            rows={focused ? 3 : 2}
                             onChange={(v) => {
                               const next = [...cues];
                               next[i] = { ...c, text: v };
                               onCues(next);
                             }}
                           />
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            {onSeekCue && !cut && (
+                              <button type="button" className="transcript-tool" title="先把播放头和文字光标分别放到要拆开的位置" onClick={() => {
+                                const caret = scrollRef.current?.querySelector('textarea')?.selectionStart ?? -1;
+                                const next = splitCueAt(cues, i, clock.read(), caret);
+                                if (!next) return setCueActionStatus('把播放头和文字光标都移到这一句中间，再拆句。');
+                                setPicked(new Set());
+                                onReplace(next);
+                                setCueActionStatus('已拆分，可撤销。');
+                              }}>在播放头拆句</button>
+                            )}
+                            {!cut && cues[i + 1] && !isCut(cues[i + 1]) && (
+                              <button type="button" className="transcript-tool" onClick={() => {
+                                const next = mergeCueWithNext(cues, i);
+                                if (!next) return setCueActionStatus('请先修正本句与下一句的时间。');
+                                setPicked(new Set());
+                                onReplace(next);
+                                setCueActionStatus('已合并，可撤销。');
+                              }}>合并下一句</button>
+                            )}
+                          </div>
+                          {cueActionStatus && <p className="px-1 py-0.5 text-[12px] text-fg-muted" role="status">{cueActionStatus}</p>}
                         </div>
                       </div>
                     )}

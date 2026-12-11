@@ -992,3 +992,42 @@ input[type='range']:disabled {
   background: var(--bg);
   color: var(--accent);
 }
+
+.transcript-tool {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.transcript-tool:enabled:hover { background: var(--surface-2); color: var(--fg); }
+.transcript-tool[aria-pressed="true"], .transcript-tool[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.transcript-tool:disabled { opacity: .5; }
+.transcript-replace {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.transcript-replace input {
+  width: 100%;
+  padding: 4px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  font-size: 12px;
+}
+.transcript-progress { display: block; width: 100%; height: 5px; accent-color: var(--accent); }
+.cue-row[data-playing-cue="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.editor-workspace[data-transcript-focus] { grid-template-columns: minmax(360px, 42%) minmax(0, 1fr); }
+.editor-workspace[data-transcript-focus] > :nth-child(3) { display: none; }

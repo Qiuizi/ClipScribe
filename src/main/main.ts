@@ -1008,8 +1008,15 @@ function registerIpc(): void {
       let result;
       if (cfg.asrEngine === 'faster') {
         const resources = app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked') : app.getAppPath();
+        let lastUiUpdate = 0;
         result = await faster.transcribe(path.join(resources, 'resources', 'python', 'worker.py'),
-          cfg, file, language, message => taskManager.progress(task.id, 0, message, { progressKnown: false, stage: message }));
+          cfg, file, language, (message) => {
+            const now = Date.now();
+            const isSegment = message.startsWith('已识别');
+            if (isSegment && now - lastUiUpdate < 250) return;
+            lastUiUpdate = now;
+            taskManager.progress(task.id, 0, message, { progressKnown: false, stage: isSegment ? '识别中' : message });
+          });
       } else {
         const { cliPath, modelPath } = detectAsr();
         const ff = detectFfmpeg(cfg.ffmpegPath);
@@ -1020,7 +1027,10 @@ function registerIpc(): void {
         await extractAudio(ff.path, file, wav, controller.signal);
         taskManager.progress(task.id, 0, '识别中', { progressKnown: false, stage: '识别中' });
         const r = await transcribe(wav, { cliPath, modelPath, language, threads: opts?.threads,
-          signal: controller.signal, onProgress: sec => taskManager.progress(task.id, 0, '已识别 ' + sec.toFixed(1) + ' 秒', { progressKnown: false, stage: '识别中' }) });
+          signal: controller.signal, onProgress: (percent) => {
+            const stage = percent === 100 ? '正在整理字幕' : '识别中';
+            taskManager.progress(task.id, Math.min(percent, 99), stage, { progressKnown: true, stage });
+          } });
         result = { language: r.language, segments: r.segments.map((s, i) =>
           ({ index: i + 1, start: s.start, end: s.end, text: s.text })) };
       }

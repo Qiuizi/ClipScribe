@@ -101,14 +101,17 @@ export function Textarea({
   onChange,
   placeholder,
   rows = 4,
+  'aria-label': ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   rows?: number;
+  'aria-label'?: string;
 }) {
   return (
     <textarea
+      aria-label={ariaLabel}
       value={value}
       rows={rows}
       placeholder={placeholder}

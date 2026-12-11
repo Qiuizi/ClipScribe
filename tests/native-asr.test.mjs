@@ -35,7 +35,10 @@ test('native Whisper cancels after starting and leaves the source, prior sidecar
       clearTimeout(timer);
     }
     assert.deepEqual(fs.readdirSync(dir).sort(), ['audio.json', 'audio.wav']);
-    const result = await transcribe(wav, { cliPath, modelPath, language: 'en' });
+    const progress = [];
+    const result = await transcribe(wav, { cliPath, modelPath, language: 'en', onProgress: (pct) => progress.push(pct) });
+    assert.equal(progress.at(-1), 100);
+    assert.ok(progress.every((p, i) => p >= 0 && p <= 100 && (!i || p > progress[i - 1])));
     assert.equal(result.language, 'en');
     assert.ok(result.segments.some(s => s.text.trim()));
     assert.ok(result.raw.length <= 2000);
