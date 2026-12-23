@@ -4,265 +4,513 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ClipScribe 3.1 · 让剪辑回到文字与故事</title>
-  <meta name="description" content="ClipScribe 3.1 是一个本地优先的 AI 剪辑器：逐句改文稿、一键切出高光竖屏成片、叠 B-roll 与画中画、统一响度。纯 Rust 引擎 + Tauri 2，AI 只起草变更单，每一步由你确认。Windows x64。">
-  <meta name="theme-color" content="#f7f5ed">
+  <meta name="description" content="ClipScribe 3.1：本地优先的 AI 剪辑器。逐句改文稿、高光切片成竖屏成片、多轨精剪；AI 只起草变更单，每一步由你确认。纯 Rust + Tauri 2，Windows x64。">
+  <meta name="theme-color" content="#11130e">
   <link rel="canonical" href="https://clipscribe-khaki.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://clipscribe-khaki.vercel.app/">
   <meta property="og:title" content="ClipScribe 3.1 · 让剪辑回到文字与故事">
-  <meta property="og:description" content="高光切片、竖屏成片、多轨精剪与只起草不越权的 AI 搭档。纯 Rust 引擎，素材与密钥留在本机。">
+  <meta property="og:description" content="AI 起草，你确认。高光、成片、多轨，都在一条时间线上。纯 Rust 引擎，本地优先。">
   <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 <a href="#main" class="skip-link">跳到主要内容</a>
-<header class="mast">
+
+<header class="nav-wrap">
   <nav class="shell nav" aria-label="主导航">
-    <a class="brand" href="./" aria-label="ClipScribe 首页"><img src="./favicon.svg" alt="" width="28" height="28"><span>ClipScribe</span></a>
+    <a class="brand" href="./" aria-label="ClipScribe 首页"><img src="./favicon.svg" alt="" width="26" height="26"><span>ClipScribe</span></a>
     <div class="navlinks">
-      <a href="#features">新东西</a>
       <a href="#screens">界面</a>
-      <a href="#workflow">工作流</a>
+      <a href="#features">能力</a>
+      <a href="#workflow">流程</a>
       <a href="#download">下载</a>
-      <a href="https://github.com/Qiuizi/ClipScribe" class="repo">GitHub <span aria-hidden="true">↗</span></a>
     </div>
+    <a class="nav-git" href="https://github.com/Qiuizi/ClipScribe">GitHub <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
+
 <main id="main">
-  <section class="shell hero" aria-labelledby="hero-title">
-    <div class="intro">
-      <div class="chip"><b>3.1</b><span>本地 AI 剪辑器 · Windows x64</span></div>
-      <h1 id="hero-title">让剪辑回到<br><em>文字与故事。</em></h1>
-      <p class="lede">逐句改文稿、从长视频切出高光竖屏成片、叠 B-roll 与画中画、统一响度。AI 起草变更单，你确认之后才落地——每一步都可撤销。</p>
-      <div class="actions">
-        <a class="button primary" href="#download">下载 Windows 版 <span aria-hidden="true">↓</span></a>
-        <a class="button secondary" href="#screens">看界面 <span aria-hidden="true">↘</span></a>
-      </div>
-      <p class="baseline">纯 Rust 引擎 · Tauri 2 · 本地优先 · 当前 v<span data-latest-version>3.1.0</span> · MIT</p>
-      <ul class="proof" aria-label="ClipScribe 3.1 关键数字">
-        <li><strong>3</strong><span>长视频 → 竖屏成片</span></li>
-        <li><strong>11</strong><span>AI 只读/草稿工具</span></li>
-        <li><strong>30</strong><span>高光固定评测集</span></li>
-      </ul>
-    </div>
-    <figure class="hero-visual">
-      <div class="window">
-        <div class="window-bar">
-          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="window-title">ClipScribe 3.1 · 文稿剪辑室</span>
-          <span class="window-tag">本地运行</span>
+  <!-- ===== 首屏 ===== -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-grid-bg" aria-hidden="true"></div>
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="shell hero-grid">
+      <div class="hero-copy reveal">
+        <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>ClipScribe 3.1 · 本地 AI 剪辑器</p>
+        <h1 id="hero-title"><span class="h-line">让剪辑回到</span><span class="h-line h-grad">文字与故事。</span></h1>
+        <p class="hero-sub">AI 起草，你确认。高光、成片、多轨，都在一条时间线上。</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#download"><span>下载 Windows 版</span><span class="btn-ico" aria-hidden="true">↓</span></a>
+          <a class="btn btn-ghost" href="#screens"><span class="play-tri" aria-hidden="true"></span>看它怎么工作</a>
         </div>
-        <a class="shot" href="./screenshots/v31-script.png" aria-label="查看 ClipScribe 3.1 文稿剪辑室原尺寸截图">
-          <img src="./screenshots/v31-script.png" width="1000" height="625" alt="ClipScribe 3.1 文稿剪辑室：逐句字幕与内联 AI 批注，时长从 1:20 变为 1:15">
-        </a>
+        <ul class="hero-meta" aria-label="产品特性">
+          <li>纯 Rust 引擎</li>
+          <li>Tauri 2</li>
+          <li>本地优先</li>
+          <li>MIT</li>
+        </ul>
       </div>
-      <figcaption><span class="live-dot" aria-hidden="true"></span>真实界面截图 · 浏览器演示后端，使用合成演示素材</figcaption>
-    </figure>
+
+      <div class="hero-stage reveal" style="--delay:120ms" aria-label="ClipScribe 3.1 文稿剪辑室界面预览">
+        <div class="stage-aura" aria-hidden="true"></div>
+        <div class="hero-window" data-tilt>
+          <div class="win-bar">
+            <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="win-title">ClipScribe 3.1 — 文稿剪辑室</span>
+            <span class="win-live"><i aria-hidden="true"></i>LOCAL</span>
+          </div>
+          <img src="./screenshots/v31-script.png" width="1000" height="625" alt="ClipScribe 3.1 文稿剪辑室：逐句字幕与 AI 内联批注">
+        </div>
+
+        <div class="float-card float-draft" aria-hidden="true">
+          <div class="fc-top"><span class="fc-badge"><i></i>AI 变更单</span><span class="fc-status">待确认</span></div>
+          <div class="fc-body">
+            <strong class="fc-delta">−5.0s</strong>
+            <div class="fc-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="fc-bottom"><span>1:20 → <b>1:15</b></span><span class="fc-apply">应用</span></div>
+        </div>
+
+        <div class="float-card float-loud" aria-hidden="true">
+          <div class="fl-head"><span class="fc-badge"><i></i>响度统一</span></div>
+          <div class="fl-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <strong>−14 <small>LUFS</small></strong>
+        </div>
+
+        <div class="timecode" aria-hidden="true"><span>TC</span><b id="hero-tc">00:00:12:08</b></div>
+      </div>
+    </div>
+
+    <div class="hero-tape" aria-hidden="true">
+      <div class="tape-track">
+        <span>文稿剪辑</span><i>✦</i><span>高光切片</span><i>✦</i><span>9:16 竖屏</span><i>✦</i><span>B-roll</span><i>✦</i><span>画中画</span><i>✦</i><span>音乐闪避</span><i>✦</i><span>−14 LUFS</span><i>✦</i><span>AI 变更单</span><i>✦</i><span>纯 Rust 引擎</span><i>✦</i>
+        <span>文稿剪辑</span><i>✦</i><span>高光切片</span><i>✦</i><span>9:16 竖屏</span><i>✦</i><span>B-roll</span><i>✦</i><span>画中画</span><i>✦</i><span>音乐闪避</span><i>✦</i><span>−14 LUFS</span><i>✦</i><span>AI 变更单</span><i>✦</i><span>纯 Rust 引擎</span><i>✦</i>
+      </div>
+    </div>
   </section>
 
-  <section id="features" class="features" aria-labelledby="features-title">
+  <!-- ===== 界面轮播 ===== -->
+  <section id="screens" class="showcase" aria-labelledby="screens-title">
     <div class="shell">
-      <div class="section-head">
-        <div>
-          <p class="kicker">3.1 · 成片版</p>
-          <h2 id="features-title">长视频进来，<br>成片出去。</h2>
+      <header class="sec-head reveal">
+        <p class="sec-tag"><span>01</span>界面</p>
+        <h2 id="screens-title">四个视角，<span class="grad">同一个工程。</span></h2>
+      </header>
+
+      <div class="tour reveal" role="region" aria-label="界面展示">
+        <div class="tour-tabs" role="tablist" aria-label="选择界面">
+          <button class="tour-tab is-active" type="button" role="tab" id="tab-script" aria-selected="true" aria-controls="tour-panel" data-title="文稿剪辑室" data-note="逐句修改，AI 批注直接出现在句子下方。" data-chip="03 文稿剪辑室">
+            <span class="tt-no">01</span><span class="tt-text"><strong>文稿剪辑</strong><small>逐句改，时间线跟着走</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="tour-tab" type="button" role="tab" id="tab-highlights" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="高光切片" data-note="从长视频挑出高光，自动清停顿、口癖与重录。" data-chip="9:16 成片">
+            <span class="tt-no">02</span><span class="tt-text"><strong>高光成片</strong><small>长视频 → 9:16 竖屏</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="tour-tab" type="button" role="tab" id="tab-stage" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="多轨剪辑台" data-note="加 B-roll、画中画、音乐，配转场与响度统一。" data-chip="多轨时间线">
+            <span class="tt-no">03</span><span class="tt-text"><strong>多轨精剪</strong><small>B-roll · 画中画 · 音乐</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          </button>
+          <button class="tour-tab" type="button" role="tab" id="tab-ai" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="AI 搭档" data-note="4 个剪辑 Skills；只写变更单，由你点应用。" data-chip="只起草不越权">
+            <span class="tt-no">04</span><span class="tt-text"><strong>AI 搭档</strong><small>只起草，不越权</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          </button>
         </div>
-        <p class="section-lede">3.0 把剪辑搬回文稿与 Rust 核心；3.1 补齐“从素材到成片”的最后一段路：高光切片、多轨渲染、一键准备依赖，以及能先读懂素材再动手的 AI 搭档。</p>
-      </div>
-      <div class="feature-grid">
-        <article class="feature feature-lead">
-          <span class="feature-no">01</span>
-          <h3>高光切片 → 竖屏成片</h3>
-          <p>Rust 从字幕或转写里挑出 12–60 秒高光候选：评分、标题、封面、开头钩子与理由。选定后生成<strong>独立的子工程</strong>，父工程保持不变——自动清掉首尾长静音、句中停顿、纯口癖句与重录句，按 9:16 / 1:1 / 16:9 / 原画幅重排字幕，还能把长句拆成每屏 ≤12 字的短语字幕。</p>
-          <ul class="tags" aria-label="高光切片特性"><li>9:16 / 1:1 / 16:9</li><li>自动清理 ≤45%</li><li>短语字幕 ≤12 字</li></ul>
-        </article>
-        <article class="feature">
-          <span class="feature-no">02</span>
-          <h3>多轨成片引擎</h3>
-          <p>剪辑台一键加 B-roll、画中画与音乐；支持图片素材、Cover / Contain 叠层、黑场 / 闪白转场、音乐淡入淡出与侧链 ducking、人声降噪，以及 <strong>-14 LUFS</strong> 响度统一。全部走真实 FFmpeg <code>filter_complex</code>，带集成测试。</p>
-          <ul class="tags" aria-label="多轨成片特性"><li>B-roll</li><li>画中画</li><li>ducking</li><li>-14 LUFS</li></ul>
-        </article>
-        <article class="feature">
-          <span class="feature-no">03</span>
-          <h3>一键准备与示例短片</h3>
-          <p>开剪前准备里直接下载 FFmpeg 与 Whisper 模型（tiny / base / small，可选国内镜像），带进度、取消与自动写入设置；也能一键生成 18 秒示例短片（4 段转场 + 7 句字幕），不配置素材就能走完整流程。</p>
-          <ul class="tags" aria-label="开剪前准备特性"><li>FFmpeg 下载</li><li>Whisper 模型</li><li>零素材示例</li></ul>
-        </article>
-        <article class="feature">
-          <span class="feature-no">04</span>
-          <h3>Agent 2.0、Skills 与评测集</h3>
-          <p>内置 AI 扩到 <strong>11 个工具</strong>：可只读分析素材的镜头切点、静音段与响度，生成高光候选，并读取 4 个剪辑 Skills（口播精剪 / 访谈高光 / 教程切片 / 旅行 Vlog）。MCP 白名单扩到 12 条只读 / 草稿命令；30 条高光评测集当前六项指标全部 100%。</p>
-          <ul class="tags" aria-label="Agent 特性"><li>11 工具</li><li>4 Skills</li><li>MCP 12 白名单</li><li>30 条评测</li></ul>
-        </article>
+
+        <div class="tour-stage">
+          <div class="tour-frame">
+            <div class="tour-bar">
+              <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="tour-file">ClipScribe — <b data-tour-label>文稿剪辑室</b></span>
+              <span class="tour-chip" data-tour-chip>03 文稿剪辑室</span>
+            </div>
+            <div class="tour-viewport" id="tour-panel" role="tabpanel" aria-labelledby="tab-script">
+              <img class="tour-shot is-active" data-shot="script" src="./screenshots/v31-script.png" width="1000" height="625" alt="文稿剪辑室：逐句字幕与 AI 内联批注">
+              <img class="tour-shot" data-shot="highlights" src="./screenshots/v31-highlights.png" width="1440" height="960" loading="lazy" alt="高光切片：候选卡片、画幅与自动清理选项">
+              <img class="tour-shot" data-shot="stage" src="./screenshots/v31-stage.png" width="1440" height="960" loading="lazy" alt="多轨剪辑台：B-roll、画中画与音乐多轨时间线">
+              <img class="tour-shot" data-shot="ai" src="./screenshots/v31-ai.png" width="1440" height="960" loading="lazy" alt="AI 搭档：4 个剪辑 Skills">
+            </div>
+          </div>
+          <div class="tour-foot">
+            <div class="tour-dots" aria-hidden="true"><i class="is-active"></i><i></i><i></i><i></i></div>
+            <p class="tour-note" data-tour-note>逐句修改，AI 批注直接出现在句子下方。</p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="screens" class="screens" aria-labelledby="screens-title">
+  <!-- ===== 能力 Bento ===== -->
+  <section id="features" class="bento-sec" aria-labelledby="features-title">
     <div class="shell">
-      <div class="section-head split">
-        <div>
-          <p class="kicker">界面 · 两套工作区，同一份工程</p>
-          <h2 id="screens-title">改字，还是切轨，<br>随你。</h2>
-        </div>
-        <p class="section-lede">03 文稿剪辑室负责“改内容”，01 剪辑台负责“调画面和声音”。它们共享同一套 Rust 命令与领域模型，不是两个拼起来的工具。</p>
+      <header class="sec-head reveal">
+        <p class="sec-tag"><span>02</span>引擎</p>
+        <h2 id="features-title">能动手，<span class="grad-dark">也懂分寸。</span></h2>
+      </header>
+
+      <div class="bento">
+        <!-- AI 变更单 -->
+        <article class="bcard bcard-ai reveal">
+          <div class="bc-copy">
+            <span class="bc-tag">AI 变更单</span>
+            <h3>只起草，<br>应用才算数。</h3>
+          </div>
+          <div class="draft-demo" id="draft-demo">
+            <div class="draft-head"><span class="draft-ai"><i aria-hidden="true"></i>AI 副驾</span><span class="draft-state">待确认</span></div>
+            <div class="draft-msg">删掉第 2 句，后面字幕前移。</div>
+            <div class="draft-card">
+              <div class="draft-line"><span>成片时长</span><div class="draft-time"><b>1:20</b><i aria-hidden="true">→</i><strong>1:15</strong></div></div>
+              <div class="draft-track" aria-hidden="true"><span class="draft-fill"></span></div>
+              <div class="draft-actions">
+                <span class="draft-hint">1 处前移</span>
+                <button type="button" class="draft-apply" id="draft-apply" aria-pressed="false">应用变更</button>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 9:16 手机 -->
+        <article class="bcard bcard-phone reveal" style="--delay:80ms">
+          <div class="bc-copy">
+            <span class="bc-tag">高光切片</span>
+            <h3>长视频，<br>切进 9:16。</h3>
+          </div>
+          <div class="phone-wrap">
+            <div class="phone" aria-hidden="true">
+              <div class="phone-scene">
+                <i class="sun"></i>
+                <i class="ridge r1"></i><i class="ridge r2"></i><i class="road"></i>
+                <div class="phone-cap"><span>周一早上，我们只有</span><span>半天时间。</span></div>
+                <div class="phone-ui"><span>9:16</span><span>00:17</span></div>
+              </div>
+            </div>
+            <div class="phone-chips" aria-hidden="true"><span>自动清理</span><span>短语字幕</span><span>−45%</span></div>
+          </div>
+        </article>
+
+        <!-- 多轨时间线 -->
+        <article class="bcard bcard-timeline reveal">
+          <div class="bc-copy">
+            <span class="bc-tag">多轨引擎</span>
+            <h3>B-roll、画中画、音乐，<br>一条时间线收好。</h3>
+          </div>
+          <div class="tt-demo" aria-hidden="true">
+            <div class="tt-ruler"><span>00:00</span><span>00:04</span><span>00:08</span><span>00:12</span></div>
+            <div class="tt-lanes">
+              <div class="tt-lane"><b>V2</b><span class="clip c-amber w1">B-roll</span></div>
+              <div class="tt-lane"><b>V3</b><span class="clip c-pip w4">画中画</span></div>
+              <div class="tt-lane"><b>V1</b><span class="clip c-main w2">主画面</span><span class="clip c-main w3">主画面</span></div>
+              <div class="tt-lane"><b>A1</b><span class="clip c-voice w5"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+              <div class="tt-lane"><b>A2</b><span class="clip c-music w6">音乐 · 闪避</span></div>
+              <span class="tt-playhead"></span>
+            </div>
+          </div>
+        </article>
+
+        <!-- 声音 -->
+        <article class="bcard bcard-audio reveal" style="--delay:60ms">
+          <div class="bc-copy">
+            <span class="bc-tag">声音</span>
+            <h3>统一到 −14 LUFS。</h3>
+          </div>
+          <div class="eq" id="eq" aria-hidden="true">
+            <i style="--h:22px;--i:0"></i><i style="--h:44px;--i:1"></i><i style="--h:30px;--i:2"></i><i style="--h:56px;--i:3"></i><i style="--h:38px;--i:4"></i><i style="--h:64px;--i:5"></i><i style="--h:28px;--i:6"></i><i style="--h:48px;--i:7"></i><i style="--h:18px;--i:8"></i><i style="--h:52px;--i:9"></i><i style="--h:34px;--i:10"></i><i style="--h:60px;--i:11"></i><i style="--h:26px;--i:12"></i><i style="--h:42px;--i:13"></i><i style="--h:54px;--i:14"></i><i style="--h:32px;--i:15"></i><i style="--h:46px;--i:16"></i><i style="--h:24px;--i:17"></i>
+          </div>
+          <div class="audio-switches">
+            <button type="button" class="asw is-on" aria-pressed="true"><i aria-hidden="true"></i>降噪</button>
+            <button type="button" class="asw is-on" aria-pressed="true"><i aria-hidden="true"></i>响度统一</button>
+            <button type="button" class="asw is-on" aria-pressed="true"><i aria-hidden="true"></i>音乐闪避</button>
+          </div>
+        </article>
+
+        <!-- 开剪准备 -->
+        <article class="bcard bcard-setup reveal bcard-compact" style="--delay:110ms">
+          <div class="bc-copy">
+            <span class="bc-tag">开剪前准备</span>
+            <h3>从 0 到就绪。</h3>
+          </div>
+          <div class="ring-wrap" aria-hidden="true">
+            <svg class="ring" viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="50"/><circle class="ring-fg" cx="60" cy="60" r="50"/></svg>
+            <div class="ring-label"><strong data-count="100">0</strong><span>%</span></div>
+          </div>
+          <p class="bc-mini">FFmpeg · Whisper · 示例短片</p>
+        </article>
+
+        <!-- 评测集 -->
+        <article class="bcard bcard-eval reveal bcard-compact" style="--delay:160ms">
+          <div class="bc-copy">
+            <span class="bc-tag">评测集</span>
+            <h3>30 条，每次都跑。</h3>
+          </div>
+          <div class="eval-grid" id="eval-grid" aria-hidden="true"></div>
+          <div class="eval-foot"><span>候选有效性</span><strong data-count="100">0</strong><span>%</span></div>
+        </article>
       </div>
-      <div class="screen-grid">
-        <figure class="screen-card screen-wide">
-          <a href="./screenshots/v31-highlights.png" aria-label="查看高光切片原尺寸截图"><img src="./screenshots/v31-highlights.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 高光切片模态框：候选卡片、分数、画幅选项、自动清理与短语字幕开关"></a>
-          <figcaption><span class="cap-no">01</span><div><h3>高光切片</h3><p>候选、分数、画幅与清理选项一屏完成；生成后进入独立子工程，文稿顶部显示来源与清理计数。</p></div></figcaption>
-        </figure>
-        <figure class="screen-card screen-half">
-          <a href="./screenshots/v31-stage.png" aria-label="查看多轨剪辑台原尺寸截图"><img src="./screenshots/v31-stage.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 剪辑台：B-roll、画中画与音乐多轨时间线，右侧为 AI 剪辑搭档"></a>
-          <figcaption><span class="cap-no">02</span><div><h3>多轨剪辑台</h3><p>工具栏一键加 B-roll、画中画与音乐；轨道显示 V1/V2、画中画徽标与对白 / 音乐分轨。</p></div></figcaption>
-        </figure>
-        <figure class="screen-card screen-half">
-          <a href="./screenshots/v31-ai.png" aria-label="查看 AI 搭档与 Skills 原尺寸截图"><img src="./screenshots/v31-ai.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 AI 搭档面板：4 个剪辑 Skills 胶囊按钮与口播精剪选中状态"></a>
-          <figcaption><span class="cap-no">03</span><div><h3>只起草的 AI 搭档</h3><p>选一个剪辑 Skill 再聊；AI 只能写变更单，应用前你会看到增删统计、时长变化与警告。</p></div></figcaption>
-        </figure>
-        <figure class="screen-card">
-          <a href="./screenshots/v31-audio.png" aria-label="查看声音检查器原尺寸截图"><img src="./screenshots/v31-audio.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 声音检查器：人声降噪、响度统一 -14 LUFS、音乐自动闪避与片段淡入淡出"></a>
-          <figcaption><span class="cap-no">04</span><div><h3>声音检查器</h3><p>人声降噪、响度统一与音乐自动闪避三个开关；片段音量、淡入淡出与转场都在同一处调。</p></div></figcaption>
-        </figure>
-        <figure class="screen-card">
-          <a href="./screenshots/v31-setup.png" aria-label="查看开剪前准备原尺寸截图"><img src="./screenshots/v31-setup.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 开剪前准备：FFmpeg 与 Whisper 模型一键下载进度条与取消按钮"></a>
-          <figcaption><span class="cap-no">05</span><div><h3>开剪前准备</h3><p>缺 FFmpeg 或 Whisper 模型时直接一键下载；也可手动选文件，或先看示例成片。</p></div></figcaption>
-        </figure>
-        <figure class="screen-card">
-          <a href="./screenshots/v31-script.png" aria-label="查看文稿剪辑室原尺寸截图"><img src="./screenshots/v31-script.png" width="1000" height="625" loading="lazy" alt="ClipScribe 3.1 文稿剪辑室：逐句字幕与 AI 内联批注"></a>
-          <figcaption><span class="cap-no">06</span><div><h3>文稿剪辑室</h3><p>逐句改字、删句或剪口播；AI 批注直接出现在对应句子下方，点应用才改工程。</p></div></figcaption>
-        </figure>
-      </div>
-      <p class="shot-note">截图来自浏览器演示后端（与桌面端共用同一套界面与命令契约），使用合成演示素材；全部 3.1 截图见 <a href="https://github.com/Qiuizi/ClipScribe/tree/v3.1.0/docs/design/screenshots/v3-ui">仓库归档</a>。</p>
     </div>
   </section>
 
-  <section id="workflow" class="workflow" aria-labelledby="workflow-title">
-    <div class="shell workflow-inner">
-      <div class="section-head">
-        <div>
-          <p class="kicker">工作流 · 从素材到成片</p>
-          <h2 id="workflow-title">四步，不离开本机。</h2>
-        </div>
-        <p class="section-lede">素材、工程与密钥留在你的电脑上。转写、分析、渲染都在本地完成；只有你主动配置内置 AI 时，才会把结构化工程视图与输入文字发给你指定的模型接口。</p>
-      </div>
-      <ol class="stages">
-        <li><span class="stage-no">01</span><h3>导入，或打开示例</h3><p>导入本地视频、音频、图片；没有素材就点「先看示例成片」。旧版 v1 工程自动迁移，首次保存留下 <code>.v1.bak</code>。</p></li>
-        <li><span class="stage-no">02</span><h3>在文稿里粗剪</h3><p>逐句改字、剪掉一句或一键剪口播，时间线与字幕自动前移。AI 起草变更单，确认后应用，<code>Ctrl+Z</code> 可撤销。</p></li>
-        <li><span class="stage-no">03</span><h3>高光与多轨精修</h3><p>从长视频挑高光生成竖屏子工程；剪辑台加 B-roll、画中画、音乐，配转场、降噪、音乐闪避与响度统一。</p></li>
-        <li><span class="stage-no">04</span><h3>导出成片与文稿</h3><p>导出 MP4 / M4A / MP3 / WAV，也导出 SRT / Markdown / 纯文本 / AI Markdown 文稿；支持画幅、模糊背景与字幕样式。</p></li>
-      </ol>
-    </div>
-  </section>
-
-  <section id="why" class="why" aria-labelledby="why-title">
+  <!-- ===== 工作流 ===== -->
+  <section id="workflow" class="workflow-sec" aria-labelledby="workflow-title">
     <div class="shell">
-      <div class="section-head split">
-        <div>
-          <p class="kicker">为什么不是“套壳剪辑器”</p>
-          <h2 id="why-title">AI 起草，<br>你说了算。</h2>
+      <div class="flow-panel reveal">
+        <div class="flow-head">
+          <p class="sec-tag light"><span>03</span>工作流</p>
+          <h2 id="workflow-title">一条时间线，<span class="grad">从素材到成片。</span></h2>
         </div>
-        <p class="section-lede">我们不把“一句话生成一条无法修改的视频”当目标，而是让 AI 与你在同一条真实时间线上工作：可检查、可拒绝、可一次撤销。</p>
-      </div>
-      <div class="pillars">
-        <article><span class="pillar-no">A</span><h3>草稿 → 回执 → 应用</h3><p>AI 与外部 MCP 只能往 <code>EditSession</code> 写草稿，拿到的是结构化回执：增删了什么、时长从多少到多少、有哪些警告。期间你手动改过工程，旧草稿会被标为过期并拒绝应用。</p></article>
-        <article><span class="pillar-no">B</span><h3>一份领域模型，两套界面</h3><p>文稿、时间线、字幕都建立在 <code>ProjectV2</code> 上。删一句话不是改字幕，而是一次可撤销的 <code>timeline.remove_source_ranges</code> 提交，文稿、时间线与字幕一起重映射。</p></article>
-        <article><span class="pillar-no">C</span><h3>纯 Rust 核心</h3><p>8 个 crate 分层，<code>AppService</code> 不依赖 Tauri；多轨渲染直接构建 FFmpeg <code>filter_complex</code>，有真实 FFmpeg 集成测试；前端类型由 Rust 生成，CI 拦住契约漂移。</p></article>
-        <article><span class="pillar-no">D</span><h3>可回归的“剪得好不好”</h3><p>固定的 30 条高光评测集覆盖停顿、口癖、重录、数字钩子与时长边界。每次测试都输出候选有效性、时长合法性、标题覆盖、字幕顺序、清理命中率与父工程未修改率。</p></article>
+        <ol class="flow-list">
+          <li class="flow-node">
+            <span class="fn-dot">01</span>
+            <strong>导入</strong>
+            <small>视频 · 音频 · 图片 · 示例</small>
+          </li>
+          <li class="flow-node">
+            <span class="fn-dot">02</span>
+            <strong>粗剪</strong>
+            <small>改字 · 剪句 · AI 变更单</small>
+          </li>
+          <li class="flow-node">
+            <span class="fn-dot">03</span>
+            <strong>精修</strong>
+            <small>高光 · B-roll · 画中画 · 音乐</small>
+          </li>
+          <li class="flow-node">
+            <span class="fn-dot">04</span>
+            <strong>导出</strong>
+            <small>MP4 · 9:16 · 文稿</small>
+          </li>
+          <span class="flow-line" aria-hidden="true"><i></i></span>
+        </ol>
       </div>
     </div>
   </section>
 
-  <section id="download" class="shell download-section" aria-labelledby="download-title">
-    <div class="download-card">
-      <div>
-        <p class="kicker">v<span data-latest-version>3.1.0</span> 下载</p>
-        <h2 id="download-title">在 Windows 上开剪。</h2>
-        <p>解压到独立目录，双击 <code>Open-ClipScribe.cmd</code>。需要 Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime；FFmpeg 与 whisper.cpp 模型不随包提供，可在首页「开剪前准备」一键下载，或先点「先看示例成片」零素材体验。</p>
-        <dl class="release-meta">
-          <div><dt>大小</dt><dd data-latest-size>9,130,436 字节（约 8.7 MiB）</dd></div>
-          <div><dt>SHA-256</dt><dd><code class="hash" data-latest-hash>108c8cf070bbe5f8ff06c242895b66d5d34790fe9c87435acb78246b80a79394</code></dd></div>
-        </dl>
-        <p class="fineprint">未签名预览包，Windows SmartScreen 可能提示未知发布者；请用 SHA256SUMS.txt 核对哈希后再运行。</p>
-      </div>
-      <div class="download-links">
-        <a class="button primary" data-latest-zip href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip">下载 Windows x64 <span aria-hidden="true">↓</span></a>
-        <a data-latest-sums href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt">SHA256SUMS.txt <span aria-hidden="true">↗</span></a>
-        <a data-latest-release href="https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0">版本说明 <span aria-hidden="true">↗</span></a>
-        <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/quick-start-3.1.0.md">快速开始 <span aria-hidden="true">↗</span></a>
-        <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/AI-AND-MCP.md">AI 与 MCP 指南 <span aria-hidden="true">↗</span></a>
-        <div class="legacy-links" aria-label="历史版本">
-          <span>历史版本</span>
-          <a href="https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip">2.0.0 便携版 <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0">2.0.0 说明 <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">0.6.0 旧版 <span aria-hidden="true">↗</span></a>
+  <!-- ===== 下载 ===== -->
+  <section id="download" class="download-sec" aria-labelledby="download-title">
+    <div class="shell">
+      <div class="cta reveal">
+        <div class="cta-pattern" aria-hidden="true"></div>
+        <div class="cta-copy">
+          <p class="cta-kicker"><span class="pulse-dot dark" aria-hidden="true"></span>ClipScribe v<span data-latest-version>3.1.0</span> · Windows x64</p>
+          <h2 id="download-title">开剪。</h2>
+          <p class="cta-sub">解压，双击，开始。未签名预览包，需要 WebView2；FFmpeg 与模型可在应用内一键下载。</p>
+          <div class="cta-actions">
+            <a class="btn btn-dark" data-latest-zip href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip"><span>下载 Windows x64</span><span class="btn-ico" aria-hidden="true">↓</span></a>
+            <a class="btn btn-outline-dark" data-latest-release href="https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0">版本说明</a>
+          </div>
+          <div class="cta-links">
+            <a data-latest-sums href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/quick-start-3.1.0.md">快速开始</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/AI-AND-MCP.md">AI 与 MCP</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip">2.0.0 便携版</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0">2.0.0 说明</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">0.6.0 旧版</a>
+          </div>
+        </div>
+        <div class="cta-visual" aria-hidden="true">
+          <div class="orbit o1"></div>
+          <div class="orbit o2"></div>
+          <div class="app-tile"><img src="./favicon.svg" width="64" height="64" alt=""></div>
+          <span class="orbit-chip oc1">9:16</span>
+          <span class="orbit-chip oc2">MP4</span>
+          <span class="orbit-chip oc3">Rust</span>
         </div>
       </div>
+      <div class="cta-meta">
+        <span>大小 <b data-latest-size>9,130,436 字节（约 8.7 MiB）</b></span>
+        <span class="cta-hash">SHA-256 <code data-latest-hash>108c8cf070bbe5f8ff06c242895b66d5d34790fe9c87435acb78246b80a79394</code></span>
+      </div>
     </div>
-    <details open>
-      <summary>3.1 和 2.0、旧版有什么不同？</summary>
-      <p>3.1「成片版」在 3.0 的文稿剪辑室、剪辑台与 AI 变更单之上，加入高光切片到竖屏成片、多轨成片引擎（B-roll / 画中画 / 音乐 / 转场 / 响度统一 / 降噪）、FFmpeg 与 Whisper 一键下载、内置示例短片，以及 11 个 AI 工具、4 个剪辑 Skills 与 30 条高光评测集。尚未回迁的旧能力（在线链接导入、无损 / 智能导出、时间线缩略图）仍在路线图中；现在就需要这些功能可以继续使用 0.6.0。</p>
-    </details>
-    <details>
-      <summary>AI 会直接改我的工程或偷偷导出吗？</summary>
-      <p>不会。内置 AI 与外部 MCP Agent 都只能调用只读工具和向草稿会话写操作，拿到结构化回执后停在「变更单」面板，必须由你点「应用」才落地；导出、保存、删除工程等命令不对外开放。AI 改动基于工程 revision，过期草稿会被拒绝应用。</p>
-    </details>
-    <details>
-      <summary>依赖怎么准备？模型下载安全吗？</summary>
-      <p>FFmpeg 可在应用内一键下载（校验 zip 魔数、解压并运行 <code>-version</code> 验证后写入设置），也可手动放到 <code>resources\ffmpeg\ffmpeg.exe</code> 或加入 PATH。Whisper 模型支持 tiny / base / small 与国内镜像，但<strong>未做 SHA-256 校验</strong>，依赖来源域名 HTTPS 传输；对来源敏感时请从 whisper.cpp 官方模型仓库手动下载并选择。媒体分析当前不包含人脸区域检测（FFmpeg 构建不含 <code>facedetect</code>，会在 warnings 中说明）。</p>
-    </details>
-    <details>
-      <summary>音视频会上传吗？</summary>
-      <p>不会。本地剪辑、语音转写、素材分析与 FFmpeg 渲染都在你的电脑上完成，可以离线使用。只有你在设置里配置并主动使用内置 AI 时，应用才会把结构化工程视图、文稿文本和你输入的文字发送到你指定的 OpenAI 兼容接口；视频、音频文件本身不会上传。API Key 存在 Windows 凭据库，不写进 <code>settings.json</code>、工程文件或日志。</p>
-    </details>
-    <details>
-      <summary>支持哪些平台？可以商用吗？</summary>
-      <p>本次发布仅提供 Windows x64 便携预览包，macOS 与 Linux 尚未验证。ClipScribe 自有代码使用 MIT 许可；FFmpeg、whisper.cpp 与模型遵循各自许可证，详见 <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/third-party-rust-release.md">第三方组件声明</a>。</p>
-    </details>
   </section>
 </main>
-<footer class="shell foot">
-  <a class="brand" href="./">ClipScribe</a>
-  <span>MIT · 本地 AI 剪辑器 · 素材与密钥留在本机</span>
-  <span class="foot-links"><a href="https://github.com/Qiuizi/ClipScribe">GitHub <span aria-hidden="true">↗</span></a><a href="https://github.com/Qiuizi/ClipScribe/issues">反馈问题 <span aria-hidden="true">↗</span></a></span>
+
+<footer class="foot">
+  <div class="shell foot-inner">
+    <a class="brand" href="./"><img src="./favicon.svg" alt="" width="24" height="24"><span>ClipScribe</span></a>
+    <span class="foot-mid">MIT · 本地 AI 剪辑器 · 素材与密钥留在本机</span>
+    <span class="foot-links"><a href="https://github.com/Qiuizi/ClipScribe">GitHub</a><a href="https://github.com/Qiuizi/ClipScribe/issues">Issues</a></span>
+  </div>
 </footer>
+
 <script>
 (() => {
-  const REPO = 'Qiuizi/ClipScribe';
-  const STATIC_VERSION = '3.1.0';
-  const fmt = (n) => Number(n).toLocaleString('en-US');
-  const each = (sel, fn) => document.querySelectorAll(sel).forEach(fn);
-  (async () => {
-    try {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
-      if (!res.ok) return;
-      const rel = await res.json();
-      if (!rel || rel.draft || !rel.tag_name) return;
-      const version = String(rel.tag_name).replace(/^v/, '');
-      const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      const zip = assets.find((a) => /-Windows-x64\.zip$/i.test(a.name));
-      const sums = assets.find((a) => a.name === 'SHA256SUMS.txt');
-      each('[data-latest-version]', (el) => { el.textContent = version; });
-      if (zip) {
-        each('[data-latest-zip]', (a) => { a.href = zip.browser_download_url; });
-        each('[data-latest-size]', (el) => { el.textContent = `${fmt(zip.size)} 字节（约 ${(zip.size / 1048576).toFixed(1)} MiB）`; });
-      }
-      if (sums) each('[data-latest-sums]', (a) => { a.href = sums.browser_download_url; });
-      if (rel.html_url) each('[data-latest-release]', (a) => { a.href = rel.html_url; });
-      if (version !== STATIC_VERSION) {
-        each('[data-latest-hash]', (el) => { el.textContent = '见 SHA256SUMS.txt'; });
-        if (sums) {
-          try {
-            const sr = await fetch(sums.browser_download_url);
-            if (!sr.ok) return;
-            const match = (await sr.text()).match(/\b[a-fA-F0-9]{64}\b/);
-            if (match) each('[data-latest-hash]', (el) => { el.textContent = match[0].toLowerCase(); });
-          } catch (_) {}
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+  /* ---------- 首屏视差 ---------- */
+  const stage = $('.hero-stage');
+  const win = $('.hero-window');
+  if (stage && win && !reduced && window.matchMedia('(pointer:fine)').matches) {
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - .5;
+      const y = (e.clientY - r.top) / r.height - .5;
+      win.style.setProperty('--ry', (x * 6).toFixed(2) + 'deg');
+      win.style.setProperty('--rx', (-y * 5).toFixed(2) + 'deg');
+    });
+    stage.addEventListener('pointerleave', () => {
+      win.style.removeProperty('--ry');
+      win.style.removeProperty('--rx');
+    });
+  }
+
+  /* ---------- 时间码 ---------- */
+  const tc = $('#hero-tc');
+  if (tc && !reduced) {
+    let frames = 12 * 24 + 8;
+    const pad = (n) => String(n).padStart(2, '0');
+    setInterval(() => {
+      frames = (frames + 1) % (24 * 60 * 60 * 24);
+      const f = frames % 24, s = Math.floor(frames / 24);
+      tc.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f)}`;
+    }, 42);
+  }
+
+  /* ---------- 滚动显现 ---------- */
+  const revealEls = $$('.reveal');
+  if ('IntersectionObserver' in window && !reduced) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) { en.target.classList.add('is-inview'); io.unobserve(en.target); }
+      });
+    }, { threshold: .12, rootMargin: '0px 0px -40px 0px' });
+    revealEls.forEach((el) => io.observe(el));
+  } else {
+    revealEls.forEach((el) => el.classList.add('is-inview'));
+  }
+
+  /* ---------- 计数动画与 Bento 入场 ---------- */
+  const bento = $('.bento');
+  const evalGrid = $('#eval-grid');
+  if (evalGrid) {
+    for (let i = 0; i < 30; i++) {
+      const dot = document.createElement('i');
+      dot.className = 'eval-dot';
+      dot.style.setProperty('--i', i);
+      evalGrid.appendChild(dot);
+    }
+  }
+  const runCounters = () => {
+    $$('[data-count]').forEach((el) => {
+      if (el.dataset.done) return;
+      el.dataset.done = '1';
+      const target = Number(el.dataset.count) || 0;
+      if (reduced) { el.textContent = String(target); return; }
+      const start = performance.now(), dur = 1400;
+      const tick = (now) => {
+        const p = Math.min(1, (now - start) / dur);
+        el.textContent = String(Math.round(target * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  };
+  if (bento) {
+    if ('IntersectionObserver' in window && !reduced) {
+      const bio = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          if (en.isIntersecting) { bento.classList.add('is-live'); runCounters(); bio.disconnect(); }
+        });
+      }, { threshold: .15 });
+      bio.observe(bento);
+    } else {
+      bento.classList.add('is-live');
+      runCounters();
+    }
+  }
+
+  /* ---------- 界面轮播 ---------- */
+  const tour = $('.tour');
+  if (tour) {
+    const tabs = $$('.tour-tab', tour);
+    const shots = $$('.tour-shot', tour);
+    const dots = $$('.tour-dots i', tour);
+    const label = $('[data-tour-label]', tour);
+    const chip = $('[data-tour-chip]', tour);
+    const note = $('[data-tour-note]', tour);
+    const panel = $('#tour-panel');
+    let idx = 0, timer = null;
+    const activate = (next, focus) => {
+      idx = (next + tabs.length) % tabs.length;
+      tabs.forEach((tab, n) => {
+        const on = n === idx;
+        tab.classList.toggle('is-active', on);
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        if (on && !reduced) {
+          const bar = $('.tt-bar i', tab);
+          if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
         }
-      }
-    } catch (_) {}
-  })();
+        if (on && focus) tab.focus({ preventScroll: true });
+      });
+      shots.forEach((s, n) => s.classList.toggle('is-active', n === idx));
+      dots.forEach((d, n) => d.classList.toggle('is-active', n === idx));
+      if (label) label.textContent = tabs[idx].dataset.title || '';
+      if (chip) chip.textContent = tabs[idx].dataset.chip || '';
+      if (note) note.textContent = tabs[idx].dataset.note || '';
+      if (panel) panel.setAttribute('aria-labelledby', tabs[idx].id);
+    };
+    const schedule = () => {
+      clearInterval(timer);
+      if (reduced) return;
+      timer = setInterval(() => activate(idx + 1), 5200);
+    };
+    tabs.forEach((tab, n) => {
+      tab.addEventListener('click', () => { activate(n); schedule(); });
+      tab.addEventListener('keydown', (e) => {
+        if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+          e.preventDefault();
+          activate(idx + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1), true);
+          schedule();
+        }
+      });
+    });
+    tour.addEventListener('mouseenter', () => { clearInterval(timer); tour.classList.add('is-paused'); });
+    tour.addEventListener('mouseleave', () => { tour.classList.remove('is-paused'); activate(idx); schedule(); });
+    tour.addEventListener('focusin', () => { clearInterval(timer); tour.classList.add('is-paused'); });
+    tour.addEventListener('focusout', (e) => { if (!tour.contains(e.relatedTarget)) { tour.classList.remove('is-paused'); schedule(); } });
+    activate(0);
+    schedule();
+  }
+
+  /* ---------- AI 变更单演示 ---------- */
+  const draft = $('#draft-demo');
+  const applyBtn = $('#draft-apply');
+  if (draft && applyBtn) {
+    const state = $('.draft-state', draft);
+    applyBtn.addEventListener('click', () => {
+      const on = !draft.classList.contains('is-applied');
+      draft.classList.toggle('is-applied', on);
+      applyBtn.setAttribute('aria-pressed', String(on));
+      applyBtn.textContent = on ? '撤销 Ctrl+Z' : '应用变更';
+      if (state) state.textContent = on ? '已应用 · 可撤销' : '待确认';
+    });
+  }
+
+  /* ---------- 声音开关 ---------- */
+  const eq = $('#eq');
+  const audioSwitches = $$('.asw');
+  audioSwitches.forEach((sw) => {
+    sw.addEventListener('click', () => {
+      const on = !sw.classList.contains('is-on');
+      sw.classList.toggle('is-on', on);
+      sw.setAttribute('aria-pressed', String(on));
+      if (eq) eq.classList.toggle('is-off', !audioSwitches.some((s) => s.classList.contains('is-on')));
+    });
+  });
+
+  /* ---------- 导航随明暗分区换肤 ---------- */
+  const navWrap = $('.nav-wrap');
+  const lightStart = $('#features');
+  const lightEnd = $('.foot');
+  if (navWrap && lightStart && lightEnd) {
+    const syncNav = () => {
+      const y = window.scrollY + 44;
+      navWrap.classList.toggle('is-light', y >= lightStart.offsetTop && y < lightEnd.offsetTop);
+    };
+    window.addEventListener('scroll', syncNav, { passive: true });
+    window.addEventListener('resize', syncNav);
+    syncNav();
+  }
 })();
 </script>
 </body>

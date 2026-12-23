@@ -15,9 +15,16 @@ for (const required of [
 ]) {
   if (!html.includes(required)) throw new Error('Missing required release link or checksum: ' + required);
 }
-for (const asset of ['v31-script.png','v31-highlights.png','v31-stage.png','v31-ai.png','v31-audio.png','v31-setup.png']) {
+for (const asset of ['v31-script.png','v31-highlights.png','v31-stage.png','v31-ai.png']) {
   const path = new URL('./screenshots/' + asset, import.meta.url);
   if (!fs.existsSync(path)) throw new Error('Missing screenshot asset: ' + asset);
   if (!html.includes('./screenshots/' + asset)) throw new Error('Screenshot not referenced: ' + asset);
 }
-console.log('ClipScribe 3.1 landing page sections, downloads, checksum and screenshots are present.');
+// Every local asset referenced by the landing page must exist next to it.
+for (const m of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) {
+  const rel = decodeURIComponent(m[1].split('#')[0].split('?')[0]);
+  if (rel === '' ) continue;
+  const path = new URL('./' + rel, import.meta.url);
+  if (!fs.existsSync(path)) throw new Error('Missing local asset referenced by index.html: ' + rel);
+}
+console.log('ClipScribe 3.1 landing page sections, downloads, checksum and assets are present.');
