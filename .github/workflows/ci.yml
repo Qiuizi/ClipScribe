@@ -44,33 +44,20 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force resources/ffmpeg | Out-Null
-          function Find-RealFFmpeg {
-            Get-ChildItem 'C:\ProgramData\chocolatey' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -notmatch '(?i)\\chocolatey\\bin\\' } |
-              Sort-Object Length -Descending |
-              Select-Object -First 1
-          }
-          $source = $null
-          $existing = Get-Command ffmpeg -ErrorAction SilentlyContinue
-          if ($existing -and $existing.Source -and $existing.Source -notmatch '(?i)\\chocolatey\\bin\\') {
-            $source = $existing.Source
-          }
-          if (-not $source) {
-            $real = Find-RealFFmpeg
-            if ($real) { $source = $real.FullName }
-          }
-          if (-not $source) {
-            choco install ffmpeg -y --no-progress
-            $real = Find-RealFFmpeg
-            if (-not $real) { throw 'FFmpeg install failed' }
-            $source = $real.FullName
-          }
-          Copy-Item -LiteralPath $source -Destination resources/ffmpeg/ffmpeg.exe -Force
+          # Pin the FFmpeg 6.0 line used for local release verification; newer FFmpeg
+          # builds change legacy HEVC smart-cut behavior and fail the regression suite.
+          $ffmpegVersion = '6.0'
+          choco install ffmpeg --version=$ffmpegVersion --allow-downgrade -y --no-progress
+          $real = Get-ChildItem 'C:\ProgramData\chocolatey\lib\ffmpeg' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
+            Sort-Object Length -Descending |
+            Select-Object -First 1
+          if (-not $real) { throw 'FFmpeg install failed' }
+          Copy-Item -LiteralPath $real.FullName -Destination resources/ffmpeg/ffmpeg.exe -Force
           $versionLine = & resources/ffmpeg/ffmpeg.exe -version 2>&1 | Select-Object -First 1
-          if ($LASTEXITCODE -ne 0 -or -not ("$versionLine" -match 'ffmpeg version')) {
-            throw "FFmpeg executable check failed: $versionLine"
+          if ($LASTEXITCODE -ne 0 -or -not ("$versionLine" -match 'ffmpeg version 6\.0')) {
+            throw "FFmpeg executable check failed (expected 6.0): $versionLine"
           }
-          Write-Output "Using $source"
+          Write-Output "Using $($real.FullName)"
           Write-Output $versionLine
 
       - name: Frontend typecheck
