@@ -19,12 +19,14 @@ test('3.1.0 release metadata points to the Rust workspace and MCP sidecar',()=>{
  assert.ok(!specs.app.security.csp.includes('connect-src *'));
  assert.deepEqual(specs.app.security.assetProtocol.scope,[]);
 });
-test('the site and project documentation agree on the release and preserve the Electron download',()=>{
+test('the site and project documentation agree on the release and preserve legacy downloads',()=>{
  for(const file of ['README.md','site/index.html']){
   const text=read(file);
-  assert.ok(text.includes(zip),file);
+  assert.ok(text.includes('ClipScribe-3.1.0-Windows-x64.zip'),file);
+  assert.ok(text.includes('https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0'),file);
+  assert.ok(text.includes('ClipScribe-2.0.0-Windows-x64.zip'),file);
   assert.ok(text.includes('/releases/tag/v0.6.0'),file);
-  assert.ok(text.includes(release)||text.includes('/releases/download/v2.0.0/'),file);
+  assert.ok(text.includes(release)||text.includes('/releases/download/v2.0.0/')||text.includes('https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0'),file);
  }
 });
 test('README points to the 3.1.0 release and keeps legacy downloads',()=>{

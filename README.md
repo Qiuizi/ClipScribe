@@ -1,18 +1,27 @@
 # ClipScribe 3.1
 
+[![CI](https://github.com/Qiuizi/ClipScribe/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Qiuizi/ClipScribe/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Qiuizi/ClipScribe?label=release)](https://github.com/Qiuizi/ClipScribe/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-f4ab50)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-1e2019)](#下载与校验)
+
 **让剪辑回到文字与故事。一个 AI 可以动手、但每一步都由你确认的本地剪辑器。**
 
 ClipScribe 把「逐句改文稿」「多轨成片」与「高光切片」放进同一个工程：说一句“把开场剪紧一点”，AI 起草一张**变更单**，你看到删了哪几秒、成片会短多少，点「应用」才真正落地；也可以从长视频里一键挑出高光片段，自动清理停顿/口癖/重录并生成竖屏成片。每一次应用都是可撤销的一步历史。
 
 底层是纯 Rust 工作区（领域模型、命令总线、渲染引擎、AI Agent、MCP 桥），外壳是 Tauri 2 + React 19。没有云端账号，素材、工程与密钥都留在本机。
 
-> **当前代码版本：ClipScribe 3.1.0**（Windows x64 预览构建，未签名）。已完成 3.0 的 Rust 核心、03 文稿剪辑室 + 01 剪辑台、内置 BYOK Agent 与 MCP 桥，并在 3.1 加入**高光切片到竖屏成片工作流、多轨成片引擎（B-roll / 画中画 / 音乐 / ducking / 转场 / -14 LUFS / 降噪）、FFmpeg & Whisper 一键下载与内置示例短片、Agent 2.0（只读素材理解、4 个剪辑 Skills、30 条固定评测集）**。旧版链接导入、无损/智能导出等仍在后续计划，见 [路线图](ROADMAP.md)。
+> **下载 ClipScribe 3.1.0（Windows x64，未签名预览包）**
 >
-> **3.1.0 发布下载**：[Windows x64 便携包](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt) · [版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0) · [快速开始](docs/quick-start-3.1.0.md)。更新详情见 [docs/release-notes-3.1.0.md](docs/release-notes-3.1.0.md)；3.0 与 2.0 便携版仍可下载，见文末「历史版本」。
+> [便携包 ZIP](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt) · [版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0) · [快速开始](docs/quick-start-3.1.0.md) · [更新说明](docs/release-notes-3.1.0.md) · [官网](https://clipscribe-khaki.vercel.app/)
+>
+> 大小 `9,130,436` 字节（约 8.7 MiB） · SHA-256 `108c8cf070bbe5f8ff06c242895b66d5d34790fe9c87435acb78246b80a79394` · [校验方法](#下载与校验)
+
+3.1 在 3.0 的 Rust 核心、03 文稿剪辑室 + 01 剪辑台、内置 BYOK Agent 与 MCP 桥之上，加入**高光切片到竖屏成片工作流、多轨成片引擎（B-roll / 画中画 / 音乐 / ducking / 转场 / -14 LUFS / 降噪）、FFmpeg & Whisper 一键下载与内置示例短片、Agent 2.0（只读素材理解、4 个剪辑 Skills、30 条固定评测集）**。旧版链接导入、无损/智能导出等仍在后续计划，见 [路线图](ROADMAP.md)。
 
 ![文稿剪辑室：逐句修改，AI 批注内联在文稿中](docs/design/screenshots/v3-ui/02-script-pending.png)
 
-![剪辑台：素材库、源/节目双监视器、多轨时间线与 AI 副驾](docs/design/screenshots/v3-ui/03-stage.png)
+![剪辑台：B-roll、画中画、音乐多轨与 AI Skills](docs/design/screenshots/v3-ui/15-stage-multitrack.png)
 
 ## 3.1 能做什么
 
@@ -29,21 +38,17 @@ ClipScribe 把「逐句改文稿」「多轨成片」与「高光切片」放进
 - **旧功能保留**：2.0 的 v1 工程可打开并自动迁移（首次保存留 `.v1.bak`）；旧的 Tauri 命令保持原名与返回结构，旧界面代码留在仓库中可对照。
 
 <p>
-  <img src="docs/design/screenshots/v3-ui/10-setup-downloading.png" width="49%" alt="一键下载 FFmpeg / Whisper 模型的进度状态">
   <img src="docs/design/screenshots/v3-ui/13-highlights-modal.png" width="49%" alt="高光切片：候选、画幅与自动清理选项">
+  <img src="docs/design/screenshots/v3-ui/16-inspector-audio.png" width="49%" alt="声音检查器：降噪、响度统一与音乐闪避">
 </p>
 <p>
-  <img src="docs/design/screenshots/v3-ui/15-stage-multitrack.png" width="49%" alt="剪辑台：B-roll、画中画、音乐多轨">
-  <img src="docs/design/screenshots/v3-ui/16-inspector-audio.png" width="49%" alt="声音检查器：降噪、响度统一与音乐闪避">
+  <img src="docs/design/screenshots/v3-ui/17-ai-skills.png" width="49%" alt="AI 搭档：4 个剪辑 Skills">
+  <img src="docs/design/screenshots/v3-ui/10-setup-downloading.png" width="49%" alt="开剪前准备：一键下载 FFmpeg 与 Whisper 模型">
 </p>
 
 <p>
-  <img src="docs/design/screenshots/v3-ui/01-script.png" width="49%" alt="文稿剪辑室首屏">
   <img src="docs/design/screenshots/v3-ui/04-settings-ai.png" width="49%" alt="设置：内置 AI（BYOK）">
-</p>
-<p>
   <img src="docs/design/screenshots/v3-ui/05-settings-mcp.png" width="49%" alt="设置：外部 Agent（MCP）">
-  <img src="docs/design/screenshots/v3-ui/06-export.png" width="49%" alt="导出成片与文稿">
 </p>
 
 > 截图来自浏览器演示后端（与桌面端共用同一套界面与命令契约）；仓库还有五套概念稿见 [`docs/design/ClipScribe-3.0-UI概念板.html`](docs/design/ClipScribe-3.0-UI概念板.html)，最终采用「03 文稿剪辑室主壳 + 01 剪辑台精剪」。全部 3.1 截图见 [`docs/design/screenshots/v3-ui/`](docs/design/screenshots/v3-ui/)。
@@ -78,6 +83,21 @@ clipscribe-app (AppService：项目注册表、历史、编辑会话、任务队
 另外仓库根目录的 [`evals/highlights-30.json`](evals/highlights-30.json) 是高光切片固定评测集（30 条），由 `clipscribe-app` 测试直接读取并输出聚合指标。
 
 更细的边界与决策见 [`docs/design/adr/`](docs/design/adr/)，完整设计见 [`docs/design/ClipScribe-3.0-AI剪辑器初版方案.md`](docs/design/ClipScribe-3.0-AI剪辑器初版方案.md) 与 [`docs/design/ClipScribe-3.0-P0详细设计与任务拆分.md`](docs/design/ClipScribe-3.0-P0详细设计与任务拆分.md)。
+
+## 下载与校验
+
+当前版本 **3.1.0** 为 Windows x64 便携预览包（未签名，需要 Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime；FFmpeg 与 Whisper 模型不随包提供，可在应用内「开剪前准备」一键下载）。
+
+| 文件 | 平台 | 大小 | SHA-256 |
+|---|---|---|---|
+| [ClipScribe-3.1.0-Windows-x64.zip](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip) | Windows x64 便携版（未签名） | 9,130,436 字节（约 8.7 MiB） | `108c8cf070bbe5f8ff06c242895b66d5d34790fe9c87435acb78246b80a79394` |
+| [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt) | 校验和文件 | 100 字节 | - |
+
+```powershell
+Get-FileHash .\ClipScribe-3.1.0-Windows-x64.zip -Algorithm SHA256
+```
+
+发布包 SHA-256、`SHA256SUMS.txt` 与公开下载链接已交叉核对一致；下载后校验值与上表不一致时请勿运行。安装：解压 ZIP → 双击 `Open-ClipScribe.cmd` → 按[快速开始](docs/quick-start-3.1.0.md)完成 FFmpeg / 模型准备，或点「先看示例成片」零素材体验。未签名包可能触发 Windows SmartScreen 提示；官网与宣传页源码在 [`site/`](site/)。
 
 ## 开发与运行
 
@@ -130,8 +150,9 @@ CI 配置见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。本地浏�
 
 | 文档 | 内容 |
 |---|---|
-| [初版方案](docs/design/ClipScribe-3.0-AI剪辑器初版方案.md) | 调研、产品定位、领域模型、命令系统、AI/MCP 与五套 UI 设计 |
+| [快速开始 3.1.0](docs/quick-start-3.1.0.md) | 便携包运行、一键下载依赖、示例成片与首次剪辑步骤 |
 | [3.1.0 更新说明](docs/release-notes-3.1.0.md) | 高光切片、多轨成片、一键下载、Agent 2.0、评测集与升级须知 |
+| [初版方案](docs/design/ClipScribe-3.0-AI剪辑器初版方案.md) | 调研、产品定位、领域模型、命令系统、AI/MCP 与五套 UI 设计 |
 | [3.0.0 发布说明](docs/release-notes-3.0.0.md) | 3.0.0 更新内容、升级须知与下载校验 |
 | [P0 详细设计与任务拆分](docs/design/ClipScribe-3.0-P0详细设计与任务拆分.md) | 每个 crate、命令、数据不变量、验收清单与落地记录 |
 | [ADR-001..004](docs/design/adr/) | tick 时间基准、crate 边界、ts-rs 绑定、v2 工程 schema |

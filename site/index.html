@@ -3,87 +3,267 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="ClipScribe 是 Windows 本地音视频编辑器。裁剪、离线语音转文字、校对字幕，导出你需要的片段与文稿。">
+  <title>ClipScribe 3.1 · 让剪辑回到文字与故事</title>
+  <meta name="description" content="ClipScribe 3.1 是一个本地优先的 AI 剪辑器：逐句改文稿、一键切出高光竖屏成片、叠 B-roll 与画中画、统一响度。纯 Rust 引擎 + Tauri 2，AI 只起草变更单，每一步由你确认。Windows x64。">
   <meta name="theme-color" content="#f7f5ed">
   <link rel="canonical" href="https://clipscribe-khaki.vercel.app/">
+  <meta property="og:type" content="website">
   <meta property="og:url" content="https://clipscribe-khaki.vercel.app/">
-  <meta property="og:title" content="ClipScribe 2.0 · 把声音变成可编辑的文字">
-  <meta property="og:description" content="在本机剪片、转写并导出。Windows x64。">
+  <meta property="og:title" content="ClipScribe 3.1 · 让剪辑回到文字与故事">
+  <meta property="og:description" content="高光切片、竖屏成片、多轨精剪与只起草不越权的 AI 搭档。纯 Rust 引擎，素材与密钥留在本机。">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
-  <title>ClipScribe 2.0 · 把声音变成可编辑的文字</title>
 </head>
 <body>
 <a href="#main" class="skip-link">跳到主要内容</a>
 <header class="mast">
   <nav class="shell nav" aria-label="主导航">
     <a class="brand" href="./" aria-label="ClipScribe 首页"><img src="./favicon.svg" alt="" width="28" height="28"><span>ClipScribe</span></a>
-    <div class="navlinks"><a href="#workflow">工作流</a><a href="#download">下载</a><a href="https://github.com/Qiuizi/ClipScribe" class="repo">GitHub <span aria-hidden="true">↗</span></a></div>
+    <div class="navlinks">
+      <a href="#features">新东西</a>
+      <a href="#screens">界面</a>
+      <a href="#workflow">工作流</a>
+      <a href="#download">下载</a>
+      <a href="https://github.com/Qiuizi/ClipScribe" class="repo">GitHub <span aria-hidden="true">↗</span></a>
+    </div>
   </nav>
 </header>
 <main id="main">
   <section class="shell hero" aria-labelledby="hero-title">
     <div class="intro">
-      <div class="chip"><b>02</b><span>Windows 桌面版</span></div>
-      <h1 id="hero-title">把声音变成<br>可编辑的文字。</h1>
-      <p>打开一段音视频，留下想要的片段。语音转成字幕后，可以逐句校对、跟着播放定位，再导出文稿或成片。</p>
+      <div class="chip"><b>3.1</b><span>本地 AI 剪辑器 · Windows x64</span></div>
+      <h1 id="hero-title">让剪辑回到<br><em>文字与故事。</em></h1>
+      <p class="lede">逐句改文稿、从长视频切出高光竖屏成片、叠 B-roll 与画中画、统一响度。AI 起草变更单，你确认之后才落地——每一步都可撤销。</p>
       <div class="actions">
-        <a class="button primary" href="#download">获取 Windows 版 <span aria-hidden="true">↓</span></a>
-        <a class="button secondary" href="#workflow">看工作流 <span aria-hidden="true">↘</span></a>
+        <a class="button primary" href="#download">下载 Windows 版 <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" href="#screens">看界面 <span aria-hidden="true">↘</span></a>
       </div>
-      <p class="baseline">Windows x64，免安装。语音模型单独准备。</p>
+      <p class="baseline">纯 Rust 引擎 · Tauri 2 · 本地优先 · 当前 v<span data-latest-version>3.1.0</span> · MIT</p>
+      <ul class="proof" aria-label="ClipScribe 3.1 关键数字">
+        <li><strong>3</strong><span>长视频 → 竖屏成片</span></li>
+        <li><strong>11</strong><span>AI 只读/草稿工具</span></li>
+        <li><strong>30</strong><span>高光固定评测集</span></li>
+      </ul>
     </div>
     <figure class="hero-visual">
-      <div class="artifact">
-        <div class="artifact-head"><span class="artifact-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="artifact-label">录音 → 字幕</span><span class="artifact-file">SRT</span></div>
-        <div class="signal" aria-hidden="true">
-          <svg viewBox="0 0 576 116" preserveAspectRatio="none">
-            <path class="signal-grid" d="M0 29H576M0 58H576M0 87H576M48 0V116m48-116v116m48-116v116m48-116v116m48-116v116m48-116v116m48-116v116m48-116v116m48-116v116m48-116v116m48-116v116"/>
-            <path class="signal-mid" d="M6 58H570"/>
-            <path class="signal-wave" d="M12 53v10m11-8v6m11-12v18m11-24v30m11-17v4m11-28v52m11-32v12m11-24v36m11-45v54m11-33v12m11-27v42m11-23v4m11-8v12m11-25v38m11-24v10m11-33v56m11-63v70m11-44v18m11-21v24m11-17v10m11-41v72m11-42v12m11-25v38m11-28v18m11-41v64m11-37v10m11-13v16m11-19v22m11-39v56m11-32v8m11-22v36m11-43v50m11-28v6m11-21v36m11-23v10m11-39v68m11-47v26m11-18v10m11-23v36m11-24v12m11-23v34m11-25v16m11-14v12m11-27v42m11-29v16m11-25v34m11-21v8m11-12v16m11-9v2m11-7v12m11-9v6"/>
-            <path class="signal-cursor" d="M284 1V116"/>
-          </svg>
+      <div class="window">
+        <div class="window-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="window-title">ClipScribe 3.1 · 文稿剪辑室</span>
+          <span class="window-tag">本地运行</span>
         </div>
-        <div class="cue-rows">
-          <div class="cue"><time>00:01.200</time><span>先把录音放进来。</span></div>
-          <div class="cue cue-active"><time>00:03.540</time><span>留下这一段，转成字幕。</span></div>
-          <div class="cue"><time>00:06.820</time><span>校对以后，导出文稿。</span></div>
-        </div>
-        <div class="artifact-foot"><span>本地处理</span><span>TXT / SRT / Markdown</span></div>
+        <a class="shot" href="./screenshots/v31-script.png" aria-label="查看 ClipScribe 3.1 文稿剪辑室原尺寸截图">
+          <img src="./screenshots/v31-script.png" width="1000" height="625" alt="ClipScribe 3.1 文稿剪辑室：逐句字幕与内联 AI 批注，时长从 1:20 变为 1:15">
+        </a>
       </div>
-      <figcaption>转写流程示意 · 使用示例文本</figcaption>
+      <figcaption><span class="live-dot" aria-hidden="true"></span>真实界面截图 · 浏览器演示后端，使用合成演示素材</figcaption>
     </figure>
   </section>
-  <section id="workflow" class="workflow">
-    <div class="shell workflow-inner">
-      <div class="section-intro"><h2>从原片到成稿。</h2></div>
-      <ol class="stages">
-        <li><span class="stage-no">01</span><h3>留下要用的片段</h3><p>导入本地音视频，在时间轴标记入点、出点，剪掉不需要的部分。</p></li>
-        <li><span class="stage-no">02</span><h3>边听边校对</h3><p>用本地 Whisper 模型转写，或导入已有的 SRT。字幕能跟随播放，也可以逐句编辑。</p></li>
-        <li><span class="stage-no">03</span><h3>保存成片或文稿</h3><p>导出 MP4、音频，或保存 TXT、SRT、Markdown。搜字幕不会限制「原片全文」的导出范围。</p></li>
-      </ol>
-      <figure class="evidence">
-        <div class="evidence-copy"><h3>文稿跟得上剪辑。</h3><p>保留原片全文，或只导出留在时间轴上的片段。</p></div>
-        <a href="./2.0.0-workbench.webp" aria-label="查看 ClipScribe 2.0 原尺寸截图"><img src="./2.0.0-workbench.webp" width="1280" height="780" loading="lazy" alt="ClipScribe 2.0 实机：左侧为转写字幕，底部为时间轴，右侧已选择 TXT 文稿导出"></a>
-        <figcaption>ClipScribe 2.0 实机截图，使用合成演示素材</figcaption>
-      </figure>
-    </div>
-  </section>
-  <section id="download" class="shell download-section" aria-labelledby="download-title">
-    <div class="download-card">
-      <div><p class="kicker">2.0.0 下载</p><h2 id="download-title">在 Windows 上打开。</h2><p>解压到独立目录，双击 <code>Open-ClipScribe.cmd</code>。需要 WebView2 和 FFmpeg；语音转写另需本地 whisper.cpp GGML 模型，可在字幕页选择 <code>.bin</code> 文件。</p></div>
-      <div class="download-links">
-        <a class="button primary" href="https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip">下载 Windows x64 <span aria-hidden="true">↓</span></a>
-        <a href="https://github.com/Qiuizi/ClipScribe/blob/v2.0.0/README.md#首次使用">首次使用说明 <span aria-hidden="true">↗</span></a>
-        <a href="https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Trailer.mp4">看 27 秒演示 <span aria-hidden="true">↗</span></a>
-        <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0">版本说明 <span aria-hidden="true">↗</span></a>
-        <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">0.6.0 旧版 <span aria-hidden="true">↗</span></a>
+
+  <section id="features" class="features" aria-labelledby="features-title">
+    <div class="shell">
+      <div class="section-head">
+        <div>
+          <p class="kicker">3.1 · 成片版</p>
+          <h2 id="features-title">长视频进来，<br>成片出去。</h2>
+        </div>
+        <p class="section-lede">3.0 把剪辑搬回文稿与 Rust 核心；3.1 补齐“从素材到成片”的最后一段路：高光切片、多轨渲染、一键准备依赖，以及能先读懂素材再动手的 AI 搭档。</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature feature-lead">
+          <span class="feature-no">01</span>
+          <h3>高光切片 → 竖屏成片</h3>
+          <p>Rust 从字幕或转写里挑出 12–60 秒高光候选：评分、标题、封面、开头钩子与理由。选定后生成<strong>独立的子工程</strong>，父工程保持不变——自动清掉首尾长静音、句中停顿、纯口癖句与重录句，按 9:16 / 1:1 / 16:9 / 原画幅重排字幕，还能把长句拆成每屏 ≤12 字的短语字幕。</p>
+          <ul class="tags" aria-label="高光切片特性"><li>9:16 / 1:1 / 16:9</li><li>自动清理 ≤45%</li><li>短语字幕 ≤12 字</li></ul>
+        </article>
+        <article class="feature">
+          <span class="feature-no">02</span>
+          <h3>多轨成片引擎</h3>
+          <p>剪辑台一键加 B-roll、画中画与音乐；支持图片素材、Cover / Contain 叠层、黑场 / 闪白转场、音乐淡入淡出与侧链 ducking、人声降噪，以及 <strong>-14 LUFS</strong> 响度统一。全部走真实 FFmpeg <code>filter_complex</code>，带集成测试。</p>
+          <ul class="tags" aria-label="多轨成片特性"><li>B-roll</li><li>画中画</li><li>ducking</li><li>-14 LUFS</li></ul>
+        </article>
+        <article class="feature">
+          <span class="feature-no">03</span>
+          <h3>一键准备与示例短片</h3>
+          <p>开剪前准备里直接下载 FFmpeg 与 Whisper 模型（tiny / base / small，可选国内镜像），带进度、取消与自动写入设置；也能一键生成 18 秒示例短片（4 段转场 + 7 句字幕），不配置素材就能走完整流程。</p>
+          <ul class="tags" aria-label="开剪前准备特性"><li>FFmpeg 下载</li><li>Whisper 模型</li><li>零素材示例</li></ul>
+        </article>
+        <article class="feature">
+          <span class="feature-no">04</span>
+          <h3>Agent 2.0、Skills 与评测集</h3>
+          <p>内置 AI 扩到 <strong>11 个工具</strong>：可只读分析素材的镜头切点、静音段与响度，生成高光候选，并读取 4 个剪辑 Skills（口播精剪 / 访谈高光 / 教程切片 / 旅行 Vlog）。MCP 白名单扩到 12 条只读 / 草稿命令；30 条高光评测集当前六项指标全部 100%。</p>
+          <ul class="tags" aria-label="Agent 特性"><li>11 工具</li><li>4 Skills</li><li>MCP 12 白名单</li><li>30 条评测</li></ul>
+        </article>
       </div>
     </div>
-    <details><summary>2.0 和旧版有什么不同？</summary><p>2.0 改用 Rust 和 Tauri，专注本地剪辑与离线转写。尚未迁移旧版的在线导入、云端 AI、时间轴缩略图与智能无损导出。FFmpeg 和语音模型不随压缩包提供；如需旧版功能，可以保留 0.6.0。</p></details>
-    <details><summary>音视频会上传吗？</summary><p>2.0 的本地剪辑、语音转写和文稿导出都在电脑上完成。将模型下载到电脑后，可以离线使用。</p></details>
+  </section>
+
+  <section id="screens" class="screens" aria-labelledby="screens-title">
+    <div class="shell">
+      <div class="section-head split">
+        <div>
+          <p class="kicker">界面 · 两套工作区，同一份工程</p>
+          <h2 id="screens-title">改字，还是切轨，<br>随你。</h2>
+        </div>
+        <p class="section-lede">03 文稿剪辑室负责“改内容”，01 剪辑台负责“调画面和声音”。它们共享同一套 Rust 命令与领域模型，不是两个拼起来的工具。</p>
+      </div>
+      <div class="screen-grid">
+        <figure class="screen-card screen-wide">
+          <a href="./screenshots/v31-highlights.png" aria-label="查看高光切片原尺寸截图"><img src="./screenshots/v31-highlights.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 高光切片模态框：候选卡片、分数、画幅选项、自动清理与短语字幕开关"></a>
+          <figcaption><span class="cap-no">01</span><div><h3>高光切片</h3><p>候选、分数、画幅与清理选项一屏完成；生成后进入独立子工程，文稿顶部显示来源与清理计数。</p></div></figcaption>
+        </figure>
+        <figure class="screen-card screen-half">
+          <a href="./screenshots/v31-stage.png" aria-label="查看多轨剪辑台原尺寸截图"><img src="./screenshots/v31-stage.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 剪辑台：B-roll、画中画与音乐多轨时间线，右侧为 AI 剪辑搭档"></a>
+          <figcaption><span class="cap-no">02</span><div><h3>多轨剪辑台</h3><p>工具栏一键加 B-roll、画中画与音乐；轨道显示 V1/V2、画中画徽标与对白 / 音乐分轨。</p></div></figcaption>
+        </figure>
+        <figure class="screen-card screen-half">
+          <a href="./screenshots/v31-ai.png" aria-label="查看 AI 搭档与 Skills 原尺寸截图"><img src="./screenshots/v31-ai.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 AI 搭档面板：4 个剪辑 Skills 胶囊按钮与口播精剪选中状态"></a>
+          <figcaption><span class="cap-no">03</span><div><h3>只起草的 AI 搭档</h3><p>选一个剪辑 Skill 再聊；AI 只能写变更单，应用前你会看到增删统计、时长变化与警告。</p></div></figcaption>
+        </figure>
+        <figure class="screen-card">
+          <a href="./screenshots/v31-audio.png" aria-label="查看声音检查器原尺寸截图"><img src="./screenshots/v31-audio.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 声音检查器：人声降噪、响度统一 -14 LUFS、音乐自动闪避与片段淡入淡出"></a>
+          <figcaption><span class="cap-no">04</span><div><h3>声音检查器</h3><p>人声降噪、响度统一与音乐自动闪避三个开关；片段音量、淡入淡出与转场都在同一处调。</p></div></figcaption>
+        </figure>
+        <figure class="screen-card">
+          <a href="./screenshots/v31-setup.png" aria-label="查看开剪前准备原尺寸截图"><img src="./screenshots/v31-setup.png" width="1440" height="960" loading="lazy" alt="ClipScribe 3.1 开剪前准备：FFmpeg 与 Whisper 模型一键下载进度条与取消按钮"></a>
+          <figcaption><span class="cap-no">05</span><div><h3>开剪前准备</h3><p>缺 FFmpeg 或 Whisper 模型时直接一键下载；也可手动选文件，或先看示例成片。</p></div></figcaption>
+        </figure>
+        <figure class="screen-card">
+          <a href="./screenshots/v31-script.png" aria-label="查看文稿剪辑室原尺寸截图"><img src="./screenshots/v31-script.png" width="1000" height="625" loading="lazy" alt="ClipScribe 3.1 文稿剪辑室：逐句字幕与 AI 内联批注"></a>
+          <figcaption><span class="cap-no">06</span><div><h3>文稿剪辑室</h3><p>逐句改字、删句或剪口播；AI 批注直接出现在对应句子下方，点应用才改工程。</p></div></figcaption>
+        </figure>
+      </div>
+      <p class="shot-note">截图来自浏览器演示后端（与桌面端共用同一套界面与命令契约），使用合成演示素材；全部 3.1 截图见 <a href="https://github.com/Qiuizi/ClipScribe/tree/v3.1.0/docs/design/screenshots/v3-ui">仓库归档</a>。</p>
+    </div>
+  </section>
+
+  <section id="workflow" class="workflow" aria-labelledby="workflow-title">
+    <div class="shell workflow-inner">
+      <div class="section-head">
+        <div>
+          <p class="kicker">工作流 · 从素材到成片</p>
+          <h2 id="workflow-title">四步，不离开本机。</h2>
+        </div>
+        <p class="section-lede">素材、工程与密钥留在你的电脑上。转写、分析、渲染都在本地完成；只有你主动配置内置 AI 时，才会把结构化工程视图与输入文字发给你指定的模型接口。</p>
+      </div>
+      <ol class="stages">
+        <li><span class="stage-no">01</span><h3>导入，或打开示例</h3><p>导入本地视频、音频、图片；没有素材就点「先看示例成片」。旧版 v1 工程自动迁移，首次保存留下 <code>.v1.bak</code>。</p></li>
+        <li><span class="stage-no">02</span><h3>在文稿里粗剪</h3><p>逐句改字、剪掉一句或一键剪口播，时间线与字幕自动前移。AI 起草变更单，确认后应用，<code>Ctrl+Z</code> 可撤销。</p></li>
+        <li><span class="stage-no">03</span><h3>高光与多轨精修</h3><p>从长视频挑高光生成竖屏子工程；剪辑台加 B-roll、画中画、音乐，配转场、降噪、音乐闪避与响度统一。</p></li>
+        <li><span class="stage-no">04</span><h3>导出成片与文稿</h3><p>导出 MP4 / M4A / MP3 / WAV，也导出 SRT / Markdown / 纯文本 / AI Markdown 文稿；支持画幅、模糊背景与字幕样式。</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="why" class="why" aria-labelledby="why-title">
+    <div class="shell">
+      <div class="section-head split">
+        <div>
+          <p class="kicker">为什么不是“套壳剪辑器”</p>
+          <h2 id="why-title">AI 起草，<br>你说了算。</h2>
+        </div>
+        <p class="section-lede">我们不把“一句话生成一条无法修改的视频”当目标，而是让 AI 与你在同一条真实时间线上工作：可检查、可拒绝、可一次撤销。</p>
+      </div>
+      <div class="pillars">
+        <article><span class="pillar-no">A</span><h3>草稿 → 回执 → 应用</h3><p>AI 与外部 MCP 只能往 <code>EditSession</code> 写草稿，拿到的是结构化回执：增删了什么、时长从多少到多少、有哪些警告。期间你手动改过工程，旧草稿会被标为过期并拒绝应用。</p></article>
+        <article><span class="pillar-no">B</span><h3>一份领域模型，两套界面</h3><p>文稿、时间线、字幕都建立在 <code>ProjectV2</code> 上。删一句话不是改字幕，而是一次可撤销的 <code>timeline.remove_source_ranges</code> 提交，文稿、时间线与字幕一起重映射。</p></article>
+        <article><span class="pillar-no">C</span><h3>纯 Rust 核心</h3><p>8 个 crate 分层，<code>AppService</code> 不依赖 Tauri；多轨渲染直接构建 FFmpeg <code>filter_complex</code>，有真实 FFmpeg 集成测试；前端类型由 Rust 生成，CI 拦住契约漂移。</p></article>
+        <article><span class="pillar-no">D</span><h3>可回归的“剪得好不好”</h3><p>固定的 30 条高光评测集覆盖停顿、口癖、重录、数字钩子与时长边界。每次测试都输出候选有效性、时长合法性、标题覆盖、字幕顺序、清理命中率与父工程未修改率。</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" class="shell download-section" aria-labelledby="download-title">
+    <div class="download-card">
+      <div>
+        <p class="kicker">v<span data-latest-version>3.1.0</span> 下载</p>
+        <h2 id="download-title">在 Windows 上开剪。</h2>
+        <p>解压到独立目录，双击 <code>Open-ClipScribe.cmd</code>。需要 Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime；FFmpeg 与 whisper.cpp 模型不随包提供，可在首页「开剪前准备」一键下载，或先点「先看示例成片」零素材体验。</p>
+        <dl class="release-meta">
+          <div><dt>大小</dt><dd data-latest-size>9,130,436 字节（约 8.7 MiB）</dd></div>
+          <div><dt>SHA-256</dt><dd><code class="hash" data-latest-hash>108c8cf070bbe5f8ff06c242895b66d5d34790fe9c87435acb78246b80a79394</code></dd></div>
+        </dl>
+        <p class="fineprint">未签名预览包，Windows SmartScreen 可能提示未知发布者；请用 SHA256SUMS.txt 核对哈希后再运行。</p>
+      </div>
+      <div class="download-links">
+        <a class="button primary" data-latest-zip href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip">下载 Windows x64 <span aria-hidden="true">↓</span></a>
+        <a data-latest-sums href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt">SHA256SUMS.txt <span aria-hidden="true">↗</span></a>
+        <a data-latest-release href="https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0">版本说明 <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/quick-start-3.1.0.md">快速开始 <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/AI-AND-MCP.md">AI 与 MCP 指南 <span aria-hidden="true">↗</span></a>
+        <div class="legacy-links" aria-label="历史版本">
+          <span>历史版本</span>
+          <a href="https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip">2.0.0 便携版 <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0">2.0.0 说明 <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">0.6.0 旧版 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </div>
+    <details open>
+      <summary>3.1 和 2.0、旧版有什么不同？</summary>
+      <p>3.1「成片版」在 3.0 的文稿剪辑室、剪辑台与 AI 变更单之上，加入高光切片到竖屏成片、多轨成片引擎（B-roll / 画中画 / 音乐 / 转场 / 响度统一 / 降噪）、FFmpeg 与 Whisper 一键下载、内置示例短片，以及 11 个 AI 工具、4 个剪辑 Skills 与 30 条高光评测集。尚未回迁的旧能力（在线链接导入、无损 / 智能导出、时间线缩略图）仍在路线图中；现在就需要这些功能可以继续使用 0.6.0。</p>
+    </details>
+    <details>
+      <summary>AI 会直接改我的工程或偷偷导出吗？</summary>
+      <p>不会。内置 AI 与外部 MCP Agent 都只能调用只读工具和向草稿会话写操作，拿到结构化回执后停在「变更单」面板，必须由你点「应用」才落地；导出、保存、删除工程等命令不对外开放。AI 改动基于工程 revision，过期草稿会被拒绝应用。</p>
+    </details>
+    <details>
+      <summary>依赖怎么准备？模型下载安全吗？</summary>
+      <p>FFmpeg 可在应用内一键下载（校验 zip 魔数、解压并运行 <code>-version</code> 验证后写入设置），也可手动放到 <code>resources\ffmpeg\ffmpeg.exe</code> 或加入 PATH。Whisper 模型支持 tiny / base / small 与国内镜像，但<strong>未做 SHA-256 校验</strong>，依赖来源域名 HTTPS 传输；对来源敏感时请从 whisper.cpp 官方模型仓库手动下载并选择。媒体分析当前不包含人脸区域检测（FFmpeg 构建不含 <code>facedetect</code>，会在 warnings 中说明）。</p>
+    </details>
+    <details>
+      <summary>音视频会上传吗？</summary>
+      <p>不会。本地剪辑、语音转写、素材分析与 FFmpeg 渲染都在你的电脑上完成，可以离线使用。只有你在设置里配置并主动使用内置 AI 时，应用才会把结构化工程视图、文稿文本和你输入的文字发送到你指定的 OpenAI 兼容接口；视频、音频文件本身不会上传。API Key 存在 Windows 凭据库，不写进 <code>settings.json</code>、工程文件或日志。</p>
+    </details>
+    <details>
+      <summary>支持哪些平台？可以商用吗？</summary>
+      <p>本次发布仅提供 Windows x64 便携预览包，macOS 与 Linux 尚未验证。ClipScribe 自有代码使用 MIT 许可；FFmpeg、whisper.cpp 与模型遵循各自许可证，详见 <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/third-party-rust-release.md">第三方组件声明</a>。</p>
+    </details>
   </section>
 </main>
-<footer class="shell foot"><a class="brand" href="./">ClipScribe</a><span>MIT · 本地音视频与字幕工具</span><a href="https://github.com/Qiuizi/ClipScribe/issues">反馈问题 <span aria-hidden="true">↗</span></a></footer>
+<footer class="shell foot">
+  <a class="brand" href="./">ClipScribe</a>
+  <span>MIT · 本地 AI 剪辑器 · 素材与密钥留在本机</span>
+  <span class="foot-links"><a href="https://github.com/Qiuizi/ClipScribe">GitHub <span aria-hidden="true">↗</span></a><a href="https://github.com/Qiuizi/ClipScribe/issues">反馈问题 <span aria-hidden="true">↗</span></a></span>
+</footer>
+<script>
+(() => {
+  const REPO = 'Qiuizi/ClipScribe';
+  const STATIC_VERSION = '3.1.0';
+  const fmt = (n) => Number(n).toLocaleString('en-US');
+  const each = (sel, fn) => document.querySelectorAll(sel).forEach(fn);
+  (async () => {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res.ok) return;
+      const rel = await res.json();
+      if (!rel || rel.draft || !rel.tag_name) return;
+      const version = String(rel.tag_name).replace(/^v/, '');
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const zip = assets.find((a) => /-Windows-x64\.zip$/i.test(a.name));
+      const sums = assets.find((a) => a.name === 'SHA256SUMS.txt');
+      each('[data-latest-version]', (el) => { el.textContent = version; });
+      if (zip) {
+        each('[data-latest-zip]', (a) => { a.href = zip.browser_download_url; });
+        each('[data-latest-size]', (el) => { el.textContent = `${fmt(zip.size)} 字节（约 ${(zip.size / 1048576).toFixed(1)} MiB）`; });
+      }
+      if (sums) each('[data-latest-sums]', (a) => { a.href = sums.browser_download_url; });
+      if (rel.html_url) each('[data-latest-release]', (a) => { a.href = rel.html_url; });
+      if (version !== STATIC_VERSION) {
+        each('[data-latest-hash]', (el) => { el.textContent = '见 SHA256SUMS.txt'; });
+        if (sums) {
+          try {
+            const sr = await fetch(sums.browser_download_url);
+            if (!sr.ok) return;
+            const match = (await sr.text()).match(/\b[a-fA-F0-9]{64}\b/);
+            if (match) each('[data-latest-hash]', (el) => { el.textContent = match[0].toLowerCase(); });
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  })();
+})();
+</script>
 </body>
 </html>
