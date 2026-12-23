@@ -129,6 +129,24 @@ export type McpStatus = {
   hint?: string;
 };
 
+export type DiagnosticItem = {
+  ok: boolean;
+  exists?: boolean;
+  path?: string;
+  version?: string | null;
+  source?: string;
+  modelsDir?: string;
+  hint?: string | null;
+};
+
+export type AppDiagnostics = {
+  ffmpeg: DiagnosticItem;
+  whisperCli: DiagnosticItem;
+  whisperModel: DiagnosticItem;
+  dataDir?: string;
+  settings?: { ffmpegPath?: string; modelPath?: string; outputDir?: string };
+};
+
 export type RecentProject = { path: string; name: string; savedAt: string };
 
 export type AppSettings = {
@@ -138,6 +156,7 @@ export type AppSettings = {
   model: string;
   outputDir: string;
   folder: string;
+  ffmpegPath: string;
   asrEngine?: string;
   [key: string]: unknown;
 };

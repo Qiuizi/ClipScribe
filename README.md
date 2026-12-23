@@ -6,7 +6,7 @@ ClipScribe 把「逐句改文稿」和「多轨精剪」放进同一个工程：
 
 底层是纯 Rust 工作区（领域模型、命令总线、渲染引擎、AI Agent、MCP 桥），外壳是 Tauri 2 + React 19。没有云端账号，素材、工程与密钥都留在本机。
 
-> **当前版本：ClipScribe 3.0.0**（Windows x64 便携预览包，未签名）。P0（Rust 核心、32 条命令、16 种编辑操作、迁移/撤销/草稿会话/导出）与 P1（03 文稿剪辑室 + 01 剪辑台前端、内置 BYOK Agent、外部 Agent MCP 桥）已落地；旧版链接导入、无损/智能导出等放在 P2，见 [路线图](ROADMAP.md)。
+> **当前版本：ClipScribe 3.0.0**（Windows x64 便携预览包，未签名）。P0（Rust 核心、33 条命令、16 种编辑操作、迁移/撤销/草稿会话/导出）与 P1（03 文稿剪辑室 + 01 剪辑台前端、开剪前准备与环境自检、内置 BYOK Agent、外部 Agent MCP 桥）已落地；旧版链接导入、无损/智能导出等放在 P2，见 [路线图](ROADMAP.md)。
 >
 > **下载与校验**：[Windows x64 便携包](https://github.com/Qiuizi/ClipScribe/releases/download/v3.0.0/ClipScribe-3.0.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v3.0.0/SHA256SUMS.txt) · [版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v3.0.0) · [快速开始](docs/quick-start-3.0.0.md)。2.0 的便携版仍可下载，见文末「历史版本」。
 
@@ -20,6 +20,7 @@ ClipScribe 把「逐句改文稿」和「多轨精剪」放进同一个工程：
 - **剪辑台（精剪）**：素材库、源监视器与节目监视器、V2 字幕 / V1 视频 / A1 音频多轨。支持播放头切分（`S`）、删除（`Delete`）、左右移动、V/A 联动、入出点、时间线缩放、字幕样式、音量/速度/淡入淡出。所有操作都走同一套 Rust 命令，不是前端自己算的。
 - **AI 搭档（内置，BYOK）**：在设置里填任意 OpenAI 兼容接口（DeepSeek、通义千问、OpenAI 等）。AI 通过 8 个只读/草稿工具工作：读工程、读文稿、开编辑会话、提交操作、审阅回执、丢弃会话、查历史、查能力清单。**它只能起草，不能直接改工程，也不能导出。** 密钥存进系统凭据库（Windows Credential Manager），不写进 `settings.json` 或工程文件。
 - **外部 Agent（MCP）**：应用启动时在本机 `127.0.0.1` 起一个带随机访问令牌的 MCP 桥，附带 `clipscribe-mcp` stdio 代理。Claude Desktop、Cursor 等任何支持 MCP 的客户端都能接入；开放白名单只有 9 个只读/草稿命令，外部会话写的变更单会出现在「变更单」面板里，仍由你在界面里点应用或拒绝。配置 JSON 可在「设置 → 外部 Agent（MCP）」一键复制。
+- **开剪前准备**：欢迎页自动检测 FFmpeg、whisper-cli 与 Whisper 模型（`app.diagnostics`），缺失时可直接选文件并热刷新；FFmpeg 未就绪时主按钮会先引导配置。设置 → 转写与输出同步显示状态与路径。
 - **本地能力**：离线语音转写（whisper.cpp，本地 GGML 模型）、SRT 导入导出、文稿导出（SRT / Markdown / 纯文本 / AI Markdown）、成片导出（MP4 / M4A / MP3 / WAV，支持画幅、模糊背景、ASS 字幕样式、质量预设、导出范围与后台任务取消）。
 - **旧功能保留**：2.0 的 v1 工程可打开并自动迁移（首次保存留 `.v1.bak`）；旧的 Tauri 命令保持原名与返回结构，旧界面代码留在仓库中可对照。
 
@@ -51,7 +52,7 @@ src-tauri (Tauri 2 薄适配：窗口、对话框、事件、资源路径、MCP 
         │
         ▼
 clipscribe-app (AppService：项目注册表、历史、编辑会话、任务队列、设置)
-   ├── clipscribe-commands (32 条命令注册表 + 16 种 EditOp + 校验/回执)
+   ├── clipscribe-commands (33 条命令注册表 + 16 种 EditOp + 校验/回执)
    ├── clipscribe-domain   (ProjectV2 / tick / 不变量 / 迁移 / ProjectView)
    ├── clipscribe-engine   (RenderPlan / ASS 字幕 / FFmpeg 滤镜图 / 文稿导出 / 转写接入)
    ├── clipscribe-storage  (原子保存 / autosave / 设置 / 最近项目 / 凭据库)
@@ -75,8 +76,8 @@ cargo run --manifest-path src-tauri/Cargo.toml
 
 - **浏览器里能直接体验 UI**：没有 Tauri 时前端自动切到演示工程「成都周末 · 第 3 稿」与内存后端，能跑文稿剪辑、AI 粗剪、变更单应用、剪辑台切分、导出弹窗等完整交互。
 - **桌面端**：先 `npm run build:renderer`（或开发时保持 Vite），再 `cargo run --manifest-path src-tauri/Cargo.toml`，走真实的 Rust 网关与 FFmpeg/whisper。
-- **FFmpeg**：放到 `resources/ffmpeg/ffmpeg.exe`（或在 PATH 中）；可用环境变量 `CLIPSCRIBE_FFMPEG_PATH` 覆盖。
-- **转写模型**：把 whisper.cpp 的 GGML 模型（如 `ggml-base.bin`，中文需选多语言模型）放到 `resources/asr/models/`，或在设置里选择。
+- **FFmpeg**：在首页「开剪前准备」或「设置 → 转写与输出」选择 `ffmpeg.exe`；也可放到 `resources/ffmpeg/ffmpeg.exe`、加入 PATH，或设置 `CLIPSCRIBE_FFMPEG_PATH` 覆盖。
+- **转写模型**：把 whisper.cpp 的 GGML 模型（如 `ggml-base.bin`，中文需选多语言模型）放到 `resources/asr/models/`，或在首页「开剪前准备」/设置里选择。
 - **MCP 代理**：`cargo build --release -p clipscribe-mcp`，产物 `target/release/clipscribe-mcp.exe` 与 `ClipScribe.exe` 放在同一目录时，设置页会自动填入绝对路径。
 
 ### 测试与校验
@@ -97,7 +98,7 @@ $env:CLIPSCRIBE_TEST_FFMPEG = (Resolve-Path "resources\ffmpeg\ffmpeg.exe").Path
 cargo test --workspace
 ```
 
-CI 配置见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。本地浏览器 UI 冒烟由脚本截图并记录 console error / broken image（见 `docs/design/screenshots/v3-ui/`）。
+CI 配置见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。本地浏览器 UI 冒烟由脚本截图并记录 console error / broken image（见 `docs/design/screenshots/v3-ui/`）；首次启动准备流程可单独运行 `node scripts/verify-v3-setup.cjs`（`?welcome=1` 查看欢迎页，`?setup=missing` 演示缺失环境）。
 
 ## 文档地图
 

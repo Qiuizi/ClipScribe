@@ -8,7 +8,7 @@ ClipScribe 3.0 的目标是做一个**本地优先、AI 可操作、每一步可
 
 - 根 Cargo workspace：`domain / commands / engine / storage / app / ai / mcp / core` 八个 crate 分层，`AppService` 不依赖 Tauri。
 - `ProjectV2` 领域模型、tick 时间基准、不变量与 v1 工程迁移（保留 `.v1.bak`）。
-- 32 条网关命令、16 种 `EditOp`、快照式撤销/重做（100 步）、`EditSession` 草稿与结构化 `SessionReview`。
+- 33 条网关命令、16 种 `EditOp`、快照式撤销/重做（100 步）、`EditSession` 草稿与结构化 `SessionReview`。
 - 导出引擎：单源多段拼接、变速、音量、淡入淡出、画幅（原画幅/16:9/9:16/1:1）、竖屏模糊背景、ASS 字幕样式、质量预设、导出范围、后台任务与协作式取消。
 - 本地存储、滚动 autosave、最近工程、脱敏设置、Windows Credential Manager 凭据库。
 - 旧 Tauri 命令保留，新增 `gateway_execute` 与 `clipscribe://task` / `project-changed` / `mcp-session` 事件。
@@ -17,11 +17,12 @@ ClipScribe 3.0 的目标是做一个**本地优先、AI 可操作、每一步可
 
 - **03 文稿剪辑室主壳**：逐句编辑、剪掉这一句（`timeline.remove_source_ranges`）、剪口播（语气词/碎句）、加句子、内联 AI 批注、预览与检查器。
 - **01 剪辑台精剪**：素材库、源/节目双监视器、V2/V1/A1 多轨、切分/删除/移动/联动、入出点、缩放、波形、字幕样式、声音与画面检查器。
+- **开剪前准备**：`app.diagnostics` 统一检测 FFmpeg、whisper-cli 与 Whisper 模型；欢迎页准备卡片支持选择路径并热刷新，设置 → 转写与输出同步展示状态。
 - **内置 AI 搭档（BYOK）**：OpenAI 兼容接口、8 个工具、密钥存系统凭据库、变更单草稿与工具轨迹。
 - **外部 Agent（MCP）**：回环 HTTP 桥 + 随机令牌 + Origin 拒绝 + stdio 代理 `clipscribe-mcp`，9 个只读/草稿命令，外部变更单进入「变更单」等待确认。
 - 导出弹窗：MP4/M4A/MP3/WAV 与 SRT/Markdown/纯文本/AI Markdown 文稿导出。
 - 本地转写：`asr.start` / `asr.cancel` 后台任务，完成后自动落库并可撤销。
-- `ts-rs` 契约绑定与校验、GitHub Actions CI、开源文档与 6 张实机界面截图。
+- `ts-rs` 契约绑定与校验、GitHub Actions CI、开源文档与 9 张界面截图。
 
 ## P2 · 接下来
 

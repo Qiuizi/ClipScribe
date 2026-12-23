@@ -20,7 +20,7 @@ cargo run --manifest-path src-tauri/Cargo.toml         # 桌面端
 | 路径 | 职责 |
 |---|---|
 | `crates/clipscribe-domain` | 纯领域模型 `ProjectV2`、tick、不变量、v1→v2 迁移、`ProjectView` |
-| `crates/clipscribe-commands` | 网关信封、命令注册表、32 条命令契约、权限元数据、16 种 `EditOp` |
+| `crates/clipscribe-commands` | 网关信封、命令注册表、33 条命令契约、权限元数据、16 种 `EditOp` |
 | `crates/clipscribe-engine` | `RenderPlan`、ASS 字幕、FFmpeg 滤镜图、转写与媒体适配、文稿导出 |
 | `crates/clipscribe-storage` | 原子保存、备份、autosave、settings、recent、Windows 凭据库 |
 | `crates/clipscribe-app` | `AppService` 门面：项目注册表、历史、编辑会话、任务队列、后台导出与 ASR |

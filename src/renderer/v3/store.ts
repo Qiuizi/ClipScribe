@@ -3,7 +3,9 @@ import {
   TICKS_PER_SECOND,
   exportBounds,
   type AiStatus,
+  type AppDiagnostics,
   type AppErrorShape,
+  type AppSettings,
   type ChatMessageUi,
   type ChatTurn,
   type EditOp,
@@ -18,6 +20,7 @@ import { DEMO_PATH } from './demo';
 
 export type ViewMode = 'script' | 'stage' | 'media' | 'versions';
 export type RightTab = 'preview' | 'ai' | 'changes';
+export type SettingsTab = 'ai' | 'local' | 'mcp';
 
 export type Toast = { id: number; kind: 'ok' | 'error' | 'info'; text: string };
 
@@ -67,8 +70,11 @@ type Store = {
   tasks: TaskInfo[];
   recent: RecentProject[];
   aiStatus: AiStatus | null;
+  diagnostics: AppDiagnostics | null;
+  diagnosticsLoading: boolean;
   toast: Toast | null;
   settingsOpen: boolean;
+  settingsTab: SettingsTab;
   exportOpen: boolean;
   shortcutsOpen: boolean;
   exportTaskId: string | null;
@@ -78,13 +84,17 @@ type Store = {
   setView: (view: ViewMode) => void;
   setRightTab: (tab: RightTab) => void;
   toggleLeftRail: () => void;
-  setSettingsOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean, tab?: SettingsTab) => void;
+  setSettingsTab: (tab: SettingsTab) => void;
   setExportOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
   dismissToast: () => void;
   notify: (kind: Toast['kind'], text: string) => void;
   refreshRecents: () => Promise<void>;
   refreshAiStatus: () => Promise<void>;
+  refreshDiagnostics: () => Promise<AppDiagnostics | null>;
+  chooseFfmpeg: () => Promise<void>;
+  chooseModel: () => Promise<void>;
   refreshProject: (silent?: boolean) => Promise<void>;
   openProject: (path: string) => Promise<boolean>;
   importMedia: () => Promise<void>;
@@ -131,8 +141,11 @@ export const useEditor = create<Store>((set, get) => ({
   tasks: [],
   recent: [],
   aiStatus: null,
+  diagnostics: null,
+  diagnosticsLoading: false,
   toast: null,
   settingsOpen: false,
+  settingsTab: 'ai',
   exportOpen: false,
   shortcutsOpen: false,
   exportTaskId: null,
@@ -143,11 +156,13 @@ export const useEditor = create<Store>((set, get) => ({
     set({ loading: true });
     await get().refreshRecents();
     await get().refreshAiStatus();
+    await get().refreshDiagnostics();
     await get().loadTasks();
     if (!isDesktop) {
-      // 浏览器演示模式：默认打开演示工程，方便直接查看完整界面。
+      // 浏览器演示模式：默认打开演示工程，方便直接查看完整界面；?welcome=1 可只看欢迎页与开剪前准备。
       const recent = get().recent;
-      if (recent.some((r) => r.path === DEMO_PATH)) {
+      const showWelcome = new URLSearchParams(window.location.search).has('welcome');
+      if (!showWelcome && recent.some((r) => r.path === DEMO_PATH)) {
         await get().openProject(DEMO_PATH);
       }
     }
@@ -163,7 +178,8 @@ export const useEditor = create<Store>((set, get) => ({
     })),
   setRightTab: (rightTab) => set({ rightTab }),
   toggleLeftRail: () => set((s) => ({ leftRailOpen: !s.leftRailOpen })),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setSettingsOpen: (settingsOpen, tab) => set((s) => ({ settingsOpen, ...(tab ? { settingsTab: tab } : { settingsTab: s.settingsTab }) })),
+  setSettingsTab: (settingsTab) => set({ settingsTab }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   dismissToast: () => set({ toast: null }),
@@ -183,6 +199,51 @@ export const useEditor = create<Store>((set, get) => ({
   refreshAiStatus: async () => {
     const res = await aiStatus();
     if (res.ok) set({ aiStatus: res.data });
+  },
+
+  refreshDiagnostics: async () => {
+    set({ diagnosticsLoading: true });
+    const res = await gw<AppDiagnostics>('app.diagnostics');
+    set({ diagnosticsLoading: false });
+    if (res.ok) {
+      set({ diagnostics: res.data });
+      return res.data;
+    }
+    return null;
+  },
+
+  chooseFfmpeg: async () => {
+    const diag = get().diagnostics;
+    const picked = await pickPath('pickFfmpeg', diag?.settings?.ffmpegPath || diag?.ffmpeg.path || '');
+    if (!picked) return;
+    const res = await gw<AppSettings>('settings.update', { patch: { ffmpegPath: picked } });
+    if (!res.ok) {
+      get().notify('error', `保存 FFmpeg 路径失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
+      return;
+    }
+    const next = await get().refreshDiagnostics();
+    if (next?.ffmpeg.ok) {
+      get().notify('ok', `FFmpeg 已就绪${next.ffmpeg.version ? ` · ${next.ffmpeg.version}` : ''}`);
+    } else {
+      get().notify('info', '已保存路径，但这个文件暂时不可用，请确认选择了可执行的 ffmpeg.exe');
+    }
+  },
+
+  chooseModel: async () => {
+    const diag = get().diagnostics;
+    const picked = await pickPath('pickModel', diag?.settings?.modelPath || diag?.whisperModel.path || '');
+    if (!picked) return;
+    const res = await gw<AppSettings>('settings.update', { patch: { modelPath: picked } });
+    if (!res.ok) {
+      get().notify('error', `保存模型路径失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
+      return;
+    }
+    const next = await get().refreshDiagnostics();
+    if (next?.whisperModel.ok) {
+      get().notify('ok', `Whisper 模型已就绪 · ${picked.split(/[\\/]/).pop()}`);
+    } else {
+      get().notify('info', '已保存路径，但这个模型不可用，请重新选择 ggml 模型（.bin）');
+    }
   },
 
   refreshProject: async (silent = false) => {

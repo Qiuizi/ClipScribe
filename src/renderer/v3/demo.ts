@@ -564,8 +564,12 @@ class DemoBackend {
     model: 'D:/ClipScribe/models/ggml-base.bin',
     outputDir: 'D:/ClipScribe/导出',
     folder: 'D:/ClipScribe/导出',
+    ffmpegPath: '',
     asrEngine: 'cpp',
   };
+  /** 演示用：?setup=missing 展示首次启动未配置 FFmpeg / 模型的空状态。 */
+  demoMissingSetup =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('setup') === 'missing';
 
   constructor() {
     const project = buildDemoProject();
@@ -769,6 +773,70 @@ class DemoBackend {
         }
         return ok({ projectId: payload.projectId, format, scope: payload.scope || 'all', cueCount: cues.length, bytes: content.length, content, path: payload.path || null });
       }
+      case 'app.diagnostics': {
+        if (this.demoMissingSetup) {
+          return ok({
+            ffmpeg: {
+              ok: false,
+              exists: false,
+              path: '',
+              version: null,
+              hint: '未找到 FFmpeg。点击「选择 FFmpeg」指定 ffmpeg.exe，或放到程序 resources/ffmpeg/ 目录。',
+            },
+            whisperCli: {
+              ok: true,
+              exists: true,
+              path: 'D:/ClipScribe/resources/asr/whisper-cli.exe',
+              hint: null,
+            },
+            whisperModel: {
+              ok: false,
+              exists: false,
+              path: '',
+              source: 'missing',
+              modelsDir: 'D:/ClipScribe/models',
+              hint: '尚未找到 Whisper 模型。把 ggml-base.bin 放到 D:/ClipScribe/models，或点击「选择模型」。',
+            },
+            dataDir: 'C:/Users/you/AppData/Local/cn.qiuizi.clipscribe.rust',
+            settings: {
+              ffmpegPath: this.settings.ffmpegPath ?? '',
+              modelPath: this.settings.modelPath,
+              outputDir: this.settings.outputDir,
+            },
+          });
+        }
+        const ffPath = this.settings.ffmpegPath || 'D:/ClipScribe/resources/ffmpeg/ffmpeg.exe';
+        const modelPath = this.settings.modelPath || 'D:/ClipScribe/models/ggml-base.bin';
+        return ok({
+          ffmpeg: {
+            ok: true,
+            exists: true,
+            path: ffPath,
+            version: 'ffmpeg version 6.0-essentials_build-www.gyan.dev',
+            hint: null,
+          },
+          whisperCli: {
+            ok: true,
+            exists: true,
+            path: 'D:/ClipScribe/resources/asr/whisper-cli.exe',
+            hint: null,
+          },
+          whisperModel: {
+            ok: true,
+            exists: true,
+            path: modelPath,
+            source: 'configured',
+            modelsDir: 'D:/ClipScribe/models',
+            hint: null,
+          },
+          dataDir: 'C:/Users/you/AppData/Local/cn.qiuizi.clipscribe.rust',
+          settings: {
+            ffmpegPath: this.settings.ffmpegPath ?? '',
+            modelPath: this.settings.modelPath,
+            outputDir: this.settings.outputDir,
+          },
+        });
+      }
       case 'settings.get':
         return ok(clone(this.settings));
       case 'settings.update': {
@@ -789,6 +857,17 @@ class DemoBackend {
         if (patch.modelPath !== undefined) {
           this.settings.modelPath = patch.modelPath;
           this.settings.model = patch.modelPath;
+        }
+        if (patch.outputDir !== undefined) {
+          this.settings.outputDir = patch.outputDir;
+          this.settings.folder = patch.outputDir;
+        }
+        if (patch.ffmpegPath !== undefined) {
+          this.settings.ffmpegPath = patch.ffmpegPath;
+          if (patch.ffmpegPath) this.demoMissingSetup = false;
+        }
+        if (patch.modelPath !== undefined && patch.modelPath) {
+          this.demoMissingSetup = false;
         }
         return ok(clone(this.settings));
       }

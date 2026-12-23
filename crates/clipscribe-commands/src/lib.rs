@@ -112,6 +112,7 @@ pub struct CommandSpec {
 /// 当前已经接入 AppService 的命令清单（未实现的命令不会出现在这里，避免 AI 误调用）。
 pub const COMMAND_SPECS: &[CommandSpec] = &[
     CommandSpec { name: "app.capabilities", access: Access::Read, description: "列出当前可调用的命令及权限级别" },
+    CommandSpec { name: "app.diagnostics", access: Access::Read, description: "检测 FFmpeg、whisper-cli 与 Whisper 模型的真实可用性及版本，用于首次启动引导" },
     CommandSpec { name: "project.create", access: Access::Commit, description: "新建空工程并放入当前会话注册表" },
     CommandSpec { name: "project.open", access: Access::Read, description: "打开 v1/v2 项目文件（v1 自动迁移为 v2）" },
     CommandSpec { name: "project.view", access: Access::Read, description: "读取工程只读视图、时长与警告" },

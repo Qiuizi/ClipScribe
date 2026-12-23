@@ -228,6 +228,21 @@ pub fn update_file(path: &Path, patch: Value) -> Result<Value> {
     let current = load_raw(path);
     let mut next = current.clone();
     apply_patch(&mut next, &patch, "")?;
+    // 旧键 model/folder 与新键 modelPath/outputDir 双向同步：显式清空新键时不能被旧键“拉回来”。
+    if let (Some(patch_obj), Some(next_obj)) = (patch.as_object(), next.as_object_mut()) {
+        for (new_key, old_key) in [
+            ("modelPath", "model"),
+            ("model", "modelPath"),
+            ("outputDir", "folder"),
+            ("folder", "outputDir"),
+        ] {
+            if let Some(value) = patch_obj.get(new_key) {
+                if !patch_obj.contains_key(old_key) {
+                    next_obj.insert(old_key.to_owned(), value.clone());
+                }
+            }
+        }
+    }
     let next = normalize(next);
     // normalize 会同步 model/modelPath、folder/outputDir；保留 ai.apiKey 原值（包括旧密文）。
     let mut text = serde_json::to_string_pretty(&next)
@@ -286,6 +301,11 @@ mod tests {
         assert_eq!(updated["ai"]["model"], "qwen");
         let raw = load_raw(&path);
         assert_eq!(raw["outputDir"], "");
+        // 显式清空 modelPath 时，旧键 model 也要同步清空，避免回退到旧值。
+        let cleared = update_file(&path, json!({ "modelPath": "", "outputDir": "D:/out" })).unwrap();
+        assert_eq!(cleared["modelPath"], "");
+        assert_eq!(cleared["model"], "");
+        assert_eq!(cleared["folder"], "D:/out");
         let view = editor_view(&raw);
         assert_eq!(view["ai"]["apiKey"], "");
         assert_eq!(view["hasApiKey"], false);

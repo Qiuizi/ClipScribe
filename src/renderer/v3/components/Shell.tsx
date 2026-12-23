@@ -24,6 +24,7 @@ import { exportDuration, fmtTime, type RecentProject } from '../types';
 import { useEditor, type ViewMode } from '../store';
 import { isDesktop, pickPath } from '../api';
 import { shortDate } from '../helpers';
+import { SetupPanel } from './SetupPanel';
 
 const VIEWS: Array<{ id: ViewMode; label: string; icon: typeof FileText }> = [
   { id: 'script', label: '文稿', icon: FileText },
@@ -243,6 +244,7 @@ export function Welcome() {
   const createBlank = useEditor((s) => s.createBlank);
   const openProject = useEditor((s) => s.openProject);
   const aiStatus = useEditor((s) => s.aiStatus);
+  const diagnostics = useEditor((s) => s.diagnostics);
   const setSettingsOpen = useEditor((s) => s.setSettingsOpen);
   const notify = useEditor((s) => s.notify);
 
@@ -253,6 +255,15 @@ export function Welcome() {
     }
     const path = await pickPath('openProject');
     if (path) await openProject(path);
+  };
+
+  const startImport = () => {
+    if (diagnostics && !diagnostics.ffmpeg.ok) {
+      notify('info', '先配置 FFmpeg：在下方「开剪前准备」里选择 ffmpeg.exe，或放到程序 resources/ffmpeg/ 目录');
+      document.getElementById('cs-setup')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    void importMedia();
   };
 
   return (
@@ -270,9 +281,9 @@ export function Welcome() {
             先改文稿，再精修时间线；每一次 AI 操作都先起草变更单，由你决定是否落笔。
           </p>
           <div className="cs-welcome-actions">
-            <button type="button" className="cs-hero-btn is-primary" onClick={() => void importMedia()} disabled={loading}>
+            <button type="button" className="cs-hero-btn is-primary" onClick={startImport} disabled={loading}>
               <Upload size={17} />
-              <span>导入视频，开始剪辑</span>
+              <span>{diagnostics && !diagnostics.ffmpeg.ok ? '先配置 FFmpeg' : '导入视频，开始剪辑'}</span>
             </button>
             <button type="button" className="cs-ghost-btn" onClick={() => void pickProject()} disabled={loading}>
               <FolderOpen size={16} />
@@ -284,7 +295,7 @@ export function Welcome() {
             </button>
           </div>
           <div className="cs-welcome-meta">
-            <button type="button" className="cs-meta-pill" onClick={() => setSettingsOpen(true)}>
+            <button type="button" className="cs-meta-pill" onClick={() => setSettingsOpen(true, 'ai')}>
               <Bot size={14} />
               {aiStatus?.ready ? `内置 AI 已就绪 · ${aiStatus.model}` : '配置内置 AI（BYOK）'}
             </button>
@@ -316,6 +327,8 @@ export function Welcome() {
           </div>
         </div>
       </section>
+
+      <SetupPanel />
 
       <section className="cs-welcome-bottom">
         <div className="cs-recent-panel">

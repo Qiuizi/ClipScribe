@@ -289,7 +289,7 @@ pub fn preview_media(app: AppHandle, path: String) -> std::result::Result<String
     state.preview_path(&path)
 }
 
-/// 新界面统一文件对话框：purpose = openProject | saveProject | saveVideo | saveCaptions | pickModel。
+/// 新界面统一文件对话框：purpose = openProject | saveProject | saveVideo | saveCaptions | pickModel | pickFfmpeg。
 #[tauri::command]
 pub async fn pick_path(purpose: String, suggested: Option<String>) -> Option<String> {
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -319,6 +319,15 @@ pub async fn pick_path(purpose: String, suggested: Option<String>) -> Option<Str
                 .set_title("选择 Whisper GGML 模型")
                 .add_filter("Whisper 模型", &["bin"])
                 .pick_file(),
+            "pickFfmpeg" => {
+                #[cfg(windows)]
+                let dialog = rfd::FileDialog::new()
+                    .set_title("选择 FFmpeg 可执行文件")
+                    .add_filter("FFmpeg", &["exe"]);
+                #[cfg(not(windows))]
+                let dialog = rfd::FileDialog::new().set_title("选择 FFmpeg 可执行文件");
+                dialog.pick_file()
+            }
             _ => None,
         }
     })

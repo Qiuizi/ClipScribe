@@ -46,6 +46,63 @@ use thread::Builder as ThreadBuilder;
 
 type ClockFn = Box<dyn Fn() -> String + Send + Sync>;
 
+const ASR_MODEL_FILE_NAMES: &[&str] = &["ggml-small.bin", "ggml-base.bin", "ggml-tiny.bin"];
+
+fn path_text(path: Option<&Path>) -> String {
+    path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// 在模型目录里挑选 Whisper 模型：先按内置推荐顺序，再接受任意 `ggml-*.bin`。
+fn find_asr_model_in(dir: &Path) -> Option<PathBuf> {
+    for name in ASR_MODEL_FILE_NAMES {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    let mut extra: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| {
+            let name_ok = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.to_ascii_lowercase().starts_with("ggml-"))
+                .unwrap_or(false);
+            let ext_ok = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| ext.eq_ignore_ascii_case("bin"))
+                .unwrap_or(false);
+            name_ok && ext_ok && path.is_file()
+        })
+        .collect();
+    extra.sort();
+    extra.into_iter().next()
+}
+
+/// 运行 `ffmpeg -version` 取首行；仅用于诊断展示，失败不影响可用性判断。
+fn probe_ffmpeg_version(exe: &Path) -> Option<String> {
+    let mut command = std::process::Command::new(exe);
+    command
+        .arg("-version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let output = command.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let first = text.lines().next()?.trim();
+    (!first.is_empty()).then(|| first.chars().take(160).collect())
+}
+
 struct ProjectSlot {
     project: ProjectV2,
     path: Option<PathBuf>,
@@ -413,10 +470,18 @@ impl AppService {
     }
 
     fn require_ffmpeg(&self) -> Result<PathBuf> {
-        self.ffmpeg_path.clone().ok_or_else(|| {
+        let path = self.ffmpeg_path.clone().ok_or_else(|| {
             AppError::new(ErrorCode::Ffmpeg, "尚未配置 FFmpeg 路径，无法处理媒体")
-                .with_hint("在桌面端启动时配置内置 FFmpeg，或先调用 set_ffmpeg_path")
-        })
+                .with_hint("在「开剪前准备」或设置 → 转写与输出中选择 ffmpeg.exe，或把它放到程序 resources/ffmpeg/ 目录")
+        })?;
+        if !path.is_file() {
+            return Err(AppError::new(
+                ErrorCode::Ffmpeg,
+                format!("找不到 FFmpeg 可执行文件：{}", path.display()),
+            )
+            .with_hint("在「开剪前准备」或设置 → 转写与输出中选择 ffmpeg.exe，或把它放到程序 resources/ffmpeg/ 目录"));
+        }
+        Ok(path)
     }
 
     /// 解析媒体路径：优先 `path`，否则用 `projectId + sourceId` 从工程素材表取路径与已知时长。
@@ -508,6 +573,7 @@ impl AppService {
         };
         match request.command.as_str() {
             "app.capabilities" => Ok(json!({ "commands": COMMAND_SPECS })),
+            "app.diagnostics" => self.cmd_app_diagnostics(),
             "project.create" => self.cmd_project_create(request),
             "project.open" => self.cmd_project_open(request),
             "project.view" => self.cmd_project_view(request),
@@ -1120,10 +1186,7 @@ impl AppService {
             return Err(AppError::invalid("导出路径为空"));
         }
         let project = self.slot(&payload.project_id)?.project.clone();
-        let ffmpeg = self.ffmpeg_path.clone().ok_or_else(|| {
-            AppError::new(ErrorCode::Ffmpeg, "尚未配置 FFmpeg 路径，无法导出")
-                .with_hint("在桌面端启动时配置内置 FFmpeg，或先调用 set_ffmpeg_path")
-        })?;
+        let ffmpeg = self.require_ffmpeg()?;
         let cancel = AtomicBool::new(false);
         let outcome = render_project(
             &ffmpeg,
@@ -1231,6 +1294,22 @@ impl AppService {
     // 本地转写（whisper.cpp）：后台执行，完成后一次性合并 transcript + 字幕
     // -----------------------------------------------------------------------
 
+    fn asr_model_source_dirs(&self) -> Vec<(&'static str, PathBuf)> {
+        let mut dirs = Vec::new();
+        if let Some(models_dir) = std::env::var_os("CLIPSCRIBE_MODELS_DIR") {
+            if !models_dir.is_empty() {
+                dirs.push(("env", PathBuf::from(models_dir)));
+            }
+        }
+        if let Some(parent) = self.asr_cli_path.as_deref().and_then(Path::parent) {
+            dirs.push(("bundled", parent.join("models")));
+        }
+        if let Some(data) = &self.data_dir {
+            dirs.push(("data", data.join("models")));
+        }
+        dirs
+    }
+
     fn resolve_asr_model(&self) -> Result<PathBuf> {
         let dir = self.require_data_dir()?;
         let raw = clipscribe_storage::settings::load_raw(
@@ -1251,19 +1330,10 @@ impl AppService {
                 ErrorCode::Asr,
                 format!("找不到 Whisper 模型文件：{configured}"),
             )
-            .with_hint("在设置中选择 ggml 模型（.bin），或把它放到数据目录的 models 文件夹"));
+            .with_hint("在设置 → 转写与输出中选择 ggml 模型（.bin），或把它放到数据目录的 models 文件夹"));
         }
-        if let Some(models_dir) = std::env::var_os("CLIPSCRIBE_MODELS_DIR") {
-            for name in ["ggml-small.bin", "ggml-base.bin", "ggml-tiny.bin"] {
-                let candidate = PathBuf::from(&models_dir).join(name);
-                if candidate.is_file() {
-                    return Ok(candidate);
-                }
-            }
-        }
-        for name in ["ggml-small.bin", "ggml-base.bin", "ggml-tiny.bin"] {
-            let candidate = dir.join("models").join(name);
-            if candidate.is_file() {
+        for (_, models_dir) in self.asr_model_source_dirs() {
+            if let Some(candidate) = find_asr_model_in(&models_dir) {
                 return Ok(candidate);
             }
         }
@@ -1271,7 +1341,95 @@ impl AppService {
             ErrorCode::Asr,
             "尚未配置 Whisper 模型",
         )
-        .with_hint("在设置 → AI 与转写中选择 ggml 模型（.bin）文件"))
+        .with_hint("在设置 → 转写与输出中选择 ggml 模型（.bin）文件，或把它放到数据目录的 models 文件夹"))
+    }
+
+    /// 首次启动引导用：返回本机运行环境的真实可用性，不启动任何重任务。
+    fn cmd_app_diagnostics(&self) -> Result<Value> {
+        let ffmpeg_path = self.ffmpeg_path.clone();
+        let ffmpeg_exists = ffmpeg_path.as_deref().map(Path::is_file).unwrap_or(false);
+        let ffmpeg_version = if ffmpeg_exists {
+            ffmpeg_path.as_deref().and_then(probe_ffmpeg_version)
+        } else {
+            None
+        };
+        let ffmpeg = json!({
+            "ok": ffmpeg_exists,
+            "exists": ffmpeg_exists,
+            "path": path_text(ffmpeg_path.as_deref()),
+            "version": ffmpeg_version,
+            "hint": if ffmpeg_exists { None } else { Some("未找到 FFmpeg。点击「选择 FFmpeg」指定 ffmpeg.exe，或放到程序 resources/ffmpeg/ 目录。") },
+        });
+
+        let cli_path = self.asr_cli_path.clone();
+        let cli_exists = cli_path.as_deref().map(Path::is_file).unwrap_or(false);
+        let whisper_cli = json!({
+            "ok": cli_exists,
+            "exists": cli_exists,
+            "path": path_text(cli_path.as_deref()),
+            "hint": if cli_exists { None } else { Some("完整安装包会自带 whisper-cli.exe；缺失时请重新下载完整发布包。") },
+        });
+
+        let data_dir = self.data_dir.clone();
+        let raw = data_dir
+            .as_ref()
+            .map(|d| clipscribe_storage::settings::load_raw(&clipscribe_storage::settings::settings_path(d)))
+            .unwrap_or(Value::Null);
+        let models_dir = data_dir.as_ref().map(|d| d.join("models"));
+        let configured = raw
+            .get("modelPath")
+            .or_else(|| raw.get("model"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let (model_ok, model_path, model_source, model_hint) = if let Some(configured) = configured {
+            let exists = PathBuf::from(configured).is_file();
+            (
+                exists,
+                configured.to_owned(),
+                "configured",
+                (!exists).then(|| "配置的 Whisper 模型文件不存在，请重新选择 .bin 文件".to_owned()),
+            )
+        } else {
+            let found = self
+                .asr_model_source_dirs()
+                .into_iter()
+                .find_map(|(source, dir)| find_asr_model_in(&dir).map(|path| (source, path)));
+            match found {
+                Some((source, path)) => (true, path_text(Some(&path)), source, None),
+                None => {
+                    let hint = match &models_dir {
+                        Some(dir) => format!(
+                            "尚未找到 Whisper 模型。把 ggml-base.bin 放到 {}，或点击「选择模型」。",
+                            dir.display()
+                        ),
+                        None => "尚未找到 Whisper 模型。在设置 → 转写与输出中选择 ggml 模型（.bin）文件。".to_owned(),
+                    };
+                    (false, String::new(), "missing", Some(hint))
+                }
+            }
+        };
+        let whisper_model = json!({
+            "ok": model_ok,
+            "exists": model_ok,
+            "path": model_path,
+            "source": model_source,
+            "modelsDir": path_text(models_dir.as_deref()),
+            "hint": model_hint,
+        });
+
+        let settings = json!({
+            "ffmpegPath": raw["ffmpegPath"].as_str().unwrap_or(""),
+            "modelPath": raw["modelPath"].as_str().or_else(|| raw["model"].as_str()).unwrap_or(""),
+            "outputDir": raw["outputDir"].as_str().or_else(|| raw["folder"].as_str()).unwrap_or(""),
+        });
+        Ok(json!({
+            "ffmpeg": ffmpeg,
+            "whisperCli": whisper_cli,
+            "whisperModel": whisper_model,
+            "dataDir": path_text(data_dir.as_deref()),
+            "settings": settings,
+        }))
     }
 
     fn cmd_asr_start(&self, request: &GatewayRequest) -> Result<Value> {
@@ -3268,5 +3426,73 @@ mod tests {
         let on_disk = std::fs::read_to_string(data.join("settings.json")).unwrap();
         assert!(!on_disk.contains("sk-secret-123"));
         let _ = clipscribe_storage::credential::delete_secret(&data, &target);
+    }
+
+    #[test]
+    fn diagnostics_reports_missing_and_ready_runtime_tools() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let resources = tmp.path().join("resources");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(resources.join("asr/models")).unwrap();
+        let mut service = AppService::with_deps(
+            Arc::new(StdIdGen::new()),
+            Box::new(|| "2026-12-23T00:00:00Z".to_owned()),
+            Some(data.clone()),
+        );
+
+        // 显式配置一个不存在的模型，避免受开发机 CLIPSCRIBE_MODELS_DIR 环境变量影响。
+        let missing_model = tmp.path().join("missing.bin");
+        ok(
+            &mut service,
+            "settings.update",
+            json!({ "patch": { "modelPath": missing_model.to_string_lossy() } }),
+        );
+        let missing = ok(&mut service, "app.diagnostics", json!({}));
+        assert_eq!(missing["ffmpeg"]["ok"], false);
+        assert_eq!(missing["ffmpeg"]["exists"], false);
+        assert_eq!(missing["whisperCli"]["ok"], false);
+        assert_eq!(missing["whisperModel"]["ok"], false);
+        assert_eq!(missing["whisperModel"]["source"], "configured");
+        assert!(missing["ffmpeg"]["hint"].as_str().unwrap().contains("FFmpeg"));
+        assert!(missing["whisperModel"]["hint"].as_str().unwrap().contains("不存在"));
+        assert!(missing["settings"]["modelPath"].as_str().unwrap().ends_with("missing.bin"));
+
+        // 文件真实存在即视为就绪；假 ffmpeg 无法输出版本号，但不应影响 ok。
+        let ffmpeg = resources.join("ffmpeg/ffmpeg.exe");
+        std::fs::create_dir_all(ffmpeg.parent().unwrap()).unwrap();
+        std::fs::write(&ffmpeg, b"fake ffmpeg").unwrap();
+        let cli = resources.join("asr/whisper-cli.exe");
+        std::fs::write(&cli, b"fake whisper-cli").unwrap();
+        let bundled_model = resources.join("asr/models/ggml-base.bin");
+        std::fs::write(&bundled_model, b"fake model").unwrap();
+        service.set_ffmpeg_path(Some(ffmpeg.clone()));
+        service.set_asr_cli_path(Some(cli.clone()));
+        ok(
+            &mut service,
+            "settings.update",
+            json!({ "patch": { "modelPath": "" } }),
+        );
+
+        let ready = ok(&mut service, "app.diagnostics", json!({}));
+        assert_eq!(ready["ffmpeg"]["ok"], true);
+        assert_eq!(ready["ffmpeg"]["path"], ffmpeg.to_string_lossy().as_ref());
+        assert_eq!(ready["whisperCli"]["ok"], true);
+        assert_eq!(ready["whisperModel"]["ok"], true);
+        assert!(ready["whisperModel"]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("ggml-base.bin"));
+        if std::env::var_os("CLIPSCRIBE_MODELS_DIR").is_none() {
+            assert_eq!(ready["whisperModel"]["source"], "bundled");
+        }
+        assert!(ready["settings"]["ffmpegPath"].as_str().unwrap().is_empty());
+
+        // 缺少真实文件时媒体命令应给出可操作错误，而不是把不存在的路径交给子进程。
+        let gone = tmp.path().join("gone-ffmpeg.exe");
+        service.set_ffmpeg_path(Some(gone));
+        let e = err(&mut service, "media.probe", json!({ "path": missing_model.to_string_lossy() }));
+        assert_eq!(e.code, ErrorCode::Ffmpeg);
+        assert!(e.message.contains("找不到 FFmpeg"));
     }
 }

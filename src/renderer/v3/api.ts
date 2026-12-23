@@ -127,7 +127,7 @@ export async function mcpStatus(): Promise<Result<McpStatus>> {
 }
 
 export async function pickPath(
-  purpose: 'openProject' | 'saveProject' | 'saveVideo' | 'saveCaptions' | 'pickModel',
+  purpose: 'openProject' | 'saveProject' | 'saveVideo' | 'saveCaptions' | 'pickModel' | 'pickFfmpeg',
   suggested?: string,
 ): Promise<string | null> {
   const tauri = native();
@@ -136,6 +136,7 @@ export async function pickPath(
     if (purpose === 'saveCaptions') return 'D:/ClipScribe/导出/字幕.srt';
     if (purpose === 'saveProject') return 'D:/ClipScribe/成都周末-第4稿.clipscribe.json';
     if (purpose === 'pickModel') return 'D:/ClipScribe/models/ggml-small.bin';
+    if (purpose === 'pickFfmpeg') return 'D:/ClipScribe/resources/ffmpeg/ffmpeg.exe';
     return null;
   }
   try {

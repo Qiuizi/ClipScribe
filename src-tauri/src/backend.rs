@@ -30,6 +30,37 @@ fn mcp_stdio_command()->String{
 fn clock()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
 fn json_file(p:&Path)->Value{n::read_bounded(p).ok().and_then(|s|serde_json::from_str(&s).ok()).unwrap_or(Value::Null)}
 fn save_json(path:&Path,v:&Value)->R<()>{n::write_atomic(path,&serde_json::to_vec(v).map_err(err)?)}
+fn ffmpeg_exe_name()->&'static str{if cfg!(windows){"ffmpeg.exe"}else{"ffmpeg"}}
+/// FFmpeg 解析顺序：设置中的 ffmpegPath → 环境变量 → 程序 resources/ffmpeg → PATH → 兜底候选路径。
+fn resolve_ffmpeg(resources:&Path,config:&Value)->PathBuf{
+    let bundled=resources.join("ffmpeg").join(ffmpeg_exe_name());
+    let configured=config.get("ffmpegPath").and_then(Value::as_str).map(str::trim).filter(|s|!s.is_empty()).map(PathBuf::from);
+    if let Some(p)=configured.as_ref().filter(|p|n::local(p).is_ok()&&p.is_file()){return p.clone();}
+    if let Some(p)=std::env::var_os("CLIPSCRIBE_FFMPEG_PATH").map(PathBuf::from).filter(|p|n::local(p).is_ok()&&p.is_file()){return p;}
+    if bundled.is_file(){return bundled;}
+    if let Some(p)=std::env::var_os("PATH").into_iter()
+        .flat_map(|dirs|std::env::split_paths(&dirs).collect::<Vec<_>>()).map(|dir|dir.join(ffmpeg_exe_name())).find(|p|p.is_file()){return p;}
+    configured.unwrap_or(bundled)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn resolve_ffmpeg_prefers_configured_file_then_bundled() {
+        let root=std::env::temp_dir().join(format!("clipscribe-ffmpeg-resolve-{}",std::process::id()));
+        let resources=root.join("resources");
+        let bundled=resources.join("ffmpeg").join(ffmpeg_exe_name());
+        fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        fs::write(&bundled,b"fake bundled").unwrap();
+        let custom=root.join("custom-ffmpeg.exe");
+        fs::write(&custom,b"fake custom").unwrap();
+        assert_eq!(resolve_ffmpeg(&resources,&json!({})),bundled);
+        assert_eq!(resolve_ffmpeg(&resources,&json!({"ffmpegPath":custom.to_string_lossy()})),custom);
+        assert_eq!(resolve_ffmpeg(&resources,&json!({"ffmpegPath":root.join("missing.exe").to_string_lossy()})),bundled);
+        let _=fs::remove_dir_all(&root);
+    }
+}
 impl State{
     pub fn new(app:&AppHandle)->R<Self>{
         let exe=std::env::current_exe().map_err(err)?;
@@ -37,11 +68,13 @@ impl State{
         let resources=if resources.is_dir(){resources}else{Path::new(env!("CARGO_MANIFEST_DIR")).join("../resources")};
         let data=if let Some(p)=std::env::var_os("CLIPSCRIBE_RUST_PROFILE"){n::local(Path::new(&p))?}else{app.path().app_local_data_dir().map_err(err)?};
         fs::create_dir_all(&data).map_err(err)?;
-        let config=Mutex::new(json_file(&data.join("settings.json")));
+        let raw_config=json_file(&data.join("settings.json"));
+        let initial_ffmpeg=resolve_ffmpeg(&resources,&raw_config);
+        let config=Mutex::new(raw_config);
         let recent=Mutex::new(json_file(&data.join("recent.json")).as_array().cloned().unwrap_or_default());
         let mut gateway=clipscribe_app::AppService::new();
         gateway.set_data_dir(Some(data.clone()));
-        gateway.set_ffmpeg_path(Some(resources.join(if cfg!(windows){"ffmpeg/ffmpeg.exe"}else{"ffmpeg/ffmpeg"})));
+        gateway.set_ffmpeg_path(Some(initial_ffmpeg));
         gateway.set_asr_cli_path(Some(resources.join(if cfg!(windows){"asr/whisper-cli.exe"}else{"asr/whisper-cli"})));
         gateway.set_event_sink(Some(Arc::new(crate::gateway::TauriEventSink::new(app.clone()))));
         let mcp_config_path=data.join("mcp.json");
@@ -82,27 +115,22 @@ impl State{
         Ok(state)
     }
     fn ff(&self)->PathBuf{
-        #[cfg(windows)] {
-            let local=self.0.resources.join("ffmpeg/ffmpeg.exe");
-            let override_path=std::env::var_os("CLIPSCRIBE_FFMPEG_PATH").map(PathBuf::from)
-                .filter(|p| n::local(p).is_ok() && p.is_file());
-            if let Some(p)=override_path{return p;}
-            if local.is_file(){return local;}
-            if let Some(p)=std::env::var_os("PATH").into_iter()
-                .flat_map(|dirs|std::env::split_paths(&dirs).collect::<Vec<_>>())
-                .filter(|p|n::local(p).is_ok()).map(|p|p.join("ffmpeg.exe")).find(|p|p.is_file()) {
-                return p;
-            }
-            local
-        }
-        #[cfg(not(windows))] {PathBuf::from("/usr/bin/ffmpeg")}
+        let config=self.0.config.lock().map(|c|c.clone()).unwrap_or(Value::Null);
+        resolve_ffmpeg(&self.0.resources,&config)
     }
     fn cli(&self)->PathBuf{self.0.resources.join(if cfg!(windows){"asr/whisper-cli.exe"}else{"asr/whisper-cli"})}
-    fn models(&self)->PathBuf{std::env::var_os("CLIPSCRIBE_MODELS_DIR").map(PathBuf::from).unwrap_or_else(||self.0.data.join("models"))}
+    fn models(&self)->PathBuf{std::env::var_os("CLIPSCRIBE_MODELS_DIR").filter(|v|!v.is_empty()).map(PathBuf::from).unwrap_or_else(||self.0.data.join("models"))}
     fn model(&self)->Option<PathBuf>{
         let c=self.0.config.lock().ok()?;
-        if let Some(p)=c["model"].as_str().map(PathBuf::from).filter(|p|p.is_file()){return Some(p);}
-        ["ggml-small.bin","ggml-base.bin","ggml-tiny.bin"].iter().map(|n|self.models().join(n)).find(|p|p.is_file())
+        for key in ["modelPath","model"]{
+            if let Some(p)=c[key].as_str().map(str::trim).filter(|s|!s.is_empty()).map(PathBuf::from).filter(|p|p.is_file()){return Some(p);}
+        }
+        let mut dirs=vec![self.models(),self.0.resources.join("asr").join("models")];
+        dirs.dedup();
+        for dir in dirs{
+            if let Some(p)=["ggml-small.bin","ggml-base.bin","ggml-tiny.bin"].iter().map(|n|dir.join(n)).find(|p|p.is_file()){return Some(p);}
+        }
+        None
     }
     fn grant(&self,path:&Path,kind:u8)->R<PathBuf>{
         let p=n::canonical(path)?;
@@ -136,8 +164,19 @@ impl State{
         let _=app.emit("clipscribe-task",v);
     }
     pub fn gateway_execute(&self, request: clipscribe_commands::GatewayRequest, origin: clipscribe_commands::Origin) -> clipscribe_commands::GatewayResponse {
+        let refresh_runtime = request.command == "settings.update";
         let mut service = self.0.gateway.lock().unwrap_or_else(|e| e.into_inner());
-        service.execute_with_origin(request, origin)
+        let response = service.execute_with_origin(request, origin);
+        // settings.update 可能改了 ffmpegPath：立即重读设置并热更新网关使用的 FFmpeg 路径。
+        if refresh_runtime && response.ok {
+            let raw = json_file(&self.0.data.join("settings.json"));
+            let ffmpeg = resolve_ffmpeg(&self.0.resources, &raw);
+            service.set_ffmpeg_path(Some(ffmpeg));
+            if let Ok(mut slot) = self.0.config.lock() {
+                *slot = raw;
+            }
+        }
+        response
     }
     /// 供内置 AI / 外部 MCP 适配层使用：返回解包后的结果或结构化错误。
     pub(crate) fn gateway_result(&self, request: clipscribe_commands::GatewayRequest, origin: clipscribe_commands::Origin) -> clipscribe_domain::Result<Value> {

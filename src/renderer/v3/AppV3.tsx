@@ -146,7 +146,7 @@ export function AppV3() {
       {leftRailOpen ? <div className="cs-rail-backdrop" onClick={() => useEditor.getState().toggleLeftRail()} /> : null}
 
       <div className="cs-shell">
-        <TopBar onOpenSettings={() => useEditor.getState().setSettingsOpen(true)} />
+        <TopBar onOpenSettings={() => useEditor.getState().setSettingsOpen(true, 'ai')} />
         {loading ? (
           <div className="cs-loading-bar" role="progressbar" aria-label="正在载入">
             <span />

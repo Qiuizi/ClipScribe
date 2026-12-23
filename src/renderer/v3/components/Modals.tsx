@@ -25,11 +25,9 @@ import {
   type AppSettings,
   type McpStatus,
 } from '../types';
-import { useEditor } from '../store';
+import { useEditor, type SettingsTab } from '../store';
 import { gw, mcpStatus, pickPath } from '../api';
 import { Modal, Segmented } from './ui';
-
-type SettingsTab = 'ai' | 'local' | 'mcp';
 
 function CopyButton({ text, label, onCopied }: { text: string; label?: string; onCopied: (ok: boolean) => void }) {
   const [copied, setCopied] = useState(false);
@@ -59,7 +57,11 @@ export function SettingsModal() {
   const setOpen = useEditor((s) => s.setSettingsOpen);
   const notify = useEditor((s) => s.notify);
   const refreshAiStatus = useEditor((s) => s.refreshAiStatus);
-  const [tab, setTab] = useState<SettingsTab>('ai');
+  const diagnostics = useEditor((s) => s.diagnostics);
+  const diagnosticsLoading = useEditor((s) => s.diagnosticsLoading);
+  const refreshDiagnostics = useEditor((s) => s.refreshDiagnostics);
+  const tab = useEditor((s) => s.settingsTab);
+  const setTab = useEditor((s) => s.setSettingsTab);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,6 +72,7 @@ export function SettingsModal() {
   const [temperature, setTemperature] = useState(0.3);
   const [maxTokens, setMaxTokens] = useState(2048);
   const [modelPath, setModelPath] = useState('');
+  const [ffmpegPath, setFfmpegPath] = useState('');
   const [outputDir, setOutputDir] = useState('');
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [mcp, setMcp] = useState<McpStatus | null>(null);
@@ -92,6 +95,7 @@ export function SettingsModal() {
     setTemperature(typeof s.ai?.temperature === 'number' ? s.ai.temperature : 0.3);
     setMaxTokens(typeof s.ai?.maxTokens === 'number' ? s.ai.maxTokens : 2048);
     setModelPath(s.modelPath ?? s.model ?? '');
+    setFfmpegPath(s.ffmpegPath ?? '');
     setOutputDir(s.outputDir ?? s.folder ?? '');
     setApiKey('');
   };
@@ -113,6 +117,7 @@ export function SettingsModal() {
     setSavedNote(null);
     void loadSettings();
     void loadMcp();
+    void refreshDiagnostics();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -156,14 +161,19 @@ export function SettingsModal() {
   const saveLocal = async () => {
     setSaving(true);
     const res = await gw('settings.update', {
-      patch: { modelPath: modelPath.trim(), outputDir: outputDir.trim() },
+      patch: { modelPath: modelPath.trim(), outputDir: outputDir.trim(), ffmpegPath: ffmpegPath.trim() },
     });
     setSaving(false);
     if (!res.ok) {
       notify('error', `保存失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
       return;
     }
-    setSavedNote('转写模型与输出位置已保存。');
+    const next = await refreshDiagnostics();
+    setSavedNote(
+      next?.ffmpeg.ok
+        ? '转写模型、FFmpeg 与输出位置已保存。'
+        : '设置已保存；但还没检测到可用的 FFmpeg，请检查路径是否正确。',
+    );
     await loadSettings();
   };
 
@@ -305,6 +315,48 @@ export function SettingsModal() {
             </div>
           </div>
 
+          <div className="cs-settings-status">
+            <span className={`cs-dot ${diagnostics?.ffmpeg.ok ? 'is-ok' : ''}`} />
+            <strong>{diagnostics?.ffmpeg.ok ? 'FFmpeg 已就绪' : '尚未找到 FFmpeg'}</strong>
+            <small title={diagnostics?.ffmpeg.ok ? (diagnostics.ffmpeg.version || diagnostics.ffmpeg.path) : (diagnostics?.ffmpeg.hint || '')}>
+              {diagnostics?.ffmpeg.ok
+                ? (diagnostics.ffmpeg.version || diagnostics.ffmpeg.path)
+                : (diagnostics?.ffmpeg.hint || '选择 ffmpeg.exe，或放到程序 resources/ffmpeg/ 目录后重新检测')}
+            </small>
+            <button
+              type="button"
+              className="cs-mini-btn"
+              onClick={() => void refreshDiagnostics()}
+              disabled={diagnosticsLoading}
+            >
+              <RefreshCw size={12} className={diagnosticsLoading ? 'cs-spin' : ''} /> 检测
+            </button>
+          </div>
+
+          <label className="cs-field">
+            <span>FFmpeg 可执行文件（导入与导出必需）</span>
+            <div className="cs-input-with-action">
+              <input
+                type="text"
+                value={ffmpegPath}
+                placeholder="留空则自动查找内置目录、环境变量与 PATH"
+                onChange={(e) => setFfmpegPath(e.target.value)}
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="cs-mini-btn"
+                onClick={async () => {
+                  const picked = await pickPath('pickFfmpeg', ffmpegPath);
+                  if (picked) setFfmpegPath(picked);
+                }}
+              >
+                <FolderOpen size={13} /> 选择 FFmpeg
+              </button>
+            </div>
+            <small>保存后立即生效；留空时依次查找 <code>CLIPSCRIBE_FFMPEG_PATH</code>、程序 <code>resources/ffmpeg/</code> 与系统 <code>PATH</code>。</small>
+          </label>
+
           <label className="cs-field">
             <span>Whisper 模型文件</span>
             <div className="cs-input-with-action">
@@ -326,8 +378,25 @@ export function SettingsModal() {
                 <FolderOpen size={13} /> 选择模型
               </button>
             </div>
-            <small>也可以留空，应用会依次查找环境变量 <code>CLIPSCRIBE_MODELS_DIR</code> 和程序数据目录下的 <code>models/</code>。</small>
+            <small>也可以留空，应用会依次查找环境变量 <code>CLIPSCRIBE_MODELS_DIR</code>、程序 <code>resources/asr/models/</code> 和数据目录下的 <code>models/</code>。</small>
           </label>
+
+          {diagnostics && !diagnostics.whisperCli.ok ? (
+            <div className="cs-settings-error">
+              <CircleAlert size={15} />
+              <span>{diagnostics.whisperCli.hint || '缺少 whisper-cli.exe，请重新下载完整发布包。'}</span>
+            </div>
+          ) : null}
+          {diagnostics ? (
+            <div className={`cs-settings-inline-status ${diagnostics.whisperModel.ok ? 'is-ready' : ''}`}>
+              <span className={`cs-dot ${diagnostics.whisperModel.ok ? 'is-ok' : ''}`} />
+              <span>
+                {diagnostics.whisperModel.ok
+                  ? `已识别转写模型：${diagnostics.whisperModel.path}`
+                  : (diagnostics.whisperModel.hint || '尚未找到 Whisper 模型')}
+              </span>
+            </div>
+          ) : null}
 
           <label className="cs-field">
             <span>默认导出目录</span>
