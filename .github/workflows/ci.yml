@@ -44,17 +44,34 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force resources/ffmpeg | Out-Null
+          function Find-RealFFmpeg {
+            Get-ChildItem 'C:\ProgramData\chocolatey' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -notmatch '(?i)\\chocolatey\\bin\\' } |
+              Sort-Object Length -Descending |
+              Select-Object -First 1
+          }
+          $source = $null
           $existing = Get-Command ffmpeg -ErrorAction SilentlyContinue
-          if (-not $existing) {
-            choco install ffmpeg -y --no-progress
-            $exe = Get-ChildItem 'C:\ProgramData\chocolatey' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $exe) { throw 'FFmpeg install failed' }
-            $source = $exe.FullName
-          } else {
+          if ($existing -and $existing.Source -and $existing.Source -notmatch '(?i)\\chocolatey\\bin\\') {
             $source = $existing.Source
           }
+          if (-not $source) {
+            $real = Find-RealFFmpeg
+            if ($real) { $source = $real.FullName }
+          }
+          if (-not $source) {
+            choco install ffmpeg -y --no-progress
+            $real = Find-RealFFmpeg
+            if (-not $real) { throw 'FFmpeg install failed' }
+            $source = $real.FullName
+          }
           Copy-Item -LiteralPath $source -Destination resources/ffmpeg/ffmpeg.exe -Force
-          & resources/ffmpeg/ffmpeg.exe -version | Select-Object -First 1
+          $versionLine = & resources/ffmpeg/ffmpeg.exe -version 2>&1 | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0 -or -not ("$versionLine" -match 'ffmpeg version')) {
+            throw "FFmpeg executable check failed: $versionLine"
+          }
+          Write-Output "Using $source"
+          Write-Output $versionLine
 
       - name: Frontend typecheck
         run: npm run typecheck
