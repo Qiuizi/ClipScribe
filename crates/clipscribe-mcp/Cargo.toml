@@ -1,0 +1,21 @@
+[package]
+name = "clipscribe-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "clipscribe_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "clipscribe-mcp"
+path = "src/main.rs"
+
+[dependencies]
+clipscribe-commands = { path = "../clipscribe-commands" }
+clipscribe-domain = { path = "../clipscribe-domain" }
+serde.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+ureq.workspace = true

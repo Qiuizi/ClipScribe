@@ -1,0 +1,18 @@
+[package]
+name = "clipscribe-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+clipscribe-commands = { path = "../clipscribe-commands" }
+clipscribe-core = { path = "../clipscribe-core" }
+clipscribe-domain = { path = "../clipscribe-domain" }
+clipscribe-engine = { path = "../clipscribe-engine" }
+clipscribe-storage = { path = "../clipscribe-storage" }
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

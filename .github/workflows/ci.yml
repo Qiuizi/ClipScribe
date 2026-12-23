@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "dot/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (Windows x64)
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      VITE_CONFIG_NATIVE_IGNORE_WARNING: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Prepare FFmpeg for integration tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force resources/ffmpeg | Out-Null
+          $existing = Get-Command ffmpeg -ErrorAction SilentlyContinue
+          if (-not $existing) {
+            choco install ffmpeg -y --no-progress
+            $exe = Get-ChildItem 'C:\ProgramData\chocolatey' -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { throw 'FFmpeg install failed' }
+            $source = $exe.FullName
+          } else {
+            $source = $existing.Source
+          }
+          Copy-Item -LiteralPath $source -Destination resources/ffmpeg/ffmpeg.exe -Force
+          & resources/ffmpeg/ffmpeg.exe -version | Select-Object -First 1
+
+      - name: Frontend typecheck
+        run: npm run typecheck
+
+      - name: Frontend production build
+        run: npm run build:renderer
+
+      - name: Rust check (all targets)
+        run: cargo check --workspace --all-targets --locked
+
+      - name: Rust tests
+        run: cargo test --workspace --locked
+
+      - name: Generated TypeScript bindings are up to date
+        run: npm run verify:bindings
+
+      - name: Legacy renderer regression tests
+        run: npm test
+
+      - name: Worker cancellation tests
+        run: npm run test:worker

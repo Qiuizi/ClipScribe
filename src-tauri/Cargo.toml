@@ -1,18 +1,21 @@
 [package]
 name = "clipscribe-rust"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2021"
 [build-dependencies]
 tauri-build = "2.8"
 [dependencies]
 tauri = { version = "2.13", features = ["protocol-asset"] }
+serde = { workspace = true }
 serde_json = "1"
 rfd = "0.18"
-clipscribe-core = { path = "../clip-core" }
+clipscribe-core = { path = "../crates/clipscribe-core" }
+clipscribe-app = { path = "../crates/clipscribe-app" }
+clipscribe-commands = { path = "../crates/clipscribe-commands" }
+clipscribe-domain = { path = "../crates/clipscribe-domain" }
+clipscribe-storage = { path = "../crates/clipscribe-storage" }
+clipscribe-ai = { path = "../crates/clipscribe-ai" }
+clipscribe-mcp = { path = "../crates/clipscribe-mcp" }
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
-
-[profile.release]
-strip = true
-codegen-units = 16

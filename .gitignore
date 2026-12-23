@@ -14,9 +14,9 @@ resources/asr/models/
 __pycache__/
 *.pyc
 
-/src-tauri/target/
+/target/
 /src-tauri/gen/
-/clip-core/target/
+/crates/*/target/
 
 /resources/ffmpeg/ffmpeg.exe
 /resources/yt-dlp/yt-dlp.exe

@@ -9,8 +9,24 @@ struct Inner {
     resources:PathBuf, data:PathBuf, files:Mutex<HashMap<PathBuf,u8>>, config:Mutex<Value>,
     recent:Mutex<Vec<Value>>, draft_lock:Mutex<()>, task:Mutex<Option<Value>>,
     asr:Mutex<Option<Arc<AtomicBool>>>, id:AtomicU64,
+    gateway:Mutex<clipscribe_app::AppService>,
+    app:AppHandle,
+    mcp_bridge:Mutex<Option<clipscribe_mcp::BridgeHandle>>,
+    mcp_config_path:PathBuf,
 }
 const MEDIA:u8=1;const SRT:u8=2;const PROJECT:u8=4;const WRITABLE:u8=8;
+/// 解析 MCP stdio 代理可执行文件：打包目录旁边的 clipscribe-mcp(.exe) 优先，其次回退 PATH。
+fn mcp_stdio_command()->String{
+    if let Ok(exe)=std::env::current_exe(){
+        if let Some(dir)=exe.parent(){
+            let name=if cfg!(windows){"clipscribe-mcp.exe"}else{"clipscribe-mcp"};
+            for candidate in [dir.join(name),dir.join("resources").join(name)]{
+                if candidate.is_file(){return n::strpath(&candidate);}
+            }
+        }
+    }
+    "clipscribe-mcp".into()
+}
 fn clock()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
 fn json_file(p:&Path)->Value{n::read_bounded(p).ok().and_then(|s|serde_json::from_str(&s).ok()).unwrap_or(Value::Null)}
 fn save_json(path:&Path,v:&Value)->R<()>{n::write_atomic(path,&serde_json::to_vec(v).map_err(err)?)}
@@ -23,7 +39,47 @@ impl State{
         fs::create_dir_all(&data).map_err(err)?;
         let config=Mutex::new(json_file(&data.join("settings.json")));
         let recent=Mutex::new(json_file(&data.join("recent.json")).as_array().cloned().unwrap_or_default());
-        Ok(Self(Arc::new(Inner{resources,data,files:Mutex::default(),config,recent,draft_lock:Mutex::default(),task:Mutex::default(),asr:Mutex::default(),id:AtomicU64::new(1)})))
+        let mut gateway=clipscribe_app::AppService::new();
+        gateway.set_data_dir(Some(data.clone()));
+        gateway.set_ffmpeg_path(Some(resources.join(if cfg!(windows){"ffmpeg/ffmpeg.exe"}else{"ffmpeg/ffmpeg"})));
+        gateway.set_asr_cli_path(Some(resources.join(if cfg!(windows){"asr/whisper-cli.exe"}else{"asr/whisper-cli"})));
+        gateway.set_event_sink(Some(Arc::new(crate::gateway::TauriEventSink::new(app.clone()))));
+        let mcp_config_path=data.join("mcp.json");
+        let mcp_config_save=mcp_config_path.clone();
+        let state=Self(Arc::new(Inner{resources,data,files:Mutex::default(),config,recent,draft_lock:Mutex::default(),task:Mutex::default(),asr:Mutex::default(),id:AtomicU64::new(1),gateway:Mutex::new(gateway),app:app.clone(),mcp_bridge:Mutex::default(),mcp_config_path}));
+        // 启动仅监听 127.0.0.1 的外部 MCP 本地桥；失败不阻断桌面端启动，状态可在 mcp_status 查看。
+        let executor_state=state.clone();
+        let executor=move |command:&str,payload:Value| -> clipscribe_domain::Result<Value>{
+            let request=clipscribe_commands::GatewayRequest::new(command,payload.clone());
+            let data=executor_state.gateway_result(request,clipscribe_commands::Origin::ExternalMcp)?;
+            if matches!(command,"edit.begin"|"edit.apply_ops"|"edit.review"){
+                let session_id=data["sessionId"].as_str().or_else(||payload["sessionId"].as_str()).unwrap_or("");
+                if !session_id.is_empty(){
+                    let _=executor_state.0.app.emit(crate::gateway::EVENT_MCP_SESSION,json!({
+                        "sessionId":session_id,
+                        "projectId":data["projectId"].as_str().or_else(||payload["projectId"].as_str()),
+                        "command":command,
+                    }));
+                }
+            }
+            Ok(data)
+        };
+        let handler=Arc::new(clipscribe_mcp::McpHandler::new(Arc::new(executor)));
+        match clipscribe_mcp::start_bridge(handler){
+            Ok(bridge)=>{
+                let mcp_command=mcp_stdio_command();
+                let config=json!({
+                    "url":bridge.url,
+                    "token":bridge.token,
+                    "port":bridge.port,
+                    "mcpServers":{ "clipscribe":{ "command":mcp_command, "args":["--url",bridge.url,"--token",bridge.token] } }
+                });
+                let _=save_json(&mcp_config_save,&config);
+                *state.0.mcp_bridge.lock().unwrap_or_else(|e|e.into_inner())=Some(bridge);
+            }
+            Err(e)=>eprintln!("[clipscribe] MCP bridge disabled: {e}"),
+        }
+        Ok(state)
     }
     fn ff(&self)->PathBuf{
         #[cfg(windows)] {
@@ -79,6 +135,65 @@ impl State{
         if let Ok(mut slot)=self.0.task.lock(){*slot=Some(v.clone());}
         let _=app.emit("clipscribe-task",v);
     }
+    pub fn gateway_execute(&self, request: clipscribe_commands::GatewayRequest, origin: clipscribe_commands::Origin) -> clipscribe_commands::GatewayResponse {
+        let mut service = self.0.gateway.lock().unwrap_or_else(|e| e.into_inner());
+        service.execute_with_origin(request, origin)
+    }
+    /// 供内置 AI / 外部 MCP 适配层使用：返回解包后的结果或结构化错误。
+    pub(crate) fn gateway_result(&self, request: clipscribe_commands::GatewayRequest, origin: clipscribe_commands::Origin) -> clipscribe_domain::Result<Value> {
+        let response=self.gateway_execute(request,origin);
+        response.into_result()
+    }
+    pub(crate) fn settings_view(&self) -> clipscribe_domain::Result<Value> {
+        self.gateway_result(clipscribe_commands::GatewayRequest::new("settings.get",json!({})),clipscribe_commands::Origin::Ui)
+    }
+    pub(crate) fn ai_secret(&self) -> clipscribe_domain::Result<String> {
+        let service=self.0.gateway.lock().unwrap_or_else(|e|e.into_inner());
+        service.current_ai_secret()
+    }
+    pub(crate) fn mcp_status_value(&self) -> Value {
+        let bridge=self.0.mcp_bridge.lock().unwrap_or_else(|e|e.into_inner());
+        let mcp_command=mcp_stdio_command();
+        match bridge.as_ref() {
+            Some(b)=>json!({
+                "running":true,
+                "port":b.port,
+                "url":b.url,
+                "token":b.token,
+                "configPath":n::strpath(&self.0.mcp_config_path),
+                "stdioCommand":mcp_command,
+                "allowedCommands":clipscribe_mcp::EXTERNAL_MCP_COMMANDS,
+                "clientConfig":{
+                    "mcpServers":{
+                        "clipscribe":{ "command":mcp_command, "args":["--url",b.url,"--token",b.token] }
+                    }
+                }
+            }),
+            None=>json!({
+                "running":false,
+                "configPath":n::strpath(&self.0.mcp_config_path),
+                "stdioCommand":mcp_command,
+                "allowedCommands":clipscribe_mcp::EXTERNAL_MCP_COMMANDS,
+                "hint":"本地 MCP 桥未能启动，请查看应用日志"
+            }),
+        }
+    }
+    /// 新网关命令导入的素材不在旧授权表里：预览时校验它属于某个已打开工程（或旧授权表）。
+    pub fn preview_path(&self, path:&str)->R<String>{
+        let p=n::canonical(Path::new(path))?;
+        let normalized=n::strpath(&p);
+        let granted=self.0.files.lock().map_err(err)?.get(&p).copied().unwrap_or(0)&MEDIA!=0;
+        if !granted {
+            let known={ let service=self.0.gateway.lock().unwrap_or_else(|e|e.into_inner()); service.known_source_paths() };
+            let allowed=known.iter().any(|src|{
+                n::canonical(Path::new(src)).map(|q|n::strpath(&q)==normalized).unwrap_or(false)
+            });
+            if !allowed{return Err("该文件不是当前打开工程的素材，无法预览".into());}
+        }
+        self.0.app.asset_protocol_scope().allow_file(&p).map_err(err)?;
+        *self.0.files.lock().map_err(err)?.entry(p.clone()).or_default()|=MEDIA;
+        Ok(normalized)
+    }
     fn job(&self)->(u64,u64){(self.0.id.fetch_add(1,Ordering::Relaxed),clock())}
 }
 fn state(app:&AppHandle)->State{app.state::<State>().inner().clone()}
@@ -95,10 +210,38 @@ fn destination(s:&State,source:&str,label:&str,suffix:&str)->R<Option<PathBuf>>{
 }
 fn cfg(s:&State)->R<Value>{
     let j=s.0.config.lock().map_err(err)?;
-    Ok(json!({"asrEngine":"cpp","pythonPath":"","modelPath":j["model"].as_str().unwrap_or(""),"outputDir":j["folder"].as_str().unwrap_or(""),"ffmpegPath":"","ai":{"apiKey":"","baseUrl":"","model":"","temperature":0.7,"maxTokens":4096},"browserEngine":"auto","linkCookies":{"mode":"none","browser":"firefox","file":""},"checkUpdates":false}))
+    let view=clipscribe_storage::settings::editor_view(&j);
+    Ok(json!({
+        "asrEngine": view["asrEngine"],
+        "pythonPath": view["pythonPath"],
+        "modelPath": view["modelPath"],
+        "outputDir": view["outputDir"],
+        "ffmpegPath": view["ffmpegPath"],
+        "ai": view["ai"],
+        "browserEngine": view["browserEngine"],
+        "linkCookies": view["linkCookies"],
+        "checkUpdates": view["checkUpdates"],
+        "hasApiKey": view["hasApiKey"]
+    }))
 }
 #[tauri::command] pub fn settings_get(app:AppHandle)->R<Value>{cfg(&state(&app))}
-#[tauri::command] pub fn settings_set(app:AppHandle,patch:Value)->R<Value>{drop(patch);cfg(&state(&app))}
+#[tauri::command] pub fn settings_set(app:AppHandle,patch:Value)->R<Value>{
+    let s=state(&app);
+    let response=s.gateway_execute(
+        clipscribe_commands::GatewayRequest::new("settings.update",json!({ "patch": patch })),
+        clipscribe_commands::Origin::Ui,
+    );
+    if !response.ok {
+        let message=response.error.map(|e|match e.hint{
+            Some(h)=>format!("{}：{}（{}）",e.code.as_str(),e.message,h),
+            None=>format!("{}：{}",e.code.as_str(),e.message),
+        }).unwrap_or_else(||"设置保存失败".into());
+        return Err(message);
+    }
+    let updated=clipscribe_storage::settings::load_raw(&clipscribe_storage::settings::settings_path(&s.0.data));
+    *s.0.config.lock().map_err(err)?=updated;
+    cfg(&s)
+}
 #[tauri::command] pub fn ffmpeg_status(app:AppHandle)->Option<Value>{let p=state(&app).ff();p.is_file().then(||json!({"path":n::strpath(&p),"source":"bundled"}))}
 #[tauri::command] pub async fn pick_output_dir(app:AppHandle)->R<Option<String>>{
     let s=state(&app);bg(move||{

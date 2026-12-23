@@ -14,23 +14,30 @@ try {
 if (Select-String -LiteralPath 'dist/renderer/index.html' -SimpleMatch 'Content-Security-Policy' -Quiet) {
     throw 'Electron CSP still present in Rust shell'
 }
-cargo test --manifest-path clip-core/Cargo.toml --locked
-Check-Native 'Rust core tests'
+if (Test-Path -LiteralPath 'resources\ffmpeg\ffmpeg.exe') {
+    $env:CLIPSCRIBE_TEST_FFMPEG=(Resolve-Path -LiteralPath 'resources\ffmpeg\ffmpeg.exe').Path
+}
+cargo test --workspace --locked
+Check-Native 'Rust workspace tests'
 cargo build --manifest-path src-tauri/Cargo.toml --release --locked
-Check-Native 'Windows release build'
+Check-Native 'Windows release build (ClipScribe)'
+cargo build --release --locked -p clipscribe-mcp
+Check-Native 'Windows release build (clipscribe-mcp)'
 $root = (Get-Location).Path
 $version = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-if($version -ne '2.0.0'){ throw "Unexpected version $version" }
+if($version -ne '3.0.0'){ throw "Unexpected version $version" }
 $base = Join-Path $root ('release\staged-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss'))
 $label = "ClipScribe-$version-Windows-x64"
 $out = Join-Path $base $label
 $zip = Join-Path $base "$label.zip"
 New-Item -ItemType Directory -Path (Join-Path $out 'resources\asr'),(Join-Path $out 'resources\ffmpeg'),(Join-Path $out 'licenses') -Force | Out-Null
-Copy-Item -LiteralPath 'src-tauri\target\release\clipscribe-rust.exe' -Destination (Join-Path $out 'ClipScribe.exe')
+Copy-Item -LiteralPath 'target\release\clipscribe-rust.exe' -Destination (Join-Path $out 'ClipScribe.exe')
+Copy-Item -LiteralPath 'target\release\clipscribe-mcp.exe' -Destination (Join-Path $out 'clipscribe-mcp.exe')
 foreach($f in @('whisper-cli.exe','whisper.dll','ggml.dll','ggml-base.dll','ggml-cpu.dll')){
-    Copy-Item -LiteralPath (Join-Path 'resources\asr' $f) -Destination (Join-Path $out 'resources\asr')
+    $src = Join-Path 'resources\asr' $f
+    if(Test-Path -LiteralPath $src){ Copy-Item -LiteralPath $src -Destination (Join-Path $out 'resources\asr') }
 }
-Copy-Item -LiteralPath 'LICENSE','docs/quick-start-2.0.0.md','docs/third-party-rust-release.md' -Destination $out
+Copy-Item -LiteralPath 'LICENSE','README.md','docs/quick-start-3.0.0.md','docs/AI-AND-MCP.md','docs/third-party-rust-release.md' -Destination $out
 Copy-Item -LiteralPath 'licenses\whisper.cpp-MIT.txt' -Destination (Join-Path $out 'licenses')
 $r = cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc
 Check-Native 'Rust dependency metadata'
@@ -75,7 +82,7 @@ start "" "%BASE%ClipScribe.exe"
 "@
 $crlf=[string][char]13+[char]10
 [IO.File]::WriteAllText((Join-Path $out 'Open-ClipScribe.cmd'), $launcher.Replace($crlf,[string][char]10).Replace([string][char]10,$crlf), [Text.ASCIIEncoding]::new())
-Set-Content -LiteralPath (Join-Path $out 'resources/ffmpeg/PLACE-FFMPEG-HERE.txt') -Value 'If FFmpeg is not in PATH, place ffmpeg.exe in this folder. See quick-start-2.0.0.md.' -Encoding ascii
+Set-Content -LiteralPath (Join-Path $out 'resources/ffmpeg/PLACE-FFMPEG-HERE.txt') -Value 'If FFmpeg is not in PATH, place ffmpeg.exe in this folder. See quick-start-3.0.0.md.' -Encoding ascii
 Compress-Archive -LiteralPath $out -DestinationPath $zip -CompressionLevel Optimal
 Add-Type -AssemblyName System.IO.Compression
 $stream=[IO.File]::OpenRead($zip)
@@ -83,6 +90,7 @@ try{
     $archive=[IO.Compression.ZipArchive]::new($stream)
     $files=$archive.Entries.FullName
     if(-not ($files -match '[/\\]ClipScribe\.exe$') -or -not ($files -match '[/\\]Open-ClipScribe\.cmd$')){throw 'Missing portable executable or launcher'}
+    if(-not ($files -match '[/\\]clipscribe-mcp\.exe$')){throw 'Missing MCP stdio sidecar'}
     if($files -match '(?i)(^|[/\\])(ffmpeg\.exe|yt-dlp\.exe|ggml-.*\.bin|profile)([/\\]|$)'){throw 'Unexpected external runtime, model or profile in deliverable'}
     $archive.Dispose()
 } finally {$stream.Dispose()}
