@@ -8,7 +8,7 @@ ClipScribe 把「逐句改文稿」「多轨成片」与「高光切片」放进
 
 > **当前代码版本：ClipScribe 3.1.0**（Windows x64 预览构建，未签名）。已完成 3.0 的 Rust 核心、03 文稿剪辑室 + 01 剪辑台、内置 BYOK Agent 与 MCP 桥，并在 3.1 加入**高光切片到竖屏成片工作流、多轨成片引擎（B-roll / 画中画 / 音乐 / ducking / 转场 / -14 LUFS / 降噪）、FFmpeg & Whisper 一键下载与内置示例短片、Agent 2.0（只读素材理解、4 个剪辑 Skills、30 条固定评测集）**。旧版链接导入、无损/智能导出等仍在后续计划，见 [路线图](ROADMAP.md)。
 >
-> **3.0.0 发布下载**：[Windows x64 便携包](https://github.com/Qiuizi/ClipScribe/releases/download/v3.0.0/ClipScribe-3.0.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v3.0.0/SHA256SUMS.txt) · [版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v3.0.0) · [快速开始](docs/quick-start-3.0.0.md)。3.1.0 的更新说明见 [docs/release-notes-3.1.0.md](docs/release-notes-3.1.0.md)。2.0 的便携版仍可下载，见文末「历史版本」。
+> **3.1.0 发布下载**：[Windows x64 便携包](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt) · [版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0) · [快速开始](docs/quick-start-3.1.0.md)。更新详情见 [docs/release-notes-3.1.0.md](docs/release-notes-3.1.0.md)；3.0 与 2.0 便携版仍可下载，见文末「历史版本」。
 
 ![文稿剪辑室：逐句修改，AI 批注内联在文稿中](docs/design/screenshots/v3-ui/02-script-pending.png)
 
@@ -143,6 +143,7 @@ CI 配置见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。本地浏�
 
 ## 历史版本
 
+- **3.0.0（文稿剪辑室 + 剪辑台）**：[版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v3.0.0) · [下载 ClipScribe-3.0.0-Windows-x64.zip](https://github.com/Qiuizi/ClipScribe/releases/download/v3.0.0/ClipScribe-3.0.0-Windows-x64.zip) · [使用说明](docs/quick-start-3.0.0.md)
 - **2.0.0（自带 Rust 核心的便携版）**：[版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0) · [下载 ClipScribe-2.0.0-Windows-x64.zip](https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip) · [使用说明](docs/quick-start-2.0.0.md)
 - **0.6.0（Electron 旧版，支持链接导入与无损导出）**：[v0.6.0](https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0)
 - 官网：<https://clipscribe-khaki.vercel.app/>

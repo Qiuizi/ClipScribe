@@ -25,7 +25,14 @@ cargo build --release --locked -p clipscribe-mcp
 Check-Native 'Windows release build (clipscribe-mcp)'
 $root = (Get-Location).Path
 $version = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-if($version -ne '3.0.0'){ throw "Unexpected version $version" }
+if($version -notmatch '^\d+\.\d+\.\d+$'){ throw "Unexpected version $version" }
+$pkgVersion = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+if($pkgVersion -ne $version){ throw "package.json version $pkgVersion does not match tauri.conf.json $version" }
+if(-not (Select-String -LiteralPath 'src-tauri/Cargo.toml' -Pattern "^version = `"$([regex]::Escape($version))`"$" -Quiet)){ throw "src-tauri/Cargo.toml version does not match $version" }
+$quickStart = "docs/quick-start-$version.md"
+$releaseNotes = "docs/release-notes-$version.md"
+if(-not (Test-Path -LiteralPath $quickStart)){ throw "Missing $quickStart" }
+if(-not (Test-Path -LiteralPath $releaseNotes)){ throw "Missing $releaseNotes" }
 $base = Join-Path $root ('release\staged-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss'))
 $label = "ClipScribe-$version-Windows-x64"
 $out = Join-Path $base $label
@@ -37,7 +44,7 @@ foreach($f in @('whisper-cli.exe','whisper.dll','ggml.dll','ggml-base.dll','ggml
     $src = Join-Path 'resources\asr' $f
     if(Test-Path -LiteralPath $src){ Copy-Item -LiteralPath $src -Destination (Join-Path $out 'resources\asr') }
 }
-Copy-Item -LiteralPath 'LICENSE','README.md','docs/quick-start-3.0.0.md','docs/AI-AND-MCP.md','docs/third-party-rust-release.md' -Destination $out
+Copy-Item -LiteralPath 'LICENSE','README.md',$quickStart,$releaseNotes,'docs/AI-AND-MCP.md','docs/third-party-rust-release.md' -Destination $out
 Copy-Item -LiteralPath 'licenses\whisper.cpp-MIT.txt' -Destination (Join-Path $out 'licenses')
 $r = cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc
 Check-Native 'Rust dependency metadata'
@@ -82,7 +89,7 @@ start "" "%BASE%ClipScribe.exe"
 "@
 $crlf=[string][char]13+[char]10
 [IO.File]::WriteAllText((Join-Path $out 'Open-ClipScribe.cmd'), $launcher.Replace($crlf,[string][char]10).Replace([string][char]10,$crlf), [Text.ASCIIEncoding]::new())
-Set-Content -LiteralPath (Join-Path $out 'resources/ffmpeg/PLACE-FFMPEG-HERE.txt') -Value 'If FFmpeg is not in PATH, place ffmpeg.exe in this folder. See quick-start-3.0.0.md.' -Encoding ascii
+Set-Content -LiteralPath (Join-Path $out 'resources/ffmpeg/PLACE-FFMPEG-HERE.txt') -Value "If FFmpeg is not in PATH, place ffmpeg.exe in this folder. See quick-start-$version.md." -Encoding ascii
 Compress-Archive -LiteralPath $out -DestinationPath $zip -CompressionLevel Optimal
 Add-Type -AssemblyName System.IO.Compression
 $stream=[IO.File]::OpenRead($zip)
