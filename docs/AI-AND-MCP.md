@@ -1,6 +1,6 @@
 # AI 与 MCP 指南
 
-ClipScribe 3.0 有两条 AI 通道，共用同一套只读命令与草稿编辑会话：
+ClipScribe 3.1 有两条 AI 通道，共用同一套只读命令、草稿编辑会话与剪辑 Skills：
 
 1. **内置 AI 搭档（BYOK）**：在应用内聊天，由 Rust 里的 Agent 循环调用模型与工具。
 2. **外部 Agent（MCP）**：Claude Desktop、Cursor 等 MCP 客户端连接应用内置的本地桥，像操作一个「可审阅的剪辑助手」一样操作当前工程。
@@ -25,7 +25,7 @@ ClipScribe 3.0 有两条 AI 通道，共用同一套只读命令与草稿编辑�
 
 密钥不会写入 `settings.json`、工程文件或日志；`settings.get` 只返回 `hasApiKey`。
 
-### Agent 工具（8 个）
+### Agent 工具（11 个）
 
 | 工具 | 映射命令 | 作用 |
 |---|---|---|
@@ -37,10 +37,19 @@ ClipScribe 3.0 有两条 AI 通道，共用同一套只读命令与草稿编辑�
 | `discard_edit` | `edit.discard` | 丢弃草稿，不改工程 |
 | `history_status` | `history.status` | 查询撤销/重做深度与 revision |
 | `capabilities` | `app.capabilities` | 查询命令与能力清单 |
+| `inspect_media` | `media.inspect` | 只读分析素材：镜头切点、静音区间、响度与中文摘要（当前不包含人脸区域检测） |
+| `suggest_clips` | `highlights.suggest` | 只读生成 12–60 秒高光候选与评分、标题、封面、理由 |
+| `get_skills` | `ai.skills` | 读取内置剪辑 Skills（口播精剪、访谈高光、教程切片、旅行 Vlog） |
 
 Agent 循环会记录每一步工具调用，界面在聊天气泡下折叠展示。一次对话最多允许有限轮工具调用（见 `crates/clipscribe-ai`），模型不返回最终文本或工具参数不合法时以错误卡片收尾，不会静默改动任何内容。
 
-支持的 `EditOp` 共 16 种：`timeline.split`、`timeline.remove_clips`、`timeline.move`、`timeline.remove_source_ranges`、`timeline.set_export_range`、`clip.set_speed`、`clip.set_volume`、`sequence.set_fades`、`project.set_aspect`、`project.set_quality`、`project.set_blurred_background`、`captions.add`、`captions.update`、`captions.delete`、`captions.replace_all`、`captions.set_style`。
+**剪辑 Skills**：聊天面板顶部可选择内置 Skill，桌面端 `ai_chat` 会把对应提示词拼进系统提示；每个 Skill 规定 AI 的工作方式（例如口播精剪优先删停顿/口癖/重录，教程切片保证每条只讲一个完整知识点）。Skills 只是提示词预设，不授予额外权限，仍然只能起草变更单。
+
+支持的 `EditOp` 共 22 种：`timeline.split`、`timeline.remove_clips`、`timeline.move`、`timeline.remove_source_ranges`、`timeline.set_export_range`、`clip.set_speed`、`clip.set_volume`、`sequence.set_fades`、`project.set_aspect`、`project.set_quality`、`project.set_blurred_background`、`captions.add`、`captions.update`、`captions.delete`、`captions.replace_all`、`captions.set_style`、`track.add`、`clip.add`、`clip.set_audio`、`clip.set_overlay`、`sequence.set_transition`、`project.set_audio_processing`。多轨渲染支持图片/B-roll/画中画、背景音乐、淡入淡出、sidechain ducking、`-14 LUFS` 响度统一与降噪；人脸位置检测未实现（FFmpeg 构建不含 `facedetect`），`media.inspect` 会在 warnings 中说明。
+
+### 高光评测集
+
+`evals/highlights-30.json` 固定包含 30 条案例（停顿、口癖、重录、数字钩子、长/短视频、无字幕、仅转写、中英混排等）。`cargo test -p clipscribe-app evals_highlights_30 --locked -- --nocapture` 会输出候选有效性、时长合法性、标题覆盖、字幕顺序、清理命中率与父工程未修改率；当前全部为 100%。
 
 ### 推荐提示词
 
@@ -49,6 +58,8 @@ Agent 循环会记录每一步工具调用，界面在聊天气泡下折叠展�
 - 「把语气词和太短的碎句清理一下」
 - 「把成片压到 1 分钟以内」
 - 「检查字幕里有没有明显的错别字」
+- 「巡检这条素材，告诉我哪里停顿太久、响度差多少」
+- 「帮我找 3 个 12–60 秒的高光候选，再按访谈高光 Skill 精剪第一条」
 
 ## 2. 外部 Agent（MCP）
 
@@ -74,6 +85,7 @@ MCP 侧只暴露两个工具：`clipscribe_capabilities`（列出当前可用命
 ```text
 app.capabilities  project.view  project.summary  captions.export  history.status
 edit.begin  edit.apply_ops  edit.review  edit.discard
+media.inspect  highlights.suggest  ai.skills
 ```
 
 不开放：`edit.apply`、`history.undo/redo`、`export.*`、`project.save/save_as/close`、`settings.update`、`asr.*`、`task.cancel` 等。

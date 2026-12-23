@@ -10,6 +10,10 @@ import type { CaptionStyle } from '@shared/generated/CaptionStyle';
 import type { Aspect } from '@shared/generated/Aspect';
 import type { Quality } from '@shared/generated/Quality';
 import type { CaptionSource } from '@shared/generated/CaptionSource';
+import type { ClipOverlay } from '@shared/generated/ClipOverlay';
+import type { TransitionKind } from '@shared/generated/TransitionKind';
+import type { OverlayFit } from '@shared/generated/OverlayFit';
+import type { HighlightInfo } from '@shared/generated/HighlightInfo';
 
 export type {
   ProjectView,
@@ -24,6 +28,10 @@ export type {
   Aspect,
   Quality,
   CaptionSource,
+  ClipOverlay,
+  TransitionKind,
+  OverlayFit,
+  HighlightInfo,
 };
 
 export const TICKS_PER_SECOND = 254_016_000;
@@ -108,6 +116,52 @@ export type AiChatResult = {
   toolCalls: ChatToolTrace[];
   pendingEdits: Array<{ sessionId: string; projectId: string; review: SessionReviewLite }>;
   steps: number;
+  skillId?: string | null;
+};
+
+export type AiSkill = {
+  id: string;
+  name: string;
+  description: string;
+  prompt: string;
+  icon: string;
+};
+
+export type HighlightCandidate = {
+  candidateId: string;
+  startTick: number;
+  endTick: number;
+  durationTick: number;
+  score: number;
+  title: string;
+  coverText: string;
+  hook: string;
+  reasons: string[];
+  previewText: string;
+  captionCount: number;
+};
+
+export type HighlightsSuggestResult = {
+  projectId: string;
+  candidates: HighlightCandidate[];
+  count: number;
+  hasTranscript: boolean;
+  captionCount: number;
+};
+
+export type CleanStats = {
+  removedPauses: number;
+  removedFillers: number;
+  removedRetakes: number;
+};
+
+export type SetupProgress = {
+  kind: 'ffmpeg' | 'model';
+  status: 'downloading' | 'extracting' | 'done' | 'error' | 'cancelled';
+  received: number;
+  total: number | null;
+  percent: number;
+  message: string;
 };
 
 export type AiStatus = {

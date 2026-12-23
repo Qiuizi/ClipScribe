@@ -325,6 +325,7 @@ dependencies = [
 name = "clipscribe-app"
 version = "0.1.0"
 dependencies = [
+ "clipscribe-ai",
  "clipscribe-commands",
  "clipscribe-core",
  "clipscribe-domain",
@@ -391,7 +392,7 @@ dependencies = [
 
 [[package]]
 name = "clipscribe-rust"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "clipscribe-ai",
  "clipscribe-app",
@@ -405,6 +406,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "ureq",
 ]
 
 [[package]]

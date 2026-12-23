@@ -6,7 +6,7 @@
 
 use clipscribe_domain::ids::{CaptionId, ClipId, IdGen, ProjectId, SessionId};
 use clipscribe_domain::ops::{apply_op, EditOp, OpEffect};
-use clipscribe_domain::project::{Caption, Clip, ProjectV2};
+use clipscribe_domain::project::{Caption, Clip, ProjectV2, TrackKind};
 use clipscribe_domain::time::Ticks;
 use clipscribe_domain::timeline::{export_duration_tick, timeline_duration_tick};
 use clipscribe_domain::view::ProjectView;
@@ -274,6 +274,33 @@ pub fn diff_projects(base: &ProjectV2, draft: &ProjectV2) -> ChangeSummary {
     if base.transcript != draft.transcript {
         settings_changed.push("transcript".to_owned());
     }
+    if base.settings.transition != draft.settings.transition
+        || base.settings.transition_duration_tick != draft.settings.transition_duration_tick
+    {
+        settings_changed.push("transition".to_owned());
+    }
+    if base.settings.voice_denoise != draft.settings.voice_denoise
+        || base.settings.loudness_normalize != draft.settings.loudness_normalize
+        || base.settings.duck_music != draft.settings.duck_music
+    {
+        settings_changed.push("audioProcessing".to_owned());
+    }
+    if base.settings.highlight != draft.settings.highlight {
+        settings_changed.push("highlight".to_owned());
+    }
+    let base_track_ids: Vec<(&str, TrackKind)> = base
+        .tracks
+        .iter()
+        .map(|t| (t.id.as_str(), t.kind))
+        .collect();
+    let draft_track_ids: Vec<(&str, TrackKind)> = draft
+        .tracks
+        .iter()
+        .map(|t| (t.id.as_str(), t.kind))
+        .collect();
+    if base_track_ids != draft_track_ids {
+        settings_changed.push("tracks".to_owned());
+    }
 
     let duration_before_tick = timeline_duration_tick(base);
     let duration_after_tick = timeline_duration_tick(draft);
@@ -372,6 +399,9 @@ mod tests {
             volume: 1.0,
             link_group: None,
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         p.tracks[0].clips = vec![
             mk("v1", "src_1", 0, sec(2.0), 0),
@@ -509,6 +539,9 @@ mod tests {
             volume: 1.0,
             link_group: None,
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         });
         draft.captions.push(clipscribe_domain::project::Caption {
             id: clipscribe_domain::ids::CaptionId::new("c1"),

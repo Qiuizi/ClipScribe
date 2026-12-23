@@ -91,6 +91,8 @@ pub fn validate_project(project: &ProjectV2) -> Vec<Violation> {
     }
 
     // 轨道与片段：全局 ID 唯一性
+    let primary_video = project.tracks.iter().position(|t| t.kind == TrackKind::Video);
+    let primary_audio = project.tracks.iter().position(|t| t.kind == TrackKind::Audio);
     let mut track_ids = HashSet::new();
     let mut clip_ids: HashSet<String> = HashSet::new();
     for (ti, track) in project.tracks.iter().enumerate() {
@@ -110,7 +112,9 @@ pub fn validate_project(project: &ProjectV2) -> Vec<Violation> {
                 ));
             }
         }
-        check_track(track, &source_ids, project, ti, &mut violations);
+        let continuous = matches!(track.kind, TrackKind::Video | TrackKind::Audio)
+            && (Some(ti) == primary_video || Some(ti) == primary_audio);
+        check_track(track, &source_ids, project, ti, continuous, &mut violations);
     }
 
     // 主视频轨片段上限（旧导出一致限制）
@@ -146,6 +150,7 @@ fn check_track(
     source_ids: &HashSet<String>,
     project: &ProjectV2,
     ti: usize,
+    continuous: bool,
     violations: &mut Vec<Violation>,
 ) {
     let mut previous_end: Option<Ticks> = None;
@@ -219,8 +224,55 @@ fn check_track(
             ));
         }
 
+        if clip.audio_fade_in_tick < 0 || clip.audio_fade_out_tick < 0 {
+            violations.push(Violation::new(
+                ErrorCode::InvariantViolation,
+                format!("片段 {} 的音频淡入淡出不能为负", clip.id),
+                scope.clone(),
+            ));
+        }
+        let timeline_len = clip.timeline_duration_tick();
+        if clip.audio_fade_in_tick > timeline_len.max(0) || clip.audio_fade_out_tick > timeline_len.max(0) {
+            violations.push(Violation::new(
+                ErrorCode::InvariantViolation,
+                format!("片段 {} 的音频淡入淡出不能超过片段时长", clip.id),
+                scope.clone(),
+            ));
+        }
+        if let Some(overlay) = &clip.overlay {
+            if track.kind != TrackKind::Video || continuous {
+                violations.push(Violation::new(
+                    ErrorCode::InvariantViolation,
+                    format!("片段 {} 的画中画/叠加只能放在辅助视频轨（B-roll / 画中画）", clip.id),
+                    scope.clone(),
+                ));
+            }
+            let valid_number = overlay.x.is_finite()
+                && overlay.y.is_finite()
+                && overlay.width.is_finite()
+                && overlay.height.is_finite()
+                && overlay.opacity.is_finite();
+            let valid_geometry = valid_number
+                && overlay.x >= 0.0
+                && overlay.y >= 0.0
+                && overlay.width > 0.0
+                && overlay.width <= 1.0
+                && overlay.height > 0.0
+                && overlay.height <= 1.0
+                && overlay.x + overlay.width <= 1.02
+                && overlay.y + overlay.height <= 1.02
+                && (0.0..=1.0).contains(&overlay.opacity);
+            if !valid_geometry {
+                violations.push(Violation::new(
+                    ErrorCode::InvariantViolation,
+                    format!("片段 {} 的叠加几何无效：需要 0..1 范围内的 x/y/宽度/高度与 0..1 不透明度", clip.id),
+                    scope.clone(),
+                ));
+            }
+        }
+
         let end = clip.timeline_end_tick();
-        if matches!(track.kind, TrackKind::Video | TrackKind::Audio) {
+        if continuous {
             match previous_end {
                 None => {
                     if clip.timeline_start_tick != 0 {
@@ -345,6 +397,13 @@ fn check_settings(project: &ProjectV2, violations: &mut Vec<Violation>) {
             "settings.fade",
         ));
     }
+    if s.transition_duration_tick < 0 || s.transition_duration_tick > 5_000 * TICKS_PER_MILLISECOND {
+        violations.push(Violation::new(
+            ErrorCode::InvariantViolation,
+            "转场时长必须在 0 到 5 秒之间",
+            "settings.transitionDurationTick",
+        ));
+    }
     let style = &project.caption_style;
     for (message, scope) in caption_style_problems(style) {
         violations.push(Violation::new(ErrorCode::InvariantViolation, message, scope));
@@ -434,6 +493,9 @@ mod tests {
             volume: 1.0,
             link_group: Some("lg_1".into()),
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         let mut a_clip = v_clip.clone();
         a_clip.id = ClipId::new("clp_a1");
@@ -470,6 +532,9 @@ mod tests {
             volume: 1.0,
             link_group: None,
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         p.primary_video_track_mut().unwrap().clips.push(extra);
         let violations = validate_project(&p);

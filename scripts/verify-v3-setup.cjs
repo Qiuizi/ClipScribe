@@ -80,7 +80,7 @@ async function main() {
 
     console.log('\n=== v3 开剪前准备 · 未配置态 ===');
     await page.goto(base + '?welcome=1&setup=missing');
-    await page.getByRole('heading', { name: '还差一步：找到 FFmpeg 就能开始剪辑。' }).waitFor();
+    await page.getByRole('heading', { name: '还差一步：一键补齐 FFmpeg 就能开始剪辑。' }).waitFor();
     check('显示 1/3 已就绪', await page.getByText('1/3 已就绪', { exact: true }).isVisible());
     check('主按钮改为先配置 FFmpeg', (await page.getByRole('button', { name: '先配置 FFmpeg', exact: true }).count()) === 1);
     check('显示必需缺失徽标', await page.getByText('必需 · 缺失', { exact: true }).isVisible());
@@ -93,10 +93,13 @@ async function main() {
     await page.getByRole('button', { name: '先配置 FFmpeg', exact: true }).click();
     await page.getByText(/先配置 FFmpeg：在下方「开剪前准备」里选择/).waitFor();
 
-    // 选择 FFmpeg 后：演示后端保存并重新检测，状态立即刷新为就绪
+    // 选择 FFmpeg 后：演示后端保存并重新检测，FFmpeg 就绪；再选择模型补齐 3/3
     await page.getByRole('button', { name: '选择 ffmpeg.exe', exact: true }).click();
+    await page.getByRole('heading', { name: '核心引擎就绪，转写与 AI 可按需配置。' }).waitFor();
+    check('选择 FFmpeg 后 FFmpeg 就绪（2/3）', await page.getByText('2/3 已就绪', { exact: true }).isVisible());
+    await page.getByRole('button', { name: '选择模型', exact: true }).click();
     await page.getByRole('heading', { name: '环境已就绪，导入素材就能开剪。' }).waitFor();
-    check('选择 FFmpeg 后变为 3/3 已就绪', await page.getByText('3/3 已就绪', { exact: true }).isVisible());
+    check('再选择模型后变为 3/3 已就绪', await page.getByText('3/3 已就绪', { exact: true }).isVisible());
 
     console.log('\n=== v3 设置 · 转写与输出 ===');
     await page.getByRole('button', { name: '设置', exact: true }).click();
@@ -106,7 +109,7 @@ async function main() {
     await dialog.getByText('FFmpeg 已就绪', { exact: true }).waitFor();
     const ffmpegInput = dialog.getByPlaceholder('留空则自动查找内置目录、环境变量与 PATH');
     check('设置页显示 FFmpeg 路径', (await ffmpegInput.inputValue()).includes('ffmpeg.exe'));
-    check('设置页显示已识别转写模型', (await dialog.getByText(/已识别转写模型：.*ggml-base\.bin/).count()) === 1);
+    check('设置页显示已识别转写模型', (await dialog.getByText(/已识别转写模型：.*ggml-(base|small)\.bin/).count()) === 1);
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SHOTS, '09-settings-local.png') });
     await page.keyboard.press('Escape');

@@ -1,6 +1,6 @@
 [package]
 name = "clipscribe-rust"
-version = "3.0.0"
+version = "3.1.0"
 edition = "2021"
 [build-dependencies]
 tauri-build = "2.8"
@@ -16,6 +16,8 @@ clipscribe-domain = { path = "../crates/clipscribe-domain" }
 clipscribe-storage = { path = "../crates/clipscribe-storage" }
 clipscribe-ai = { path = "../crates/clipscribe-ai" }
 clipscribe-mcp = { path = "../crates/clipscribe-mcp" }
+ureq = { workspace = true }
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+

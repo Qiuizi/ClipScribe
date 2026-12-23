@@ -6,11 +6,13 @@ import {
   CircleAlert,
   Film,
   FolderOpen,
+  Image as ImageIcon,
   LoaderCircle,
   Lock,
   Magnet,
   Mic,
   Music,
+  PictureInPicture2,
   Pause,
   Play,
   Plus,
@@ -257,6 +259,8 @@ function TimelinePanel() {
   const selectedClipId = useEditor((s) => s.selectedClipId);
   const selectClip = useEditor((s) => s.selectClip);
   const applyOps = useEditor((s) => s.applyOps);
+  const addBroll = useEditor((s) => s.addBroll);
+  const addMusic = useEditor((s) => s.addMusic);
   const notify = useEditor((s) => s.notify);
   const [pxPerSec, setPxPerSec] = useState(72);
   const [linked, setLinked] = useState(true);
@@ -401,7 +405,16 @@ function TimelinePanel() {
           </button>
           <button type="button" className="cs-tl-btn is-icon" onClick={() => void moveSelected(-1)} disabled={!selectedClip} title="在前移一个位置"><ArrowLeft size={14} /></button>
           <button type="button" className="cs-tl-btn is-icon" onClick={() => void moveSelected(1)} disabled={!selectedClip} title="后移一个位置"><ArrowRight size={14} /></button>
-          <button type="button" className={`cs-tl-btn ${linked ? 'is-on' : ''}`} onClick={() => setLinked((v) => !v)} title="视频与音频联动编辑">
+          <button type="button" className="cs-tl-btn" onClick={() => void addBroll(false)} title="在播放头位置添加 4 秒全屏 B-roll（视频或图片空镜）">
+            <ImageIcon size={14} /> 加 B-roll
+          </button>
+          <button type="button" className="cs-tl-btn" onClick={() => void addBroll(true)} title="在播放头位置添加 4 秒画中画（右上角叠层）">
+            <PictureInPicture2 size={14} /> 画中画
+          </button>
+          <button type="button" className="cs-tl-btn" onClick={() => void addMusic()} title="从片头添加背景音乐（25% 音量、淡入淡出、自动闪避）">
+            <Music size={14} /> 加音乐
+          </button>
+          <button className={`cs-tl-btn ${linked ? 'is-on' : ''}`} onClick={() => setLinked((v) => !v)} title="视频与音频联动编辑">
             {linked ? <Lock size={13} /> : <Unlock size={13} />} 联动
           </button>
         </div>
@@ -425,7 +438,7 @@ function TimelinePanel() {
           <div className="cs-track-head is-subtitle"><Captions size={13} /><span>V2 字幕</span></div>
           {videoTracks.map((track, i) => (
             <div key={track.id} className="cs-track-head is-video">
-              <Film size={13} /><span>V{Math.max(1, videoTracks.length - i)} {track.name}</span>
+              <Film size={13} /><span>V{i + 1} {track.name}</span>
             </div>
           ))}
           {otherTracks.map((track) => (
@@ -497,6 +510,7 @@ function TimelinePanel() {
                         </span>
                         <span className="cs-clip-sub">{fmtTime(clipDurationTick(clip), true)}</span>
                         {Math.abs(clip.speed - 1) > 0.001 ? <em className="cs-clip-badge">{clip.speed.toFixed(2)}×</em> : null}
+                        {clip.overlay ? <em className="cs-clip-badge is-pip">画中画</em> : null}
                       </button>
                     );
                   })}
@@ -552,6 +566,7 @@ function TimelinePanel() {
           <span>速度 {selectedClip.speed.toFixed(2)}×</span>
           <span>音量 {Math.round(selectedClip.volume * 100)}%</span>
           <span>时长 {fmtTime(clipDurationTick(selectedClip), true)}</span>
+          {selectedClip.overlay ? <span>画中画 {Math.round(selectedClip.overlay.width * 100)}% · {selectedClip.overlay.fit === 'cover' ? '裁切填充' : '完整显示'}</span> : null}
         </footer>
       ) : (
         <footer className="cs-timeline-foot is-hint">

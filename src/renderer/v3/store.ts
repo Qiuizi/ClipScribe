@@ -3,6 +3,7 @@ import {
   TICKS_PER_SECOND,
   exportBounds,
   type AiStatus,
+  type AiSkill,
   type AppDiagnostics,
   type AppErrorShape,
   type AppSettings,
@@ -13,9 +14,10 @@ import {
   type ProjectSnapshot,
   type RecentProject,
   type SessionReviewLite,
+  type SetupProgress,
   type TaskInfo,
 } from './types';
-import { aiChat, aiStatus, gw, isDesktop, listenEvent, pickMediaFile, pickPath } from './api';
+import { aiChat, aiStatus, gw, isDesktop, listenEvent, pickMediaFile, pickPath, setupCancelDownload, setupDownload } from './api';
 import { DEMO_PATH } from './demo';
 
 export type ViewMode = 'script' | 'stage' | 'media' | 'versions';
@@ -79,6 +81,10 @@ type Store = {
   shortcutsOpen: boolean;
   exportTaskId: string | null;
   leftRailOpen: boolean;
+  highlightOpen: boolean;
+  skills: AiSkill[];
+  selectedSkillId: string | null;
+  setupProgress: SetupProgress | null;
 
   boot: () => Promise<void>;
   setView: (view: ViewMode) => void;
@@ -123,6 +129,27 @@ type Store = {
   handleMcpSessionEvent: (payload: { sessionId?: string; projectId?: string; command?: string }) => Promise<void>;
   setExportTaskId: (id: string | null) => void;
   submitExport: (destinationPath: string, format: string) => Promise<string | null>;
+  setHighlightOpen: (open: boolean) => void;
+  loadSkills: () => Promise<void>;
+  setSelectedSkill: (id: string | null) => void;
+  handleSetupProgress: (progress: SetupProgress) => void;
+  downloadSetup: (kind: 'ffmpeg' | 'model', options?: { mirror?: boolean; model?: 'tiny' | 'base' | 'small' }) => Promise<void>;
+  cancelSetupDownload: () => Promise<void>;
+  openSample: () => Promise<void>;
+  createHighlight: (payload: {
+    projectId: string;
+    candidateId?: string;
+    startTick?: number;
+    endTick?: number;
+    title?: string;
+    coverText?: string;
+    hook?: string;
+    aspect: string;
+    autoClean: boolean;
+    phraseCaptions: boolean;
+  }) => Promise<boolean>;
+  addBroll: (overlay: boolean) => Promise<void>;
+  addMusic: () => Promise<void>;
 };
 
 export const useEditor = create<Store>((set, get) => ({
@@ -150,6 +177,10 @@ export const useEditor = create<Store>((set, get) => ({
   shortcutsOpen: false,
   exportTaskId: null,
   leftRailOpen: false,
+  highlightOpen: false,
+  skills: [],
+  selectedSkillId: null,
+  setupProgress: null,
 
   boot: async () => {
     if (get().booted || get().loading) return;
@@ -158,6 +189,7 @@ export const useEditor = create<Store>((set, get) => ({
     await get().refreshAiStatus();
     await get().refreshDiagnostics();
     await get().loadTasks();
+    await get().loadSkills();
     if (!isDesktop) {
       // 浏览器演示模式：默认打开演示工程，方便直接查看完整界面；?welcome=1 可只看欢迎页与开剪前准备。
       const recent = get().recent;
@@ -512,7 +544,8 @@ export const useEditor = create<Store>((set, get) => ({
       .slice(-12)
       .map((m) => ({ role: m.role, content: m.content }));
     set((s) => ({ chatMessages: [...s.chatMessages, userMsg], chatBusy: true }));
-    const res = await aiChat({ projectId: snap.project.projectId, message, history });
+    const skillId = get().selectedSkillId;
+    const res = await aiChat({ projectId: snap.project.projectId, message, history, skillId });
     if (!res.ok) {
       const aiMsg: ChatMessageUi = {
         id: uid(),
@@ -693,6 +726,223 @@ export const useEditor = create<Store>((set, get) => ({
     }
     set({ exportTaskId: res.data.taskId });
     return res.data.taskId;
+  },
+
+  setHighlightOpen: (highlightOpen) => set({ highlightOpen }),
+
+  loadSkills: async () => {
+    const res = await gw<{ skills: AiSkill[]; count: number }>('ai.skills');
+    if (res.ok) set({ skills: res.data.skills ?? [] });
+  },
+
+  setSelectedSkill: (selectedSkillId) => set({ selectedSkillId }),
+
+  handleSetupProgress: (progress) => {
+    set({ setupProgress: progress });
+    if (progress.status === 'done') {
+      void get().refreshDiagnostics();
+      get().notify('ok', progress.message || '下载完成');
+    } else if (progress.status === 'error') {
+      get().notify('error', progress.message || '下载失败');
+    } else if (progress.status === 'cancelled') {
+      get().notify('info', progress.message || '已取消下载');
+    }
+  },
+
+  downloadSetup: async (kind, options) => {
+    const mirror = options?.mirror ?? false;
+    const model = options?.model ?? 'base';
+    if (!isDesktop) {
+      const label = kind === 'ffmpeg' ? 'FFmpeg' : `Whisper ${model} 模型`;
+      set({
+        setupProgress: {
+          kind,
+          status: 'downloading',
+          received: 0,
+          total: 100,
+          percent: 0,
+          message: `正在下载 ${label}（浏览器演示，不会访问网络）…`,
+        },
+      });
+      for (const percent of [18, 46, 73, 94]) {
+        await new Promise((resolve) => window.setTimeout(resolve, 180));
+        set({
+          setupProgress: {
+            kind,
+            status: 'downloading',
+            received: percent,
+            total: 100,
+            percent,
+            message: `正在下载 ${label}… ${percent}%`,
+          },
+        });
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+      const path = kind === 'ffmpeg' ? 'D:/ClipScribe/tools/ffmpeg/ffmpeg.exe' : `D:/ClipScribe/models/ggml-${model}.bin`;
+      await gw('settings.update', { patch: kind === 'ffmpeg' ? { ffmpegPath: path } : { modelPath: path } });
+      await get().refreshDiagnostics();
+      const done: SetupProgress = {
+        kind,
+        status: 'done',
+        received: 100,
+        total: 100,
+        percent: 100,
+        message: kind === 'ffmpeg' ? 'FFmpeg 下载完成并已自动配置（演示）' : `${label} 下载完成并已自动配置（演示）`,
+      };
+      set({ setupProgress: done });
+      get().notify('ok', done.message);
+      return;
+    }
+    const res = await setupDownload({ kind, mirror, model });
+    if (!res.ok) {
+      const progress: SetupProgress = {
+        kind,
+        status: 'error',
+        received: 0,
+        total: null,
+        percent: 0,
+        message: `${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`,
+      };
+      set({ setupProgress: progress });
+      get().notify('error', progress.message);
+      return;
+    }
+    await get().refreshDiagnostics();
+    if (get().setupProgress?.status !== 'done') {
+      const message = res.data.message || (kind === 'ffmpeg' ? 'FFmpeg 下载完成' : '模型下载完成');
+      set({
+        setupProgress: {
+          kind,
+          status: (res.data as { cancelled?: boolean }).cancelled ? 'cancelled' : 'done',
+          received: res.data.bytes ?? 1,
+          total: res.data.bytes ?? 1,
+          percent: 100,
+          message,
+        },
+      });
+      get().notify('ok', message);
+    }
+  },
+
+  cancelSetupDownload: async () => {
+    if (isDesktop) {
+      await setupCancelDownload();
+    } else if (get().setupProgress && ['downloading', 'extracting'].includes(get().setupProgress!.status)) {
+      const current = get().setupProgress!;
+      set({
+        setupProgress: {
+          ...current,
+          status: 'cancelled',
+          message: '已取消下载（演示）',
+        },
+      });
+    }
+  },
+
+  openSample: async () => {
+    set({ loading: true });
+    const res = await gw<GatewaySnapshotLike & { filePath?: string; summary?: string; reused?: boolean }>('app.sample_project', {});
+    set({ loading: false });
+    if (!res.ok) {
+      get().notify('error', `生成示例失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
+      return;
+    }
+    const snap = asSnapshot({ ...res.data, path: res.data.path ?? res.data.filePath ?? 'sample.clipscribe' });
+    if (!snap) {
+      get().notify('error', '示例工程数据为空');
+      return;
+    }
+    set({
+      snapshot: snap,
+      view: 'script',
+      rightTab: 'preview',
+      currentTick: 0,
+      playing: false,
+      selectedCaptionId: snap.project.captions[0]?.id ?? null,
+      selectedClipId: snap.project.tracks.flatMap((t) => t.clips)[0]?.id ?? null,
+      pendingEdits: [],
+      chatMessages: [],
+      exportTaskId: null,
+    });
+    await get().refreshRecents();
+    get().notify('ok', res.data.summary || `已打开示例工程《${snap.project.name}》`);
+  },
+
+  createHighlight: async (payload) => {
+    const res = await gw<GatewaySnapshotLike & { filePath?: string; summary?: string }>('highlights.create', payload);
+    if (!res.ok) {
+      get().notify('error', `生成高光失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
+      return false;
+    }
+    const snap = asSnapshot({ ...res.data, path: res.data.path ?? res.data.filePath ?? null });
+    if (!snap) {
+      get().notify('error', '高光工程数据为空');
+      return false;
+    }
+    set({
+      snapshot: snap,
+      view: 'script',
+      rightTab: 'preview',
+      currentTick: 0,
+      playing: false,
+      selectedCaptionId: snap.project.captions[0]?.id ?? null,
+      selectedClipId: snap.project.tracks.flatMap((t) => t.clips)[0]?.id ?? null,
+      pendingEdits: [],
+      chatMessages: [],
+      exportTaskId: null,
+      highlightOpen: false,
+    });
+    await get().refreshRecents();
+    get().notify('ok', res.data.summary || `已生成高光成片《${snap.project.name}》`);
+    return true;
+  },
+
+  addBroll: async (overlay) => {
+    const snap = get().snapshot;
+    if (!snap) return;
+    const path = await pickPath('pickBroll');
+    if (!path) return;
+    const atTick = Math.max(0, Math.min(get().currentTick, snap.project.timelineDurationTick));
+    const res = await gw<GatewaySnapshotLike & { summary?: string; added?: { clipId: string; trackId: string; sourceId: string } }>(
+      'timeline.add_broll',
+      {
+        projectId: snap.project.projectId,
+        path,
+        atTick,
+        overlay: overlay ? { x: 0.62, y: 0.06, width: 0.32, height: 0.28, opacity: 1, fit: 'cover' } : null,
+      },
+    );
+    if (!res.ok) {
+      get().notify('error', `${overlay ? '添加画中画' : '添加 B-roll'}失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
+      return;
+    }
+    const next = asSnapshot(res.data);
+    if (next) set({ snapshot: next, selectedClipId: res.data.added?.clipId ?? get().selectedClipId });
+    else await get().refreshProject(true);
+    get().notify('ok', res.data.summary || (overlay ? '已添加画中画' : '已添加 B-roll'));
+  },
+
+  addMusic: async () => {
+    const snap = get().snapshot;
+    if (!snap) return;
+    const path = await pickPath('pickMusic');
+    if (!path) return;
+    const res = await gw<GatewaySnapshotLike & { summary?: string; added?: { clipId: string } }>('timeline.add_music', {
+      projectId: snap.project.projectId,
+      path,
+      atTick: 0,
+      volume: 0.25,
+      fadeInTick: TICKS_PER_SECOND,
+      fadeOutTick: TICKS_PER_SECOND,
+    });
+    if (!res.ok) {
+      get().notify('error', `添加音乐失败：${res.error.message}${res.error.hint ? ` · ${res.error.hint}` : ''}`);
+      return;
+    }
+    const next = asSnapshot(res.data);
+    if (next) set({ snapshot: next, selectedClipId: res.data.added?.clipId ?? get().selectedClipId });
+    else await get().refreshProject(true);
+    get().notify('ok', res.data.summary || '已添加背景音乐');
   },
 }));
 

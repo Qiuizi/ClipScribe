@@ -6,6 +6,7 @@
 pub mod asr;
 pub mod ass;
 pub mod media;
+pub mod multitrack;
 pub mod plan;
 pub mod render;
 pub mod text;

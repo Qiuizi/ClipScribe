@@ -1,7 +1,7 @@
 //! 成片渲染：按旧 Electron 基线生成 ASS 样式字幕、模糊背景、1080p 画布与质量预设，
 //! 通过 FFmpeg filter_complex 一次完成裁剪、变速、拼接、画幅、淡入淡出、字幕烧录与编码。
 
-use crate::plan::{build_render_plan, quality_preset, RenderPlan};
+use crate::plan::{build_render_plan, quality_preset, Canvas, RenderPlan};
 use clipscribe_core::native as n;
 use clipscribe_domain::error::{AppError, ErrorCode, Result};
 use clipscribe_domain::project::{Aspect, ProjectV2};
@@ -225,7 +225,7 @@ fn parse_out_time(raw: &str) -> Option<f64> {
 }
 
 /// 运行 FFmpeg 并把 `-progress pipe:1` 的出片时间换算成 0–99 的单调进度回调。
-fn run_ffmpeg(
+pub(crate) fn run_ffmpeg(
     command: &mut Command,
     expected_duration: f64,
     cancel: &AtomicBool,
@@ -419,6 +419,29 @@ fn verify_render_output(
     include_video: bool,
     include_audio: bool,
 ) -> Result<()> {
+    verify_output_expect(
+        ffmpeg,
+        file,
+        plan.output_duration,
+        include_video.then_some(plan.canvas),
+        format,
+        include_video,
+        include_audio,
+        0.1,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn verify_output_expect(
+    ffmpeg: &Path,
+    file: &Path,
+    expected_duration: f64,
+    canvas: Option<Canvas>,
+    format: ExportFormat,
+    include_video: bool,
+    include_audio: bool,
+    tolerance: f64,
+) -> Result<()> {
     let info = n::probe(ffmpeg, file).map_err(|e| {
         AppError::new(
             ErrorCode::RenderVerify,
@@ -428,17 +451,17 @@ fn verify_render_output(
     let verify_err = |message: String, details: serde_json::Value| {
         AppError::new(ErrorCode::RenderVerify, message).with_details(details)
     };
-    if (info.duration - plan.output_duration).abs() > 0.1 {
+    if (info.duration - expected_duration).abs() > tolerance {
         return Err(verify_err(
             format!(
-                "导出时长与计划相差超过 0.1 秒：计划 {:.3}s，实际 {:.3}s",
-                plan.output_duration, info.duration
+                "导出时长与计划相差超过 {tolerance} 秒：计划 {:.3}s，实际 {:.3}s",
+                expected_duration, info.duration
             ),
             serde_json::json!({
                 "format": format.as_str(),
-                "expectedDuration": plan.output_duration,
+                "expectedDuration": expected_duration,
                 "actualDuration": info.duration,
-                "tolerance": 0.1,
+                "tolerance": tolerance,
             }),
         ));
     }
@@ -446,16 +469,19 @@ fn verify_render_output(
         if info.video_codec.is_empty() {
             return Err(verify_err("导出结果缺少视频流".into(), serde_json::json!({ "format": format.as_str() })));
         }
-        if info.width != plan.canvas.width || info.height != plan.canvas.height {
+        let Some(canvas) = canvas else {
+            return Err(verify_err("缺少期望画布尺寸".into(), serde_json::json!({ "format": format.as_str() })));
+        };
+        if info.width != canvas.width || info.height != canvas.height {
             return Err(verify_err(
                 format!(
                     "导出分辨率与计划不一致：计划 {}x{}，实际 {}x{}",
-                    plan.canvas.width, plan.canvas.height, info.width, info.height
+                    canvas.width, canvas.height, info.width, info.height
                 ),
                 serde_json::json!({
                     "format": format.as_str(),
-                    "expectedWidth": plan.canvas.width,
-                    "expectedHeight": plan.canvas.height,
+                    "expectedWidth": canvas.width,
+                    "expectedHeight": canvas.height,
                     "actualWidth": info.width,
                     "actualHeight": info.height,
                 }),
@@ -522,6 +548,16 @@ pub fn render_project<F: FnMut(u8)>(
     cancel: &AtomicBool,
     mut on_progress: F,
 ) -> Result<RenderOutcome> {
+    if crate::multitrack::requires_multitrack(project) {
+        return crate::multitrack::render_project_multitrack(
+            ffmpeg,
+            project,
+            target,
+            format,
+            cancel,
+            &mut on_progress,
+        );
+    }
     let plan = build_render_plan(ffmpeg, project)?;
     validate_render_plan(&plan, target)?;
 
@@ -888,6 +924,9 @@ mod tests {
             volume: 1.0,
             link_group: group.map(str::to_owned),
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         p.tracks[0].clips = vec![
             mk("v1", "src_1", sec(2.0), sec(3.5), 0, Some("g1")),
@@ -913,6 +952,7 @@ mod tests {
             export_out_tick: None,
             fade_in_tick: sec(0.2),
             fade_out_tick: sec(0.2),
+            ..ProjectSettings::default()
         };
         p
     }

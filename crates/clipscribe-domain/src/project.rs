@@ -41,6 +41,75 @@ impl Default for Quality {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    None,
+    DipToBlack,
+    FlashWhite,
+}
+
+impl Default for TransitionKind {
+    fn default() -> Self {
+        Self::None
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayFit {
+    Cover,
+    Contain,
+}
+
+impl Default for OverlayFit {
+    fn default() -> Self {
+        Self::Cover
+    }
+}
+
+/// 画中画 / B-roll 叠加几何：x/y/width/height 都是画布宽高的归一化比例（0..1）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipOverlay {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    #[serde(default = "default_opacity")]
+    pub opacity: f64,
+    #[serde(default)]
+    pub fit: OverlayFit,
+}
+
+fn default_opacity() -> f64 {
+    1.0
+}
+
+/// 高光成片元信息：记录来源候选、封面标题文案与自动清理情况。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct HighlightInfo {
+    pub source_project_id: String,
+    pub candidate_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub cover_text: String,
+    #[serde(default)]
+    pub hook: String,
+    #[serde(default)]
+    pub removed_pauses: u32,
+    #[serde(default)]
+    pub removed_fillers: u32,
+    #[serde(default)]
+    pub removed_retakes: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
 pub enum Alignment {
     Bottom,
     Top,
@@ -156,6 +225,12 @@ pub struct Clip {
     pub link_group: Option<String>,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default)]
+    pub audio_fade_in_tick: Ticks,
+    #[serde(default)]
+    pub audio_fade_out_tick: Ticks,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay: Option<ClipOverlay>,
 }
 
 fn default_speed() -> f64 {
@@ -291,6 +366,25 @@ pub struct ProjectSettings {
     pub fade_in_tick: Ticks,
     #[serde(default)]
     pub fade_out_tick: Ticks,
+    #[serde(default)]
+    pub transition: TransitionKind,
+    #[serde(default = "default_transition_duration_tick")]
+    pub transition_duration_tick: Ticks,
+    /// 有音乐轨时，是否用对白人声自动压低音乐（sidechain ducking）。
+    #[serde(default = "default_true")]
+    pub duck_music: bool,
+    /// 导出时把混音归一到 -14 LUFS。
+    #[serde(default)]
+    pub loudness_normalize: bool,
+    /// 对白轨做人声降噪（afftdn）。
+    #[serde(default)]
+    pub voice_denoise: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<HighlightInfo>,
+}
+
+fn default_transition_duration_tick() -> Ticks {
+    crate::time::TICKS_PER_MILLISECOND * 200
 }
 
 impl Default for ProjectSettings {
@@ -303,6 +397,12 @@ impl Default for ProjectSettings {
             export_out_tick: None,
             fade_in_tick: 0,
             fade_out_tick: 0,
+            transition: TransitionKind::None,
+            transition_duration_tick: default_transition_duration_tick(),
+            duck_music: true,
+            loudness_normalize: false,
+            voice_denoise: false,
+            highlight: None,
         }
     }
 }
@@ -461,6 +561,28 @@ impl ProjectV2 {
     pub fn primary_audio_track_mut(&mut self) -> Option<&mut Track> {
         self.tracks.iter_mut().find(|t| t.kind == TrackKind::Audio)
     }
+
+    /// 除主视频（第一条 Video 轨）之外的 B-roll / 画中画叠加轨，按轨道顺序从下层到上层。
+    pub fn overlay_video_tracks(&self) -> Vec<&Track> {
+        let primary = self.tracks.iter().position(|t| t.kind == TrackKind::Video);
+        self.tracks
+            .iter()
+            .enumerate()
+            .filter(|(index, track)| track.kind == TrackKind::Video && Some(*index) != primary)
+            .map(|(_, track)| track)
+            .collect()
+    }
+
+    /// 除主音频（第一条 Audio 轨）之外的音乐 / 音效轨。
+    pub fn aux_audio_tracks(&self) -> Vec<&Track> {
+        let primary = self.tracks.iter().position(|t| t.kind == TrackKind::Audio);
+        self.tracks
+            .iter()
+            .enumerate()
+            .filter(|(index, track)| track.kind == TrackKind::Audio && Some(*index) != primary)
+            .map(|(_, track)| track)
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -491,6 +613,9 @@ mod tests {
             volume: 1.0,
             link_group: None,
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         assert_eq!(clip.timeline_duration_tick(), crate::time::TICKS_PER_SECOND * 2);
     }

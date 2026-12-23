@@ -35,6 +35,9 @@ pub const TOOL_REVIEW_EDIT: &str = "review_edit";
 pub const TOOL_DISCARD_EDIT: &str = "discard_edit";
 pub const TOOL_HISTORY_STATUS: &str = "history_status";
 pub const TOOL_CAPABILITIES: &str = "get_capabilities";
+pub const TOOL_INSPECT_MEDIA: &str = "inspect_media";
+pub const TOOL_SUGGEST_CLIPS: &str = "suggest_clips";
+pub const TOOL_GET_SKILLS: &str = "get_skills";
 
 /// 工具名 → 网关命令。返回 `None` 表示该工具不允许内置 AI 调用。
 pub fn gateway_command_for_tool(tool: &str) -> Option<&'static str> {
@@ -47,6 +50,9 @@ pub fn gateway_command_for_tool(tool: &str) -> Option<&'static str> {
         TOOL_DISCARD_EDIT => Some("edit.discard"),
         TOOL_HISTORY_STATUS => Some("history.status"),
         TOOL_CAPABILITIES => Some("app.capabilities"),
+        TOOL_INSPECT_MEDIA => Some("media.inspect"),
+        TOOL_SUGGEST_CLIPS => Some("highlights.suggest"),
+        TOOL_GET_SKILLS => Some("ai.skills"),
         _ => None,
     }
 }
@@ -61,6 +67,9 @@ pub const BUILTIN_AI_COMMANDS: &[&str] = &[
     "edit.review",
     "edit.discard",
     "history.status",
+    "media.inspect",
+    "highlights.suggest",
+    "ai.skills",
 ];
 
 pub fn builtin_tools() -> Vec<ToolSpec> {
@@ -108,7 +117,7 @@ pub fn builtin_tools() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: TOOL_APPLY_OPS,
-            description: "把一组 EditOp 应用到草稿会话（仍不会改工程）。整批原子执行，任何一条失败整批回滚。时间单位是 tick：1 秒 = 254016000 tick。",
+            description: "把一组 EditOp 应用到草稿会话（仍不会改工程）。整批原子执行，任何一条失败整批回滚。时间单位是 tick：1 秒 = 10000000 tick。",
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -136,7 +145,13 @@ pub fn builtin_tools() -> Vec<ToolSpec> {
                                         "captions.update",
                                         "captions.delete",
                                         "captions.replace_all",
-                                        "captions.set_style"
+                                        "captions.set_style",
+                                        "track.add",
+                                        "clip.add",
+                                        "clip.set_audio",
+                                        "clip.set_overlay",
+                                        "sequence.set_transition",
+                                        "project.set_audio_processing"
                                     ]
                                 }
                             },
@@ -181,6 +196,43 @@ pub fn builtin_tools() -> Vec<ToolSpec> {
         ToolSpec {
             name: TOOL_CAPABILITIES,
             description: "获取 ClipScribe 网关能力与命令清单（含访问级别）。",
+            parameters: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        ToolSpec {
+            name: TOOL_INSPECT_MEDIA,
+            description: "离线理解素材内容：镜头切换点（scenes）、静音区间（silences）、整体/真峰值/LRA 响度（loudness）与摘要。只读，不修改工程；用于决定哪里该剪、哪里加转场或 B-roll。",
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "projectId": project_id,
+                    "sourceId": { "type": "string", "description": "可选：素材 ID；不传则分析主视频轨第一个片段引用的素材" },
+                    "includeThumbnails": { "type": "boolean", "description": "是否抽帧缩略图，默认 false" },
+                    "thumbnailCount": { "type": "integer", "description": "缩略图数量 1–12，默认 6" }
+                },
+                "required": ["projectId"],
+                "additionalProperties": false
+            }),
+        },
+        ToolSpec {
+            name: TOOL_SUGGEST_CLIPS,
+            description: "基于工程字幕/转写寻找 3–5 个 12–60 秒高光候选，返回候选 ID、起止 tick、评分、标题、封面文案、钩子与理由。只读，不修改工程。",
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "projectId": project_id,
+                    "maxCandidates": { "type": "integer", "description": "最多返回几个候选，1–5，默认 5" }
+                },
+                "required": ["projectId"],
+                "additionalProperties": false
+            }),
+        },
+        ToolSpec {
+            name: TOOL_GET_SKILLS,
+            description: "列出内置剪辑 Skills（口播精剪、访谈高光、教程切片、旅行 Vlog）及其提示词与适用场景。",
             parameters: json!({
                 "type": "object",
                 "properties": {},

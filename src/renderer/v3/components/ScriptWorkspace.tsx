@@ -24,6 +24,7 @@ import {
 } from '../types';
 import { useEditor } from '../store';
 import { gw } from '../api';
+import { HighlightBanner } from './HighlightsModal';
 import {
   captionSourceRanges,
   countChars,
@@ -251,6 +252,7 @@ export function ScriptWorkspace() {
   const notify = useEditor((s) => s.notify);
   const setRightTab = useEditor((s) => s.setRightTab);
   const setSettingsOpen = useEditor((s) => s.setSettingsOpen);
+  const setHighlightOpen = useEditor((s) => s.setHighlightOpen);
   const setView = useEditor((s) => s.setView);
   const tasks = useEditor((s) => s.tasks);
   const loadTasks = useEditor((s) => s.loadTasks);
@@ -407,12 +409,25 @@ export function ScriptWorkspace() {
                 {trimming ? <LoaderCircle size={14} className="cs-spin" /> : <Wand2 size={14} />}
                 <span>剪口播</span>
               </button>
+              <button
+                type="button"
+                className="cs-tool-btn is-highlight"
+                id="cs-open-highlights"
+                onClick={() => setHighlightOpen(true)}
+                disabled={captions.length === 0 && !project.transcript}
+                title="从长视频里挑出完整高光片段，自动清理并生成竖屏成片"
+              >
+                <Scissors size={14} />
+                <span>高光切片</span>
+              </button>
               <button type="button" className="cs-tool-btn is-primary-soft" onClick={() => void addSentence()} title="在播放头位置添加一句字幕">
                 <Plus size={14} />
                 <span>添加句子</span>
               </button>
             </div>
           </header>
+
+          <HighlightBanner project={project} />
 
           {latestAsrFailed && captions.length === 0 && !asrTask ? (
             <div className="cs-script-notice is-error">

@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import {
   Bot,
   CircleAlert,
   CircleCheck,
   Clapperboard,
+  Download,
+  Film,
   LoaderCircle,
   Mic,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { useEditor } from '../store';
 import { baseName } from '../helpers';
@@ -29,6 +33,16 @@ export function SetupPanel() {
   const chooseModel = useEditor((s) => s.chooseModel);
   const aiStatus = useEditor((s) => s.aiStatus);
   const setSettingsOpen = useEditor((s) => s.setSettingsOpen);
+  const setupProgress = useEditor((s) => s.setupProgress);
+  const downloadSetup = useEditor((s) => s.downloadSetup);
+  const cancelSetupDownload = useEditor((s) => s.cancelSetupDownload);
+  const openSample = useEditor((s) => s.openSample);
+  const loading = useEditor((s) => s.loading);
+  const [mirror, setMirror] = useState(false);
+  const [modelChoice, setModelChoice] = useState<'tiny' | 'base' | 'small'>('base');
+
+  const activeDownload = setupProgress && ['downloading', 'extracting'].includes(setupProgress.status);
+  const downloadingKind = activeDownload ? setupProgress.kind : null;
 
   if (!diagnostics) {
     return (
@@ -78,12 +92,14 @@ export function SetupPanel() {
   const heading = allReady
     ? '环境已就绪，导入素材就能开剪。'
     : !ffmpegReady
-      ? '还差一步：找到 FFmpeg 就能开始剪辑。'
+      ? '还差一步：一键补齐 FFmpeg 就能开始剪辑。'
       : '核心引擎就绪，转写与 AI 可按需配置。';
   const shortVersion = ffmpeg.version
     ? ffmpeg.version.replace(/^ffmpeg version\s+/i, '').replace(/\s+/g, ' ')
     : '';
   const modelDir = whisperModel.modelsDir || diagnostics.settings?.outputDir || '';
+  const progressPercent = setupProgress ? Math.max(0, Math.min(100, setupProgress.percent)) : 0;
+  const progressKindLabel = setupProgress?.kind === 'ffmpeg' ? 'FFmpeg' : `Whisper ${modelChoice} 模型`;
 
   return (
     <section className="cs-setup" id="cs-setup" aria-label="开剪前准备">
@@ -94,6 +110,16 @@ export function SetupPanel() {
         </div>
         <div className="cs-setup-head-right">
           <span className={`cs-setup-count ${allReady ? 'is-ready' : ''}`}>{readyCount}/3 已就绪</span>
+          <button
+            type="button"
+            className="cs-mini-btn cs-sample-btn"
+            id="cs-sample-btn"
+            onClick={() => void openSample()}
+            disabled={loading}
+            title="用内置示例短片体验 3.1 的转场、字幕与高光流程"
+          >
+            <Film size={13} /> 先看示例成片
+          </button>
           <button
             type="button"
             className="cs-mini-btn"
@@ -119,14 +145,27 @@ export function SetupPanel() {
             </p>
           ) : (
             <p className="cs-setup-desc">
-              导入、波形与导出都依赖它。选择 <code>ffmpeg.exe</code>，或放到程序 <code>resources/ffmpeg/</code> 目录后重新检测。
+              导入、波形、多轨合成与导出都依赖它。可以直接一键下载，也可以手动选择 <code>ffmpeg.exe</code>。
             </p>
           )}
           <div className="cs-setup-card-foot">
+            {!ffmpegReady ? (
+              <button
+                type="button"
+                className="cs-setup-btn is-primary"
+                id="cs-download-ffmpeg"
+                disabled={Boolean(activeDownload)}
+                onClick={() => void downloadSetup('ffmpeg', { mirror })}
+              >
+                {downloadingKind === 'ffmpeg' ? <LoaderCircle size={13} className="cs-spin" /> : <Download size={13} />}
+                {downloadingKind === 'ffmpeg' ? '正在下载…' : '一键下载 FFmpeg'}
+              </button>
+            ) : null}
             <button
               type="button"
-              className={`cs-setup-btn ${ffmpegReady ? '' : 'is-primary'}`}
+              className={`cs-setup-btn ${ffmpegReady ? '' : 'is-soft'}`}
               onClick={() => void chooseFfmpeg()}
+              disabled={Boolean(activeDownload)}
             >
               {ffmpegReady ? '更换 FFmpeg' : '选择 ffmpeg.exe'}
             </button>
@@ -153,23 +192,61 @@ export function SetupPanel() {
             </p>
           ) : (
             <p className="cs-setup-desc">
-              选择 <code>ggml</code> 模型（.bin），或把 <code>ggml-base.bin</code> 放到{' '}
-              <code title={modelDir}>{modelDir || '数据目录/models'}</code>。不配置也能手动剪辑字幕。
+              一键下载官方 ggml 模型（支持国内镜像），也可以手动选择 <code>.bin</code> 文件。不配置也能手动剪辑字幕。
             </p>
           )}
+          {!asrReady && cliReady ? (
+            <div className="cs-setup-download-row">
+              <select
+                className="cs-setup-select"
+                aria-label="选择 Whisper 模型规格"
+                value={modelChoice}
+                disabled={Boolean(activeDownload)}
+                onChange={(e) => setModelChoice(e.target.value as 'tiny' | 'base' | 'small')}
+              >
+                <option value="tiny">tiny · 75MB · 最快</option>
+                <option value="base">base · 142MB · 推荐</option>
+                <option value="small">small · 466MB · 最准</option>
+              </select>
+              <label className="cs-setup-check">
+                <input
+                  type="checkbox"
+                  checked={mirror}
+                  disabled={Boolean(activeDownload)}
+                  onChange={(e) => setMirror(e.target.checked)}
+                />
+                国内镜像
+              </label>
+            </div>
+          ) : null}
           <div className="cs-setup-card-foot">
             {!cliReady ? (
               <button type="button" className="cs-setup-btn" onClick={() => setSettingsOpen(true, 'local')}>
                 打开转写设置
               </button>
             ) : (
-              <button
-                type="button"
-                className={`cs-setup-btn ${asrReady ? '' : 'is-soft'}`}
-                onClick={() => void chooseModel()}
-              >
-                {asrReady ? '更换模型' : '选择模型'}
-              </button>
+              <>
+                {!asrReady ? (
+                  <button
+                    type="button"
+                    className="cs-setup-btn is-soft"
+                    id="cs-download-model"
+                    disabled={Boolean(activeDownload)}
+                    onClick={() => void downloadSetup('model', { mirror, model: modelChoice })}
+                  >
+                    {downloadingKind === 'model' ? <LoaderCircle size={13} className="cs-spin" /> : <Download size={13} />}
+                    {downloadingKind === 'model' ? '正在下载…' : '一键下载模型'}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={`cs-setup-btn ${asrReady ? '' : ''}`}
+                  onClick={() => void chooseModel()}
+                  disabled={Boolean(activeDownload)}
+                >
+                  {asrReady ? '更换模型' : '选择模型'}
+                </button>
+              </>
             )}
           </div>
         </article>
@@ -196,6 +273,36 @@ export function SetupPanel() {
           </div>
         </article>
       </div>
+
+      {setupProgress ? (
+        <div
+          className={`cs-setup-progress is-${setupProgress.status}`}
+          role="status"
+          aria-live="polite"
+          id="cs-setup-progress"
+        >
+          <div className="cs-setup-progress-head">
+            <span className="cs-setup-progress-title">
+              {activeDownload ? <LoaderCircle size={14} className="cs-spin" /> : setupProgress.status === 'done' ? <CircleCheck size={14} /> : <CircleAlert size={14} />}
+              {setupProgress.status === 'done' ? '下载完成' : setupProgress.status === 'error' ? '下载失败' : setupProgress.status === 'cancelled' ? '已取消' : setupProgress.kind === 'ffmpeg' ? '正在下载 FFmpeg' : `正在下载 ${progressKindLabel}`}
+              {activeDownload || setupProgress.status === 'done' ? <b>{progressPercent}%</b> : null}
+            </span>
+            <span className="cs-setup-progress-msg">{setupProgress.message}</span>
+            {activeDownload ? (
+              <button type="button" className="cs-mini-btn" id="cs-cancel-download" onClick={() => void cancelSetupDownload()}>
+                <X size={12} /> 取消
+              </button>
+            ) : (
+              <button type="button" className="cs-mini-btn" onClick={() => useEditor.setState({ setupProgress: null })}>
+                关闭
+              </button>
+            )}
+          </div>
+          <div className="cs-setup-progress-bar" aria-hidden="true">
+            <span style={{ width: `${progressPercent}%` }} />
+          </div>
+        </div>
+      ) : null}
 
       {diagnosticsLoading ? (
         <div className="cs-setup-refreshing" role="status">

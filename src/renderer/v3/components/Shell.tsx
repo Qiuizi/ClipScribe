@@ -119,7 +119,7 @@ export function TopBar({ onOpenSettings }: { onOpenSettings?: () => void }) {
         </button>
         {project ? (
           <div className="cs-project-title">
-            <span className="cs-project-kicker">ClipScribe 3.0</span>
+            <span className="cs-project-kicker">ClipScribe 3.1</span>
             <strong title={project.name}>{project.name}</strong>
             <span className={`cs-save-state ${snapshot?.dirty ? 'is-dirty' : ''}`}>
               <CircleDot size={11} />
@@ -128,7 +128,7 @@ export function TopBar({ onOpenSettings }: { onOpenSettings?: () => void }) {
           </div>
         ) : (
           <div className="cs-project-title">
-            <span className="cs-project-kicker">ClipScribe 3.0</span>
+            <span className="cs-project-kicker">ClipScribe 3.1</span>
             <strong>AI 剪辑工作台</strong>
           </div>
         )}
@@ -270,7 +270,7 @@ export function Welcome() {
     <main className="cs-welcome">
       <section className="cs-welcome-hero">
         <div className="cs-welcome-copy">
-          <span className="cs-eyebrow">ClipScribe 3.0 · AI-Native Video Editor</span>
+          <span className="cs-eyebrow">ClipScribe 3.1 · AI-Native Video Editor</span>
           <h1>
             让剪辑回到
             <br />
@@ -368,7 +368,7 @@ export function Welcome() {
             <span className="cs-feature-num">03</span>
             <div>
               <h3>专业精剪不打折</h3>
-              <p>多轨时间线、切分、速度、音量、字幕样式与无损导出参数，都在深色剪辑台里完成。</p>
+              <p>多轨时间线、B-roll / 画中画、音乐闪避、转场与 -14 LUFS 响度统一，最后以高光切片一键生成竖屏成片。</p>
             </div>
           </div>
         </div>

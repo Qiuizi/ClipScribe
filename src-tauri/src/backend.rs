@@ -233,6 +233,24 @@ impl State{
         *self.0.files.lock().map_err(err)?.entry(p.clone()).or_default()|=MEDIA;
         Ok(normalized)
     }
+    pub(crate) fn data_dir(&self)->PathBuf{self.0.data.clone()}
+    /// 供一键下载等后台流程更新设置并热刷新配置锁与 FFmpeg 路径。
+    pub(crate) fn apply_settings_patch(&self,patch:Value)->R<Value>{
+        let response=self.gateway_execute(
+            clipscribe_commands::GatewayRequest::new("settings.update",json!({ "patch": patch })),
+            clipscribe_commands::Origin::Ui,
+        );
+        if !response.ok {
+            let message=response.error.map(|e|match e.hint{
+                Some(h)=>format!("{}：{}（{}）",e.code.as_str(),e.message,h),
+                None=>format!("{}：{}",e.code.as_str(),e.message),
+            }).unwrap_or_else(||"设置保存失败".into());
+            return Err(message);
+        }
+        let updated=clipscribe_storage::settings::load_raw(&clipscribe_storage::settings::settings_path(&self.0.data));
+        *self.0.config.lock().map_err(err)?=updated;
+        cfg(self)
+    }
     fn job(&self)->(u64,u64){(self.0.id.fetch_add(1,Ordering::Relaxed),clock())}
 }
 fn state(app:&AppHandle)->State{app.state::<State>().inner().clone()}

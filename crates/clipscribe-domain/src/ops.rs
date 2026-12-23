@@ -5,13 +5,15 @@
 
 use crate::error::{AppError, ErrorCode, Result};
 use crate::ids::{
-    CaptionId, ClipId, IdGen, SourceId, PREFIX_CAPTION, PREFIX_CLIP, PREFIX_LINK_GROUP,
+    CaptionId, ClipId, IdGen, SourceId, TrackId, PREFIX_CAPTION, PREFIX_CLIP, PREFIX_LINK_GROUP,
+    PREFIX_TRACK,
 };
 use crate::invariants::{
     ensure_valid, validate_caption_style, SPEED_MAX, SPEED_MIN, VOLUME_MAX, VOLUME_MIN,
 };
 use crate::project::{
-    Aspect, Caption, CaptionSource, CaptionStyle, Clip, ProjectV2, Quality, Track, TrackKind,
+    Aspect, Caption, CaptionSource, CaptionStyle, Clip, ClipOverlay, ProjectV2, Quality, Track,
+    TrackKind, TransitionKind,
 };
 use crate::time::{
     format_timecode, scaled_duration, TickRange, Ticks, MIN_SEGMENT_TICKS, TICKS_PER_MILLISECOND,
@@ -153,6 +155,61 @@ pub enum EditOp {
     CaptionsSetStyle {
         style: CaptionStyle,
     },
+    #[serde(rename = "track.add", rename_all = "camelCase")]
+    TrackAdd {
+        kind: TrackKind,
+        #[serde(default)]
+        name: String,
+    },
+    #[serde(rename = "clip.add", rename_all = "camelCase")]
+    ClipAdd {
+        track_id: TrackId,
+        source_id: SourceId,
+        source_in_tick: Ticks,
+        source_out_tick: Ticks,
+        timeline_start_tick: Ticks,
+        #[serde(default)]
+        speed: Option<f64>,
+        #[serde(default)]
+        volume: Option<f64>,
+        #[serde(default)]
+        audio_fade_in_tick: Option<Ticks>,
+        #[serde(default)]
+        audio_fade_out_tick: Option<Ticks>,
+        #[serde(default)]
+        overlay: Option<ClipOverlay>,
+    },
+    #[serde(rename = "clip.set_audio", rename_all = "camelCase")]
+    ClipSetAudio {
+        clip_id: ClipId,
+        #[serde(default)]
+        volume: Option<f64>,
+        #[serde(default)]
+        audio_fade_in_tick: Option<Ticks>,
+        #[serde(default)]
+        audio_fade_out_tick: Option<Ticks>,
+    },
+    #[serde(rename = "clip.set_overlay", rename_all = "camelCase")]
+    ClipSetOverlay {
+        clip_id: ClipId,
+        #[serde(default)]
+        overlay: Option<ClipOverlay>,
+    },
+    #[serde(rename = "sequence.set_transition", rename_all = "camelCase")]
+    SequenceSetTransition {
+        transition: TransitionKind,
+        #[serde(default)]
+        duration_tick: Option<Ticks>,
+    },
+    #[serde(rename = "project.set_audio_processing", rename_all = "camelCase")]
+    ProjectSetAudioProcessing {
+        #[serde(default)]
+        voice_denoise: Option<bool>,
+        #[serde(default)]
+        loudness_normalize: Option<bool>,
+        #[serde(default)]
+        duck_music: Option<bool>,
+    },
 }
 
 impl EditOp {
@@ -175,6 +232,12 @@ impl EditOp {
             Self::CaptionsDelete { .. } => "captions.delete",
             Self::CaptionsReplaceAll { .. } => "captions.replace_all",
             Self::CaptionsSetStyle { .. } => "captions.set_style",
+            Self::TrackAdd { .. } => "track.add",
+            Self::ClipAdd { .. } => "clip.add",
+            Self::ClipSetAudio { .. } => "clip.set_audio",
+            Self::ClipSetOverlay { .. } => "clip.set_overlay",
+            Self::SequenceSetTransition { .. } => "sequence.set_transition",
+            Self::ProjectSetAudioProcessing { .. } => "project.set_audio_processing",
         }
     }
 }
@@ -284,6 +347,56 @@ fn apply_op_inner(
             work.caption_style = style.clone();
             Ok(effect("已更新字幕样式"))
         }
+        EditOp::TrackAdd { kind, name } => op_track_add(work, *kind, name, id_gen),
+        EditOp::ClipAdd {
+            track_id,
+            source_id,
+            source_in_tick,
+            source_out_tick,
+            timeline_start_tick,
+            speed,
+            volume,
+            audio_fade_in_tick,
+            audio_fade_out_tick,
+            overlay,
+        } => op_clip_add(
+            work,
+            track_id,
+            source_id,
+            *source_in_tick,
+            *source_out_tick,
+            *timeline_start_tick,
+            *speed,
+            *volume,
+            *audio_fade_in_tick,
+            *audio_fade_out_tick,
+            overlay.clone(),
+            id_gen,
+        ),
+        EditOp::ClipSetAudio {
+            clip_id,
+            volume,
+            audio_fade_in_tick,
+            audio_fade_out_tick,
+        } => op_clip_set_audio(
+            work,
+            clip_id,
+            *volume,
+            *audio_fade_in_tick,
+            *audio_fade_out_tick,
+        ),
+        EditOp::ClipSetOverlay { clip_id, overlay } => {
+            op_clip_set_overlay(work, clip_id, overlay.clone())
+        }
+        EditOp::SequenceSetTransition {
+            transition,
+            duration_tick,
+        } => op_set_transition(work, *transition, *duration_tick),
+        EditOp::ProjectSetAudioProcessing {
+            voice_denoise,
+            loudness_normalize,
+            duck_music,
+        } => op_set_audio_processing(work, *voice_denoise, *loudness_normalize, *duck_music),
     }
 }
 
@@ -494,6 +607,14 @@ fn op_split(
     id_gen: &dyn IdGen,
 ) -> Result<OpEffect> {
     let (track_idx, clip_idx, target) = find_clip(work, clip_id).ok_or_else(|| clip_not_found(clip_id))?;
+    if Some(track_idx) != primary_video_track_index(work)
+        && Some(track_idx) != primary_audio_track_index(work)
+    {
+        return Err(AppError::new(
+            ErrorCode::NotSupported,
+            "B-roll / 画中画 / 音乐轨上的片段暂不支持分割",
+        ));
+    }
     let target = target.clone();
     if at <= target.timeline_start_tick || at >= target.timeline_end_tick() {
         return Err(AppError::invalid("分割点必须在片段内部（不含首尾）"));
@@ -619,8 +740,10 @@ fn op_remove_clips(
         }
     }
 
+    let primary_video = primary_video_track_index(work);
+    let primary_audio = primary_audio_track_index(work);
     let mut removed_count = 0usize;
-    for track in &mut work.tracks {
+    for (ti, track) in work.tracks.iter_mut().enumerate() {
         let before_len = track.clips.len();
         track.clips.retain(|clip| {
             let by_group = clip
@@ -630,7 +753,10 @@ fn op_remove_clips(
             !(by_group || removed_ids.contains(&clip.id))
         });
         removed_count += before_len - track.clips.len();
-        repack_track(track);
+        // 只有主视频/主对白轨需要 ripple 重排；B-roll/音乐轨保留各自时间位置。
+        if Some(ti) == primary_video || Some(ti) == primary_audio {
+            repack_track(track);
+        }
     }
     clamp_export_range(work);
     remap_captions(before, work, id_gen);
@@ -848,7 +974,12 @@ fn op_remove_source_ranges(
     let ranges = normalize_source_ranges(ranges)?;
     let v_idx = primary_video_track_index(work)
         .ok_or_else(|| AppError::new(ErrorCode::TrackNotFound, "找不到主视频轨"))?;
+    // 只约束主视频/主对白轨引用同一素材；B-roll、音乐轨允许引用其他素材。
+    let primary_audio_for_check = primary_audio_track_index(work);
     for (ti, track) in work.tracks.iter().enumerate() {
+        if Some(ti) != Some(v_idx) && Some(ti) != primary_audio_for_check {
+            continue;
+        }
         if track.kind != TrackKind::Video && track.kind != TrackKind::Audio {
             continue;
         }
@@ -856,7 +987,7 @@ fn op_remove_source_ranges(
             if &clip.source_id != source_id {
                 return Err(AppError::new(
                     ErrorCode::UnsupportedMultiSource,
-                    "P0 仅支持单一素材；请先确保主轨片段都引用同一素材",
+                    "主轨片段必须引用同一素材才能按源区间删除；B-roll / 音乐请直接移除片段",
                 )
                 .with_details(serde_json::json!({ "trackIndex": ti })));
             }
@@ -1034,6 +1165,8 @@ fn op_set_speed(
             .collect(),
         None => HashSet::from([clip_id.clone()]),
     };
+    let primary_video = primary_video_track_index(work);
+    let primary_audio = primary_audio_track_index(work);
     let mut touched_tracks = Vec::new();
     for (ti, track) in work.tracks.iter_mut().enumerate() {
         let mut touched = false;
@@ -1044,7 +1177,9 @@ fn op_set_speed(
             }
         }
         if touched {
-            repack_track(track);
+            if Some(ti) == primary_video || Some(ti) == primary_audio {
+                repack_track(track);
+            }
             touched_tracks.push(ti);
         }
     }
@@ -1121,6 +1256,295 @@ fn op_set_fades(work: &mut ProjectV2, fade_in_tick: Ticks, fade_out_tick: Ticks)
         "淡入 {} / 淡出 {}",
         format_timecode(fade_in_tick),
         format_timecode(fade_out_tick)
+    )))
+}
+
+// ---------------------------------------------------------------------------
+// 多轨（B-roll / 画中画 / 音乐 / 转场 / 音频处理）操作
+// ---------------------------------------------------------------------------
+
+fn op_track_add(
+    work: &mut ProjectV2,
+    kind: TrackKind,
+    name: &str,
+    id_gen: &dyn IdGen,
+) -> Result<OpEffect> {
+    if !matches!(kind, TrackKind::Video | TrackKind::Audio) {
+        return Err(AppError::invalid("只能添加视频或音频辅助轨（B-roll / 画中画 / 音乐）"));
+    }
+    if work.tracks.len() >= 12 {
+        return Err(AppError::invalid("轨道数量已达上限（最多 12 条）"));
+    }
+    let default_name = match kind {
+        TrackKind::Video => "B-roll",
+        TrackKind::Audio => "音乐",
+        _ => "辅助轨",
+    };
+    let name = if name.trim().is_empty() {
+        default_name.to_owned()
+    } else {
+        name.trim().chars().take(40).collect()
+    };
+    let id = TrackId::new(id_gen.next(PREFIX_TRACK));
+    work.tracks.push(Track {
+        id: id.clone(),
+        kind,
+        name: name.clone(),
+        clips: Vec::new(),
+    });
+    Ok(effect(format!("新增{name}轨道")))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn op_clip_add(
+    work: &mut ProjectV2,
+    track_id: &TrackId,
+    source_id: &SourceId,
+    source_in_tick: Ticks,
+    source_out_tick: Ticks,
+    timeline_start_tick: Ticks,
+    speed: Option<f64>,
+    volume: Option<f64>,
+    audio_fade_in_tick: Option<Ticks>,
+    audio_fade_out_tick: Option<Ticks>,
+    overlay: Option<ClipOverlay>,
+    id_gen: &dyn IdGen,
+) -> Result<OpEffect> {
+    let track_idx = work
+        .tracks
+        .iter()
+        .position(|t| &t.id == track_id)
+        .ok_or_else(|| AppError::new(ErrorCode::TrackNotFound, format!("找不到轨道 {track_id}")))?;
+    let kind = work.tracks[track_idx].kind;
+    if !matches!(kind, TrackKind::Video | TrackKind::Audio) {
+        return Err(AppError::invalid("只能向视频或音频辅助轨添加片段"));
+    }
+    if primary_video_track_index(work) == Some(track_idx)
+        || primary_audio_track_index(work) == Some(track_idx)
+    {
+        return Err(AppError::new(
+            ErrorCode::NotSupported,
+            "主视频/主对白轨请使用切分、移除、移动等时间线操作；clip.add 仅用于 B-roll、画中画与音乐轨",
+        ));
+    }
+    if !work.sources.iter().any(|s| &s.id == source_id) {
+        return Err(AppError::new(
+            ErrorCode::SourceNotFound,
+            format!("找不到素材 {source_id}"),
+        ));
+    }
+    if source_in_tick < 0 || source_out_tick <= source_in_tick {
+        return Err(AppError::invalid("片段源范围无效：必须满足 0 ≤ 入点 < 出点"));
+    }
+    if source_out_tick - source_in_tick < MIN_SEGMENT_TICKS {
+        return Err(AppError::new(ErrorCode::MinDuration, "片段太短（至少 0.05 秒）"));
+    }
+    if timeline_start_tick < 0 {
+        return Err(AppError::invalid("片段的时间线起点不能为负"));
+    }
+    let speed = speed.unwrap_or(1.0);
+    if !speed.is_finite() || !(SPEED_MIN..=SPEED_MAX).contains(&speed) {
+        return Err(AppError::invalid(format!(
+            "片段速度必须在 {SPEED_MIN} 到 {SPEED_MAX} 之间"
+        )));
+    }
+    let volume = volume.unwrap_or(1.0);
+    if !volume.is_finite() || !(VOLUME_MIN..=VOLUME_MAX).contains(&volume) {
+        return Err(AppError::invalid(format!(
+            "片段音量必须在 {VOLUME_MIN} 到 {VOLUME_MAX} 之间"
+        )));
+    }
+    let fade_in = audio_fade_in_tick.unwrap_or(0);
+    let fade_out = audio_fade_out_tick.unwrap_or(0);
+    if fade_in < 0 || fade_out < 0 {
+        return Err(AppError::invalid("音频淡入淡出不能为负"));
+    }
+    if kind == TrackKind::Audio && overlay.is_some() {
+        return Err(AppError::invalid("音频片段不支持画中画叠加几何"));
+    }
+    let clip = Clip {
+        id: ClipId::new(id_gen.next(PREFIX_CLIP)),
+        source_id: source_id.clone(),
+        source_in_tick,
+        source_out_tick,
+        timeline_start_tick,
+        speed,
+        volume,
+        link_group: None,
+        enabled: true,
+        audio_fade_in_tick: fade_in,
+        audio_fade_out_tick: fade_out,
+        overlay: if kind == TrackKind::Video { overlay } else { None },
+    };
+    let end = clip.timeline_end_tick();
+    if fade_in > clip.timeline_duration_tick() || fade_out > clip.timeline_duration_tick() {
+        return Err(AppError::invalid("音频淡入淡出不能超过片段时长"));
+    }
+    let track = &mut work.tracks[track_idx];
+    for existing in &track.clips {
+        if timeline_start_tick < existing.timeline_end_tick()
+            && existing.timeline_start_tick < end
+        {
+            return Err(AppError::invalid(format!(
+                "与轨道 {} 上的片段 {} 时间重叠",
+                track.id, existing.id
+            )));
+        }
+    }
+    let clip_id = clip.id.clone();
+    track.clips.push(clip);
+    track.clips.sort_by_key(|c| c.timeline_start_tick);
+    let mut out = effect(format!(
+        "在轨道 {} 添加{}片段（{} – {}）",
+        track.name,
+        if kind == TrackKind::Video { "画面" } else { "音频" },
+        format_timecode(timeline_start_tick),
+        format_timecode(end)
+    ));
+    out.affected_ranges.push(AffectedRange {
+        track_id: track.id.to_string(),
+        start_tick: timeline_start_tick,
+        end_tick: end,
+    });
+    let _ = clip_id;
+    Ok(out)
+}
+
+fn op_clip_set_audio(
+    work: &mut ProjectV2,
+    clip_id: &ClipId,
+    volume: Option<f64>,
+    audio_fade_in_tick: Option<Ticks>,
+    audio_fade_out_tick: Option<Ticks>,
+) -> Result<OpEffect> {
+    if volume.is_none() && audio_fade_in_tick.is_none() && audio_fade_out_tick.is_none() {
+        return Err(AppError::invalid("至少需要提供 volume、audioFadeInTick、audioFadeOutTick 之一"));
+    }
+    let (track_idx, _, _) = find_clip(work, clip_id).ok_or_else(|| clip_not_found(clip_id))?;
+    if work.tracks[track_idx].kind != TrackKind::Audio {
+        return Err(AppError::invalid("clip.set_audio 只作用于音频轨片段"));
+    }
+    if let Some(v) = volume {
+        if !v.is_finite() || !(VOLUME_MIN..=VOLUME_MAX).contains(&v) {
+            return Err(AppError::invalid(format!(
+                "音量必须在 {VOLUME_MIN}–{VOLUME_MAX} 之间"
+            )));
+        }
+    }
+    let track_id_text = work.tracks[track_idx].id.to_string();
+    let clip = work.tracks[track_idx]
+        .clips
+        .iter_mut()
+        .find(|c| &c.id == clip_id)
+        .ok_or_else(|| clip_not_found(clip_id))?;
+    let new_fade_in = audio_fade_in_tick.unwrap_or(clip.audio_fade_in_tick);
+    let new_fade_out = audio_fade_out_tick.unwrap_or(clip.audio_fade_out_tick);
+    if new_fade_in < 0 || new_fade_out < 0 {
+        return Err(AppError::invalid("音频淡入淡出不能为负"));
+    }
+    if new_fade_in > clip.timeline_duration_tick() || new_fade_out > clip.timeline_duration_tick() {
+        return Err(AppError::invalid("音频淡入淡出不能超过片段时长"));
+    }
+    if let Some(v) = volume {
+        clip.volume = v;
+    }
+    clip.audio_fade_in_tick = new_fade_in;
+    clip.audio_fade_out_tick = new_fade_out;
+    let start_tick = clip.timeline_start_tick;
+    let end_tick = clip.timeline_end_tick();
+    let volume_pct = clip.volume * 100.0;
+    let mut out = effect(format!(
+        "调整音频片段 {}：音量 {:.0}%，淡入 {:.1}s，淡出 {:.1}s",
+        clip_id,
+        volume_pct,
+        new_fade_in as f64 / 10_000_000.0,
+        new_fade_out as f64 / 10_000_000.0
+    ));
+    out.affected_ranges.push(AffectedRange {
+        track_id: track_id_text,
+        start_tick,
+        end_tick,
+    });
+    Ok(out)
+}
+
+fn op_clip_set_overlay(
+    work: &mut ProjectV2,
+    clip_id: &ClipId,
+    overlay: Option<ClipOverlay>,
+) -> Result<OpEffect> {
+    let (track_idx, _, _) = find_clip(work, clip_id).ok_or_else(|| clip_not_found(clip_id))?;
+    if work.tracks[track_idx].kind != TrackKind::Video
+        || primary_video_track_index(work) == Some(track_idx)
+    {
+        return Err(AppError::invalid(
+            "只有 B-roll / 画中画辅助视频轨上的片段才能设置叠加位置",
+        ));
+    }
+    let clip = work.tracks[track_idx]
+        .clips
+        .iter_mut()
+        .find(|c| &c.id == clip_id)
+        .ok_or_else(|| clip_not_found(clip_id))?;
+    let had_overlay = clip.overlay.is_some();
+    clip.overlay = overlay;
+    Ok(effect(if clip.overlay.is_some() {
+        format!("已将片段 {clip_id} 设为画中画叠加")
+    } else if had_overlay {
+        format!("已移除片段 {clip_id} 的画中画位置（恢复全屏 B-roll）")
+    } else {
+        format!("片段 {clip_id} 保持全屏 B-roll")
+    }))
+}
+
+fn op_set_transition(
+    work: &mut ProjectV2,
+    transition: TransitionKind,
+    duration_tick: Option<Ticks>,
+) -> Result<OpEffect> {
+    if let Some(duration) = duration_tick {
+        if duration < 0 || duration > 5_000 * TICKS_PER_MILLISECOND {
+            return Err(AppError::invalid("转场时长必须在 0 到 5 秒之间"));
+        }
+        work.settings.transition_duration_tick = duration;
+    }
+    work.settings.transition = transition;
+    let label = match transition {
+        TransitionKind::None => "无转场",
+        TransitionKind::DipToBlack => "黑场过渡",
+        TransitionKind::FlashWhite => "闪白过渡",
+    };
+    Ok(effect(format!(
+        "转场设为{label}（{}）",
+        format_timecode(work.settings.transition_duration_tick)
+    )))
+}
+
+fn op_set_audio_processing(
+    work: &mut ProjectV2,
+    voice_denoise: Option<bool>,
+    loudness_normalize: Option<bool>,
+    duck_music: Option<bool>,
+) -> Result<OpEffect> {
+    if voice_denoise.is_none() && loudness_normalize.is_none() && duck_music.is_none() {
+        return Err(AppError::invalid(
+            "至少需要提供 voiceDenoise、loudnessNormalize、duckMusic 之一",
+        ));
+    }
+    if let Some(v) = voice_denoise {
+        work.settings.voice_denoise = v;
+    }
+    if let Some(v) = loudness_normalize {
+        work.settings.loudness_normalize = v;
+    }
+    if let Some(v) = duck_music {
+        work.settings.duck_music = v;
+    }
+    Ok(effect(format!(
+        "音频处理：人声降噪{} · -14 LUFS 响度{} · 音乐闪避{}",
+        if work.settings.voice_denoise { "开" } else { "关" },
+        if work.settings.loudness_normalize { "开" } else { "关" },
+        if work.settings.duck_music { "开" } else { "关" }
     )))
 }
 
@@ -1280,6 +1704,9 @@ mod tests {
                 volume: 1.0,
                 link_group: Some(format!("g{}", i + 1)),
                 enabled: true,
+                audio_fade_in_tick: 0,
+                audio_fade_out_tick: 0,
+                overlay: None,
             })
             .collect();
         let clips_a: Vec<Clip> = clips_v

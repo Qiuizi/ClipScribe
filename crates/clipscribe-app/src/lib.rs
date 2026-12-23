@@ -4,7 +4,9 @@
 //! UI、内置 AI、外部 MCP 与测试最终都通过 `execute(GatewayRequest)` 进入这里。
 
 pub mod events;
+pub mod highlights;
 pub mod history;
+pub mod inspect;
 pub mod session;
 pub mod tasks;
 
@@ -12,16 +14,17 @@ use clipscribe_commands::{
     command_spec, GatewayRequest, GatewayResponse, Origin, COMMAND_SPECS,
 };
 use clipscribe_domain::ids::{
-    IdGen, ProjectId, SessionId, SourceId, StdIdGen, PREFIX_CLIP, PREFIX_LINK_GROUP, PREFIX_PROJECT,
-    PREFIX_SESSION, PREFIX_SOURCE,
+    ClipId, IdGen, ProjectId, SessionId, SourceId, StdIdGen, TrackId, PREFIX_CLIP,
+    PREFIX_LINK_GROUP, PREFIX_PROJECT, PREFIX_SESSION, PREFIX_SOURCE, PREFIX_TRACK,
 };
 use clipscribe_domain::invariants::ensure_valid;
 use clipscribe_domain::ops::{CaptionDraft, EditOp};
 use clipscribe_domain::project::{
-    CaptionSource, Clip, ProjectV2, Source, SourceFingerprint, SourceMedia, TrackKind,
-    Transcript, TranscriptSentence,
+    Aspect, CaptionSource, Clip, ClipOverlay, ProjectV2, Source, SourceFingerprint,
+    SourceMedia, Track, TrackKind, Transcript, TranscriptSentence,
 };
-use clipscribe_domain::time::{from_secs_f64, to_secs};
+use clipscribe_domain::time::{from_secs_f64, to_secs, Ticks};
+use clipscribe_domain::timeline::timeline_duration_tick;
 use clipscribe_domain::view::ProjectView;
 use clipscribe_domain::{AppError, ErrorCode, Result};
 use clipscribe_engine::{
@@ -159,6 +162,81 @@ struct CreatePayload {
     name: Option<String>,
     #[serde(default)]
     source_path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SampleProjectPayload {
+    #[serde(default)]
+    regenerate: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MediaInspectPayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    source_id: Option<SourceId>,
+    #[serde(default)]
+    include_thumbnails: Option<bool>,
+    #[serde(default)]
+    thumbnail_count: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HighlightsSuggestPayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    max_candidates: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HighlightCreatePayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    candidate_id: Option<String>,
+    #[serde(default)]
+    start_tick: Option<i64>,
+    #[serde(default)]
+    end_tick: Option<i64>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    cover_text: Option<String>,
+    #[serde(default)]
+    hook: Option<String>,
+    #[serde(default)]
+    aspect: Option<Aspect>,
+    #[serde(default)]
+    auto_clean: Option<bool>,
+    #[serde(default)]
+    phrase_captions: Option<bool>,
+    #[serde(default)]
+    save_path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TimelineAddPayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    source_id: Option<SourceId>,
+    #[serde(default)]
+    at_tick: Option<i64>,
+    #[serde(default)]
+    duration_tick: Option<i64>,
+    #[serde(default)]
+    volume: Option<f64>,
+    #[serde(default)]
+    fade_in_tick: Option<i64>,
+    #[serde(default)]
+    fade_out_tick: Option<i64>,
+    #[serde(default)]
+    overlay: Option<ClipOverlay>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -574,6 +652,7 @@ impl AppService {
         match request.command.as_str() {
             "app.capabilities" => Ok(json!({ "commands": COMMAND_SPECS })),
             "app.diagnostics" => self.cmd_app_diagnostics(),
+            "app.sample_project" => self.cmd_app_sample_project(request),
             "project.create" => self.cmd_project_create(request),
             "project.open" => self.cmd_project_open(request),
             "project.view" => self.cmd_project_view(request),
@@ -589,6 +668,10 @@ impl AppService {
             "history.undo" => self.cmd_history_undo(request),
             "history.redo" => self.cmd_history_redo(request),
             "history.status" => self.cmd_history_status(request),
+            "timeline.add_broll" => self.cmd_timeline_add_broll(request),
+            "timeline.add_music" => self.cmd_timeline_add_music(request),
+            "highlights.suggest" => self.cmd_highlights_suggest(request),
+            "highlights.create" => self.cmd_highlights_create(request),
             "export.render" => self.cmd_export_render(request),
             "export.submit" => self.cmd_export_submit(request),
             "project.close" => self.cmd_project_close(request),
@@ -596,6 +679,8 @@ impl AppService {
             "project.summary" => self.cmd_project_summary(request),
             "media.probe" => self.cmd_media_probe(request),
             "media.waveform" => self.cmd_media_waveform(request),
+            "media.inspect" => self.cmd_media_inspect(request),
+            "ai.skills" => self.cmd_ai_skills(),
             "captions.import_srt" => self.cmd_captions_import_srt(request),
             "captions.export" => self.cmd_captions_export(request),
             "settings.get" => self.cmd_settings_get(),
@@ -750,6 +835,9 @@ impl AppService {
                         volume: 1.0,
                         link_group: link_group.clone(),
                         enabled: true,
+                        audio_fade_in_tick: 0,
+                        audio_fade_out_tick: 0,
+                        overlay: None,
                     });
                 }
             }
@@ -1122,6 +1210,358 @@ impl AppService {
     }
 
     // -----------------------------------------------------------------------
+    // 高光切片命令
+    // -----------------------------------------------------------------------
+
+    fn cmd_highlights_suggest(&mut self, request: &GatewayRequest) -> Result<Value> {
+        let payload: HighlightsSuggestPayload = request.parse_payload()?;
+        let project = self.slot(&payload.project_id)?.project.clone();
+        let candidates =
+            highlights::suggest_candidates(&project, payload.max_candidates.unwrap_or(5))?;
+        Ok(json!({
+            "projectId": payload.project_id,
+            "candidates": candidates,
+            "count": candidates.len(),
+            "hasTranscript": project.transcript.is_some(),
+            "captionCount": project.captions.len(),
+        }))
+    }
+
+    fn cmd_highlights_create(&mut self, request: &GatewayRequest) -> Result<Value> {
+        let payload: HighlightCreatePayload = request.parse_payload()?;
+        let parent = self.slot(&payload.project_id)?.project.clone();
+        let mut found_candidate = None;
+        if payload.start_tick.is_none() || payload.end_tick.is_none() {
+            let candidates = highlights::suggest_candidates(&parent, 5)?;
+            let picked = if let Some(cid) = &payload.candidate_id {
+                candidates.into_iter().find(|c| &c.candidate_id == cid)
+            } else {
+                candidates.into_iter().next()
+            };
+            found_candidate = picked;
+            if found_candidate.is_none() {
+                return Err(AppError::invalid("找不到指定的高光候选，请重新生成候选"));
+            }
+        }
+        let start = payload
+            .start_tick
+            .or_else(|| found_candidate.as_ref().map(|c| c.start_tick))
+            .ok_or_else(|| AppError::invalid("缺少候选区间 startTick"))?;
+        let end = payload
+            .end_tick
+            .or_else(|| found_candidate.as_ref().map(|c| c.end_tick))
+            .ok_or_else(|| AppError::invalid("缺少候选区间 endTick"))?;
+        if end <= start {
+            return Err(AppError::invalid("高光候选区间结束时间必须大于开始时间"));
+        }
+        let meta = highlights::HighlightMeta {
+            candidate_id: payload
+                .candidate_id
+                .clone()
+                .or_else(|| found_candidate.as_ref().map(|c| c.candidate_id.clone()))
+                .unwrap_or_else(|| format!("hlc_{start}_{end}")),
+            title: payload
+                .title
+                .clone()
+                .or_else(|| found_candidate.as_ref().map(|c| c.title.clone()))
+                .unwrap_or_else(|| "高光成片".to_owned()),
+            cover_text: payload
+                .cover_text
+                .clone()
+                .or_else(|| found_candidate.as_ref().map(|c| c.cover_text.clone()))
+                .unwrap_or_default(),
+            hook: payload
+                .hook
+                .clone()
+                .or_else(|| found_candidate.as_ref().map(|c| c.hook.clone()))
+                .unwrap_or_default(),
+        };
+        let options = highlights::HighlightOptions {
+            aspect: payload.aspect.unwrap_or(Aspect::Vertical),
+            auto_clean: payload.auto_clean.unwrap_or(true),
+            phrase_captions: payload.phrase_captions.unwrap_or(true),
+        };
+        let now = (self.clock)();
+        let (child, stats) = highlights::build_highlight_project(
+            &parent,
+            start,
+            end,
+            meta.clone(),
+            &options,
+            self.id_gen.as_ref(),
+            &now,
+        )?;
+        let new_id = child.project_id.clone();
+        let path = if let Some(raw) = payload.save_path.as_deref().filter(|p| !p.trim().is_empty()) {
+            PathBuf::from(raw)
+        } else {
+            let dir = self.require_data_dir()?.join("highlights");
+            std::fs::create_dir_all(&dir).map_err(|e| {
+                AppError::new(ErrorCode::Io, format!("创建高光输出目录失败：{e}"))
+            })?;
+            dir.join(format!("{new_id}.clipscribe"))
+        };
+        if let Some(parent_dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent_dir).map_err(|e| {
+                AppError::new(ErrorCode::Io, format!("创建输出目录失败：{e}"))
+            })?;
+        }
+        clipscribe_storage::save_project_atomic(&path, &child)?;
+        let title = child.name.clone();
+        let slot = ProjectSlot::new(child, Some(path.clone()), 0);
+        let mut data = serde_json::to_value(slot.snapshot())?;
+        self.projects.insert(new_id.clone(), slot);
+        self.touch_recent_best_effort(&path, &title);
+        let summary = format!(
+            "已生成高光成片「{title}」：{:.1}s，清理停顿 {} 处 / 口癖 {} 处 / 重录 {} 处",
+            to_secs(end - start),
+            stats.removed_pauses,
+            stats.removed_fillers,
+            stats.removed_retakes
+        );
+        data["projectId"] = json!(new_id);
+        data["parentProjectId"] = json!(parent.project_id);
+        data["filePath"] = json!(path.to_string_lossy());
+        data["summary"] = json!(summary);
+        data["clean"] = json!(stats);
+        data["highlight"] = json!(meta);
+        self.notify_project_changed(&new_id, 0, "highlights.create");
+        Ok(data)
+    }
+
+    // -----------------------------------------------------------------------
+    // 多轨素材命令：B-roll / 画中画与背景音乐
+    // -----------------------------------------------------------------------
+
+    fn cmd_timeline_add_broll(&mut self, request: &GatewayRequest) -> Result<Value> {
+        let payload: TimelineAddPayload = request.parse_payload()?;
+        self.timeline_add(payload, false)
+    }
+
+    fn cmd_timeline_add_music(&mut self, request: &GatewayRequest) -> Result<Value> {
+        let payload: TimelineAddPayload = request.parse_payload()?;
+        self.timeline_add(payload, true)
+    }
+
+    fn timeline_add(&mut self, payload: TimelineAddPayload, music: bool) -> Result<Value> {
+        let project_id = payload.project_id.clone();
+        if payload.path.is_none() && payload.source_id.is_none() {
+            return Err(AppError::invalid("需要提供 sourceId 或 path"));
+        }
+        if !self.projects.contains_key(&project_id) {
+            return Err(AppError::new(
+                ErrorCode::ProjectNotFound,
+                format!("找不到工程 {project_id}"),
+            ));
+        }
+        let existing_sources: Vec<Source> = self.slot(&project_id)?.project.sources.clone();
+        let source: Source = if let Some(sid) = &payload.source_id {
+            existing_sources
+                .iter()
+                .find(|s| &s.id == sid)
+                .cloned()
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::SourceNotFound,
+                        format!("工程中找不到素材 {sid}"),
+                    )
+                })?
+        } else {
+            let raw = payload.path.as_deref().unwrap_or("").trim();
+            if raw.is_empty() {
+                return Err(AppError::invalid("path 不能为空"));
+            }
+            let ffmpeg = self.require_ffmpeg()?;
+            let canonical = clipscribe_core::native::canonical(Path::new(raw))
+                .map_err(|e| AppError::new(ErrorCode::Io, e))?;
+            let canonical_text = canonical.to_string_lossy().into_owned();
+            if let Some(found) = existing_sources
+                .iter()
+                .find(|s| s.path == canonical_text)
+                .cloned()
+            {
+                found
+            } else {
+                let info = probe_media(&ffmpeg, &canonical)?;
+                let has_video = info.width > 0
+                    && !info.video_codec.trim().is_empty()
+                    && info.video_codec != "image"
+                    || (info.video_codec == "image" && info.width > 0);
+                if music && !info.has_audio {
+                    return Err(AppError::new(
+                        ErrorCode::UnsupportedMedia,
+                        "所选音乐文件没有音频轨道",
+                    ));
+                }
+                if !music && !has_video {
+                    return Err(AppError::new(
+                        ErrorCode::UnsupportedMedia,
+                        "所选 B-roll 文件没有可用画面",
+                    ));
+                }
+                let duration_tick = from_secs_f64(info.duration)
+                    .filter(|t| *t > 0)
+                    .ok_or_else(|| AppError::new(ErrorCode::UnsupportedMedia, "无法读取素材时长"))?;
+                let metadata = std::fs::metadata(&canonical).map_err(|e| {
+                    AppError::new(ErrorCode::Io, format!("无法读取素材信息：{e}"))
+                })?;
+                let mtime_ms = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64);
+                Source {
+                    id: SourceId::new(self.id_gen.next(PREFIX_SOURCE)),
+                    path: canonical_text,
+                    fingerprint: SourceFingerprint {
+                        size: Some(metadata.len()),
+                        mtime_ms,
+                    },
+                    media: Some(SourceMedia {
+                        duration_tick,
+                        width: (info.width > 0).then_some(info.width),
+                        height: (info.height > 0).then_some(info.height),
+                        fps: (info.fps > 0.0).then_some(info.fps),
+                        has_audio: Some(info.has_audio),
+                        video_codec: (!info.video_codec.trim().is_empty())
+                            .then(|| info.video_codec.clone()),
+                        audio_codec: (!info.audio_codec.trim().is_empty())
+                            .then(|| info.audio_codec.clone()),
+                        bitrate: Some(info.bitrate),
+                    }),
+                    legacy_detail: None,
+                }
+            }
+        };
+
+        let new_clip_id = ClipId::new(self.id_gen.next(PREFIX_CLIP));
+        let new_track_id = TrackId::new(self.id_gen.next(PREFIX_TRACK));
+        let project_duration = timeline_duration_tick(&self.slot(&project_id)?.project);
+        let media_duration = source
+            .media
+            .as_ref()
+            .map(|m| m.duration_tick)
+            .filter(|t| *t > 0)
+            .unwrap_or(0);
+        let at_tick = payload.at_tick.unwrap_or(0).max(0);
+        let default_duration = if music {
+            let wanted = project_duration.max(8 * clipscribe_domain::time::TICKS_PER_SECOND);
+            if media_duration > 0 {
+                wanted.min(media_duration)
+            } else {
+                wanted
+            }
+        } else {
+            4 * clipscribe_domain::time::TICKS_PER_SECOND
+        };
+        let requested = payload.duration_tick.unwrap_or(default_duration).max(1);
+        let duration_tick = if media_duration > 0 {
+            requested.min(media_duration).max(1)
+        } else {
+            requested
+        };
+        let source_out_tick = duration_tick.min(media_duration.max(duration_tick));
+        let clip = Clip {
+            id: new_clip_id.clone(),
+            source_id: source.id.clone(),
+            source_in_tick: 0,
+            source_out_tick,
+            timeline_start_tick: at_tick,
+            speed: 1.0,
+            volume: if music {
+                payload.volume.unwrap_or(0.25).clamp(0.0, 2.0)
+            } else {
+                1.0
+            },
+            link_group: None,
+            enabled: true,
+            audio_fade_in_tick: if music {
+                payload
+                    .fade_in_tick
+                    .unwrap_or(clipscribe_domain::time::TICKS_PER_SECOND)
+                    .clamp(0, duration_tick)
+            } else {
+                0
+            },
+            audio_fade_out_tick: if music {
+                payload
+                    .fade_out_tick
+                    .unwrap_or(clipscribe_domain::time::TICKS_PER_SECOND)
+                    .clamp(0, duration_tick)
+            } else {
+                0
+            },
+            overlay: if music { None } else { payload.overlay.clone() },
+        };
+
+        let now = (self.clock)();
+        let kind = if music {
+            TrackKind::Audio
+        } else {
+            TrackKind::Video
+        };
+        let summary = if music {
+            format!("添加音乐片段（{:.1}s）", to_secs(duration_tick))
+        } else if clip.overlay.is_some() {
+            format!("添加画中画片段（{:.1}s）", to_secs(duration_tick))
+        } else {
+            format!("添加 B-roll 片段（{:.1}s）", to_secs(duration_tick))
+        };
+        let slot = self.projects.get_mut(&project_id).ok_or_else(|| {
+            AppError::new(ErrorCode::ProjectNotFound, "工程不存在")
+        })?;
+        let mut next = slot.project.clone();
+        if !next.sources.iter().any(|s| s.id == source.id) {
+            next.sources.push(source.clone());
+        }
+        let end = at_tick + duration_tick;
+        let primary_index = next.tracks.iter().position(|t| t.kind == kind);
+        let free_track = next.tracks.iter().enumerate().find_map(|(i, track)| {
+            if track.kind != kind || Some(i) == primary_index {
+                return None;
+            }
+            let free = track
+                .clips
+                .iter()
+                .all(|c| c.timeline_start_tick >= end || c.timeline_end_tick() <= at_tick);
+            free.then(|| track.id.clone())
+        });
+        let track_id = if let Some(tid) = free_track {
+            let track = next.track_mut(&tid).expect("free track exists");
+            track.clips.push(clip.clone());
+            track.clips.sort_by_key(|c| c.timeline_start_tick);
+            tid
+        } else {
+            if next.tracks.len() >= 12 {
+                return Err(AppError::invalid("轨道数量已达到上限（12 条）"));
+            }
+            next.tracks.push(Track {
+                id: new_track_id.clone(),
+                kind,
+                name: if music { "音乐" } else { "B-roll" }.to_owned(),
+                clips: vec![clip.clone()],
+            });
+            new_track_id
+        };
+        ensure_valid(&next)?;
+        next.revision = slot.project.revision + 1;
+        next.updated_at = now;
+        slot.history.record(&next, summary.clone());
+        slot.project = next;
+        let revision = slot.project.revision;
+        let mut data = serde_json::to_value(slot.snapshot())?;
+        data["projectId"] = json!(project_id);
+        data["summary"] = json!(summary);
+        data["added"] = json!({
+            "clipId": clip.id,
+            "trackId": track_id,
+            "sourceId": source.id,
+        });
+        self.notify_project_changed(&project_id, revision, "timeline.add");
+        Ok(data)
+    }
+
+    // -----------------------------------------------------------------------
     // 历史命令
     // -----------------------------------------------------------------------
 
@@ -1345,6 +1785,265 @@ impl AppService {
     }
 
     /// 首次启动引导用：返回本机运行环境的真实可用性，不启动任何重任务。
+    fn cmd_media_inspect(&self, request: &GatewayRequest) -> Result<Value> {
+        let payload: MediaInspectPayload = request.parse_payload()?;
+        let project = &self.slot(&payload.project_id)?.project;
+        let source = if let Some(sid) = &payload.source_id {
+            project.source(sid).ok_or_else(|| {
+                AppError::new(ErrorCode::SourceNotFound, format!("找不到素材 {sid}"))
+            })?
+        } else {
+            let first_video_clip = project
+                .primary_video_track()
+                .and_then(|t| t.clips.first())
+                .or_else(|| {
+                    project
+                        .primary_audio_track()
+                        .and_then(|t| t.clips.first())
+                });
+            match first_video_clip {
+                Some(clip) => project.source(&clip.source_id).ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::SourceNotFound,
+                        format!("找不到片段引用的素材 {}", clip.source_id),
+                    )
+                })?,
+                None => project.sources.first().ok_or_else(|| {
+                    AppError::invalid("当前工程还没有导入素材，无法分析素材内容")
+                })?,
+            }
+        };
+        let ffmpeg = self.require_ffmpeg()?;
+        let include_thumbs = payload.include_thumbnails.unwrap_or(false);
+        let thumb_dir = if include_thumbs {
+            let base = self
+                .data_dir
+                .clone()
+                .unwrap_or_else(|| std::env::temp_dir().join("clipscribe-inspect"));
+            Some(base.join("cache").join("inspect").join(source.id.as_str()))
+        } else {
+            None
+        };
+        let result = inspect::inspect_source(
+            &ffmpeg,
+            source,
+            thumb_dir.as_deref(),
+            payload.thumbnail_count.unwrap_or(6),
+        );
+        serde_json::to_value(result).map_err(|e| {
+            AppError::internal(format!("序列化素材分析结果失败：{e}"))
+        })
+    }
+
+    fn cmd_ai_skills(&self) -> Result<Value> {
+        let skills = clipscribe_ai::builtin_skills();
+        Ok(json!({ "skills": skills, "count": skills.len() }))
+    }
+
+    /// 内置示例工程：首次运行时用本地 FFmpeg 生成 18 秒示例短片，并构建带字幕/转写/切段的
+    /// 工程文件；之后直接复用 data_dir/samples 下的缓存。
+    fn cmd_app_sample_project(&mut self, request: &GatewayRequest) -> Result<Value> {
+        let payload: SampleProjectPayload = request.parse_payload().unwrap_or(SampleProjectPayload {
+            regenerate: None,
+        });
+        let data_dir = self.require_data_dir()?;
+        let samples_dir = data_dir.join("samples");
+        std::fs::create_dir_all(&samples_dir).map_err(|e| {
+            AppError::new(ErrorCode::Io, format!("创建示例目录失败：{e}"))
+        })?;
+        let project_path = samples_dir.join("sample.clipscribe");
+        let regenerate = payload.regenerate.unwrap_or(false);
+        if !regenerate && project_path.is_file() {
+            if let Ok(loaded) = clipscribe_storage::load_project_file(&project_path, None) {
+                let project_id = loaded.project.project_id.clone();
+                let name = loaded.project.name.clone();
+                let saved_revision = loaded.project.revision;
+                let slot = ProjectSlot::new(loaded.project, Some(project_path.clone()), saved_revision);
+                let mut data = serde_json::to_value(slot.snapshot())?;
+                self.projects.insert(project_id.clone(), slot);
+                self.touch_recent_best_effort(&project_path, &name);
+                data["projectId"] = json!(project_id);
+                data["filePath"] = json!(project_path.to_string_lossy());
+                data["summary"] = json!("已打开示例工程");
+                data["reused"] = json!(true);
+                return Ok(data);
+            }
+        }
+        let ffmpeg = self.require_ffmpeg()?;
+        let video_path = samples_dir.join("sample.mp4");
+        let make_video = |filter: &str| -> std::io::Result<std::process::Output> {
+            let mut cmd = std::process::Command::new(&ffmpeg);
+            cmd.args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                filter,
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=262:duration=18:sample_rate=48000",
+                "-filter:a",
+                "volume=0.12",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "26",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "96k",
+                "-shortest",
+            ])
+            .arg(&video_path)
+            .stdin(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000);
+            }
+            cmd.output()
+        };
+        let gradient = "gradients=size=1280x720:rate=30:duration=18:speed=0.03:c0=0x1d3557:c1=0x457b9d:c2=0xe63946:c3=0xffb703:nb_colors=4";
+        let mut generated = make_video(gradient).map(|o| o.status.success()).unwrap_or(false);
+        if !generated {
+            // 某些精简版 FFmpeg 缺少 gradients 时回退到通用测试源。
+            generated = make_video("testsrc2=size=1280x720:rate=30:duration=18")
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+        }
+        if !generated || !video_path.is_file() {
+            return Err(AppError::new(
+                ErrorCode::Ffmpeg,
+                "生成示例短片失败",
+            )
+            .with_hint("确认 FFmpeg 可正常解码与编码 H.264/AAC 后重试"));
+        }
+        let canonical = clipscribe_core::native::canonical(&video_path)
+            .map_err(|e| AppError::new(ErrorCode::Io, e))?;
+        let info = probe_media(&ffmpeg, &canonical)?;
+        let duration_tick = from_secs_f64(info.duration)
+            .filter(|t| *t > 0)
+            .ok_or_else(|| AppError::new(ErrorCode::UnsupportedMedia, "无法读取示例短片时长"))?;
+        let metadata = std::fs::metadata(&canonical).map_err(|e| {
+            AppError::new(ErrorCode::Io, format!("无法读取示例短片信息：{e}"))
+        })?;
+        let mtime_ms = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64);
+        let now = (self.clock)();
+        let project_id = clipscribe_domain::ids::ProjectId::new(self.id_gen.next(PREFIX_PROJECT));
+        let source_id = SourceId::new(self.id_gen.next(PREFIX_SOURCE));
+        let mut project = ProjectV2::empty(project_id.clone(), "ClipScribe 示例短片", now.clone());
+        project.sources.push(Source {
+            id: source_id.clone(),
+            path: canonical.to_string_lossy().into_owned(),
+            fingerprint: SourceFingerprint {
+                size: Some(metadata.len()),
+                mtime_ms,
+            },
+            media: Some(SourceMedia {
+                duration_tick,
+                width: (info.width > 0).then_some(info.width),
+                height: (info.height > 0).then_some(info.height),
+                fps: (info.fps > 0.0).then_some(info.fps),
+                has_audio: Some(info.has_audio),
+                video_codec: (!info.video_codec.trim().is_empty()).then(|| info.video_codec.clone()),
+                audio_codec: (!info.audio_codec.trim().is_empty()).then(|| info.audio_codec.clone()),
+                bitrate: Some(info.bitrate),
+            }),
+            legacy_detail: None,
+        });
+        // 把 18 秒示例切成 4 段（每段约 4.5s），音视频用同一链接组同步。
+        let boundaries: Vec<Ticks> = vec![0, duration_tick / 4, duration_tick / 2, duration_tick * 3 / 4, duration_tick];
+        for pair in boundaries.windows(2) {
+            let group = self.id_gen.next(PREFIX_LINK_GROUP);
+            let make = |id: String| Clip {
+                id: ClipId::new(id),
+                source_id: source_id.clone(),
+                source_in_tick: pair[0],
+                source_out_tick: pair[1],
+                timeline_start_tick: pair[0],
+                speed: 1.0,
+                volume: 1.0,
+                link_group: Some(group.clone()),
+                enabled: true,
+                audio_fade_in_tick: 0,
+                audio_fade_out_tick: 0,
+                overlay: None,
+            };
+            project.tracks[0].clips.push(make(self.id_gen.next(PREFIX_CLIP)));
+            project.tracks[1].clips.push(make(self.id_gen.next(PREFIX_CLIP)));
+        }
+        let script: [(&str, &str, &str); 7] = [
+            ("0.4", "2.4", "你有没有发现，真正好看的短片，往往不是镜头最多的那一条？"),
+            ("2.7", "4.8", "大家好，这里是 ClipScribe 示例短片。"),
+            ("5.0", "7.2", "先用文稿剪掉停顿和口癖，再把高光切成九比十六竖屏。"),
+            ("7.5", "9.6", "B-roll、画中画和背景音乐，现在都能在时间线上一次搞定。"),
+            ("10.0", "12.4", "导出前记得把人声响度对齐到负十四 LUFS。"),
+            ("12.7", "15.0", "最后，把片段的标题和封面文案写好，一条成片就完成了。"),
+            ("15.3", "17.3", "点一下高光切片，看看它能为你挑出哪几段。"),
+        ];
+        let mut sentences = Vec::new();
+        for (i, (a, b, text)) in script.iter().enumerate() {
+            let start = from_secs_f64(a.parse::<f64>().unwrap_or(0.0)).unwrap_or(0).min(duration_tick);
+            let end = from_secs_f64(b.parse::<f64>().unwrap_or(0.0)).unwrap_or(0).min(duration_tick);
+            if end <= start {
+                continue;
+            }
+            let cap_id = clipscribe_domain::ids::CaptionId::new(self.id_gen.next(
+                clipscribe_domain::ids::PREFIX_CAPTION,
+            ));
+            project.captions.push(clipscribe_domain::project::Caption {
+                id: cap_id,
+                start_tick: start,
+                end_tick: end,
+                text: (*text).to_owned(),
+                source: CaptionSource::Manual,
+                sentence_id: Some(format!("s{}", i + 1)),
+            });
+            sentences.push(TranscriptSentence {
+                id: format!("s{}", i + 1),
+                source_start_tick: start,
+                source_end_tick: end,
+                text: (*text).to_owned(),
+                words: Vec::new(),
+            });
+        }
+        project.transcript = Some(Transcript {
+            language: "zh".to_owned(),
+            model: None,
+            edited: false,
+            sentences,
+        });
+        project.settings.aspect = Aspect::Origin;
+        project.caption_style.font_size = 48.0;
+        project.caption_style.margin_v = 120.0;
+        project.name = "ClipScribe 示例短片".to_owned();
+        project.updated_at = now;
+        project.revision = 0;
+        ensure_valid(&project)?;
+        clipscribe_storage::save_project_atomic(&project_path, &project)?;
+        let slot = ProjectSlot::new(project, Some(project_path.clone()), 0);
+        let mut data = serde_json::to_value(slot.snapshot())?;
+        self.projects.insert(project_id.clone(), slot);
+        self.touch_recent_best_effort(&project_path, "ClipScribe 示例短片");
+        data["projectId"] = json!(project_id);
+        data["filePath"] = json!(project_path.to_string_lossy());
+        data["summary"] = json!("已生成并打开示例工程：18 秒成片、7 句字幕与转写，可直接体验文稿剪辑、多轨和高光切片");
+        data["reused"] = json!(false);
+        self.notify_project_changed(&project_id, 0, "sample.created");
+        Ok(data)
+    }
+
     fn cmd_app_diagnostics(&self) -> Result<Value> {
         let ffmpeg_path = self.ffmpeg_path.clone();
         let ffmpeg_exists = ffmpeg_path.as_deref().map(Path::is_file).unwrap_or(false);
@@ -2642,6 +3341,9 @@ mod tests {
             volume: 1.0,
             link_group: Some("g1".into()),
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         project.tracks[0].clips = vec![mk_clip("v1")];
         project.tracks[1].clips = vec![mk_clip("a1")];
@@ -3100,6 +3802,9 @@ mod tests {
             volume: 1.0,
             link_group: Some("g1".into()),
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         project.tracks[0].clips = vec![mk_clip("v1")];
         project.tracks[1].clips = vec![mk_clip("a1")];
@@ -3356,6 +4061,9 @@ mod tests {
             volume: 1.0,
             link_group: None,
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         });
         let cues = vec![
             clipscribe_core::native::Cue { index: 1, start: 0.5, end: 2.0, text: "A".into() },
@@ -3494,5 +4202,300 @@ mod tests {
         let e = err(&mut service, "media.probe", json!({ "path": missing_model.to_string_lossy() }));
         assert_eq!(e.code, ErrorCode::Ffmpeg);
         assert!(e.message.contains("找不到 FFmpeg"));
+    }
+
+    fn gen_media(ff: &Path, args: &[&str]) {
+        let status = std::process::Command::new(ff)
+            .args(["-v", "error", "-y"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "ffmpeg 生成测试素材失败：{args:?}");
+    }
+
+    #[test]
+    fn timeline_add_broll_music_multitrack_export_and_undo() {
+        let Some(ff) = bundled_ffmpeg() else {
+            return;
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let main = tmp.path().join("main.mp4");
+        let broll = tmp.path().join("broll.mp4");
+        let music = tmp.path().join("music.m4a");
+        gen_media(
+            &ff,
+            &[
+                "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                main.to_str().unwrap(),
+            ],
+        );
+        gen_media(
+            &ff,
+            &[
+                "-f", "lavfi", "-i", "smptebars=size=320x180:rate=30:duration=2",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", broll.to_str().unwrap(),
+            ],
+        );
+        gen_media(
+            &ff,
+            &[
+                "-f", "lavfi", "-i", "sine=frequency=220:duration=5",
+                "-c:a", "aac", music.to_str().unwrap(),
+            ],
+        );
+        let sec = |v: f64| from_secs_f64(v).unwrap();
+        let mut service = service_with_clock(leak_clock());
+        service.set_data_dir(Some(tmp.path().join("data")));
+        service.set_ffmpeg_path(Some(ff.clone()));
+        let created = ok(
+            &mut service,
+            "project.create",
+            json!({ "name": "多轨命令测试", "sourcePath": main.to_string_lossy() }),
+        );
+        let pid = created["projectId"].as_str().unwrap().to_owned();
+
+        let added_broll = ok(
+            &mut service,
+            "timeline.add_broll",
+            json!({
+                "projectId": pid,
+                "path": broll.to_string_lossy(),
+                "atTick": sec(1.0),
+                "durationTick": sec(1.5),
+                "overlay": { "x": 0.6, "y": 0.05, "width": 0.32, "height": 0.28, "opacity": 1.0, "fit": "cover" }
+            }),
+        );
+        assert!(added_broll["added"]["clipId"].as_str().is_some());
+        assert_eq!(added_broll["project"]["tracks"].as_array().unwrap().len(), 3);
+        let pip = added_broll["project"]["tracks"][2]["clips"][0].clone();
+        assert_eq!(pip["overlay"]["fit"], "cover");
+        assert!(pip["sourceOutTick"].as_i64().unwrap() > sec(1.4));
+
+        let added_music = ok(
+            &mut service,
+            "timeline.add_music",
+            json!({
+                "projectId": pid,
+                "path": music.to_string_lossy(),
+                "atTick": 0,
+                "durationTick": sec(4.0)
+            }),
+        );
+        assert_eq!(added_music["project"]["tracks"].as_array().unwrap().len(), 4);
+        let track_names: Vec<&str> = added_music["project"]["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap_or(""))
+            .collect();
+        assert!(track_names.contains(&"B-roll"));
+        assert!(track_names.contains(&"音乐"));
+        let music_clip = &added_music["project"]["tracks"][3]["clips"][0];
+        assert!((music_clip["volume"].as_f64().unwrap() - 0.25).abs() < 1e-6);
+        assert_eq!(music_clip["audioFadeInTick"].as_i64().unwrap(), sec(1.0));
+
+        // 通过编辑会话设置竖屏、转场与音频处理（-14 LUFS / 降噪 / 闪避）。
+        let begin = ok(&mut service, "edit.begin", json!({ "projectId": pid }));
+        let sid = begin["sessionId"].as_str().unwrap().to_owned();
+        ok(
+            &mut service,
+            "edit.apply_ops",
+            json!({
+                "sessionId": sid,
+                "ops": [
+                    { "op": "project.set_aspect", "aspect": "vertical" },
+                    { "op": "project.set_blurred_background", "enabled": true },
+                    { "op": "sequence.set_transition", "transition": "dip_to_black", "durationTick": sec(0.2) },
+                    { "op": "project.set_audio_processing", "voiceDenoise": true, "loudnessNormalize": true, "duckMusic": true }
+                ]
+            }),
+        );
+        let applied = ok(&mut service, "edit.apply", json!({ "sessionId": sid }));
+        assert_eq!(applied["project"]["settings"]["transition"], "dip_to_black");
+        assert_eq!(applied["project"]["settings"]["loudnessNormalize"], true);
+        assert_eq!(applied["project"]["settings"]["aspect"], "vertical");
+
+        let out = tmp.path().join("multitrack-out.mp4");
+        let rendered = ok(
+            &mut service,
+            "export.render",
+            json!({ "projectId": pid, "destinationPath": out.to_string_lossy(), "format": "mp4" }),
+        );
+        assert_eq!(rendered["width"], 1080);
+        assert_eq!(rendered["height"], 1920);
+        assert!(out.is_file());
+        let info = clipscribe_core::native::probe(&ff, &out).unwrap();
+        assert!((info.duration - 4.0).abs() < 0.35, "duration {}", info.duration);
+        assert_eq!((info.width, info.height), (1080, 1920));
+        assert!(info.has_audio);
+
+        // 撤销：先撤设置，再撤音乐，再撤画中画。
+        ok(&mut service, "history.undo", json!({ "projectId": pid }));
+        let after_music_undo =
+            ok(&mut service, "history.undo", json!({ "projectId": pid }));
+        assert_eq!(after_music_undo["project"]["tracks"].as_array().unwrap().len(), 3);
+        let after_broll_undo = ok(&mut service, "history.undo", json!({ "projectId": pid }));
+        assert_eq!(after_broll_undo["project"]["tracks"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn highlights_suggest_create_vertical_export_and_parent_untouched() {
+        let Some(ff) = bundled_ffmpeg() else {
+            return;
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("long.mp4");
+        gen_media(
+            &ff,
+            &[
+                "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=24",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=24",
+                "-shortest", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", src.to_str().unwrap(),
+            ],
+        );
+        let sec = |v: f64| from_secs_f64(v).unwrap();
+        let mut service = service_with_clock(leak_clock());
+        service.set_data_dir(Some(tmp.path().join("data")));
+        service.set_ffmpeg_path(Some(ff.clone()));
+        let created = ok(
+            &mut service,
+            "project.create",
+            json!({ "name": "高光母工程", "sourcePath": src.to_string_lossy() }),
+        );
+        let pid = created["projectId"].as_str().unwrap().to_owned();
+        let begin = ok(&mut service, "edit.begin", json!({ "projectId": pid }));
+        let sid = begin["sessionId"].as_str().unwrap().to_owned();
+        let cues = json!([
+            { "startTick": sec(0.5), "endTick": sec(2.0), "text": "大家好，今天聊聊怎么把长视频剪成爆款短片。" },
+            { "startTick": sec(3.2), "endTick": sec(4.0), "text": "嗯" },
+            { "startTick": sec(4.2), "endTick": sec(6.0), "text": "第一，开头一定要有钩子，让人三秒内停下来。" },
+            { "startTick": sec(6.2), "endTick": sec(7.6), "text": "第一，开头一定要有钩子，让人三秒内停下来。" },
+            { "startTick": sec(9.0), "endTick": sec(11.0), "text": "为什么很多人剪片又慢又乱？因为顺序错了。" },
+            { "startTick": sec(11.2), "endTick": sec(13.5), "text": "先把停顿和口癖剪掉，再按主题切成小段。" },
+            { "startTick": sec(13.8), "endTick": sec(16.2), "text": "B-roll 和背景音乐能把节奏立刻拉起来。" },
+            { "startTick": sec(16.5), "endTick": sec(19.0), "text": "最后导出前，把响度对齐到负十四 LUFS。" },
+            { "startTick": sec(19.3), "endTick": sec(22.0), "text": "点一下高光切片，看看它能挑出哪几段。" }
+        ]);
+        ok(
+            &mut service,
+            "edit.apply_ops",
+            json!({
+                "sessionId": sid,
+                "ops": [ { "op": "captions.replace_all", "cues": cues, "source": "manual" } ]
+            }),
+        );
+        ok(&mut service, "edit.apply", json!({ "sessionId": sid }));
+        let parent_before = ok(&mut service, "project.view", json!({ "projectId": pid }));
+
+        let suggested = ok(&mut service, "highlights.suggest", json!({ "projectId": pid }));
+        let candidates = suggested["candidates"].as_array().unwrap();
+        assert!(!candidates.is_empty(), "应至少给出一个候选");
+        assert!(candidates.len() <= 5);
+        for cand in candidates {
+            let dur = cand["durationTick"].as_i64().unwrap();
+            assert!(dur >= sec(12.0) && dur <= sec(60.0), "候选时长越界：{dur}");
+            assert!(!cand["title"].as_str().unwrap().is_empty());
+            assert!(!cand["coverText"].as_str().unwrap().is_empty());
+            assert!(cand["score"].as_f64().unwrap() > 0.0);
+        }
+        // 选覆盖最完整（时长最长）的候选，确保停顿/口癖/重录都落在区间里。
+        let best = candidates
+            .iter()
+            .max_by_key(|c| c["durationTick"].as_i64().unwrap())
+            .unwrap();
+        let cid = best["candidateId"].as_str().unwrap().to_owned();
+        let created_hl = ok(
+            &mut service,
+            "highlights.create",
+            json!({
+                "projectId": pid,
+                "candidateId": cid,
+                "aspect": "vertical",
+                "autoClean": true,
+                "phraseCaptions": true
+            }),
+        );
+        assert!(created_hl["filePath"].as_str().unwrap().ends_with(".clipscribe"));
+        assert!(Path::new(created_hl["filePath"].as_str().unwrap()).is_file());
+        let child_pid = created_hl["projectId"].as_str().unwrap().to_owned();
+        let child_view = &created_hl["project"];
+        assert_eq!(child_view["settings"]["aspect"], "vertical");
+        assert_eq!(child_view["settings"]["blurredBackground"], true);
+        assert_eq!(child_view["settings"]["highlight"]["sourceProjectId"], pid.as_str());
+        assert_eq!(child_view["settings"]["highlight"]["candidateId"], cid.as_str());
+        assert!(created_hl["clean"]["removedPauses"].as_u64().unwrap() >= 1);
+        assert!(created_hl["clean"]["removedFillers"].as_u64().unwrap() >= 1);
+        assert!(created_hl["clean"]["removedRetakes"].as_u64().unwrap() >= 1);
+        let caps = child_view["captions"].as_array().unwrap();
+        assert!(!caps.is_empty());
+        for cap in caps {
+            let text = cap["text"].as_str().unwrap();
+            assert!(text.chars().count() <= 12, "短语字幕超过 12 字：{text}");
+            assert!(cap["endTick"].as_i64().unwrap() > cap["startTick"].as_i64().unwrap());
+        }
+        // 父工程完全不变。
+        let parent_after = ok(&mut service, "project.view", json!({ "projectId": pid }));
+        assert_eq!(parent_before["captions"], parent_after["captions"]);
+        assert_eq!(parent_before["settings"], parent_after["settings"]);
+
+        let out = tmp.path().join("highlight.mp4");
+        let rendered = ok(
+            &mut service,
+            "export.render",
+            json!({ "projectId": child_pid, "destinationPath": out.to_string_lossy(), "format": "mp4" }),
+        );
+        assert_eq!(rendered["width"], 1080);
+        assert_eq!(rendered["height"], 1920);
+        assert!(out.is_file());
+        let info = clipscribe_core::native::probe(&ff, &out).unwrap();
+        assert!((info.width, info.height) == (1080, 1920));
+    }
+
+    #[test]
+    fn sample_project_media_inspect_and_ai_skills() {
+        let Some(ff) = bundled_ffmpeg() else {
+            return;
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let mut service = service_with_clock(leak_clock());
+        service.set_data_dir(Some(tmp.path().join("data")));
+        service.set_ffmpeg_path(Some(ff.clone()));
+        let sample = ok(&mut service, "app.sample_project", json!({}));
+        assert_eq!(sample["reused"], false);
+        let pid = sample["projectId"].as_str().unwrap().to_owned();
+        assert!(Path::new(sample["filePath"].as_str().unwrap()).is_file());
+        assert_eq!(sample["project"]["sources"].as_array().unwrap().len(), 1);
+        assert_eq!(sample["project"]["tracks"][0]["clips"].as_array().unwrap().len(), 4);
+        assert_eq!(sample["project"]["captions"].as_array().unwrap().len(), 7);
+        assert!(sample["project"]["transcript"].is_object());
+        let reused = ok(&mut service, "app.sample_project", json!({}));
+        assert_eq!(reused["reused"], true);
+        assert_eq!(reused["projectId"], pid.as_str());
+
+        let inspected = ok(
+            &mut service,
+            "media.inspect",
+            json!({ "projectId": pid, "includeThumbnails": true, "thumbnailCount": 3 }),
+        );
+        assert!(inspected["durationSeconds"].as_f64().unwrap() > 15.0);
+        assert!(inspected["loudness"].is_object());
+        assert_eq!(inspected["thumbnails"].as_array().unwrap().len(), 3);
+        assert!(inspected["summary"].as_str().unwrap().contains("响度"));
+        let skills = ok(&mut service, "ai.skills", json!({}));
+        assert_eq!(skills["skills"].as_array().unwrap().len(), 4);
+        let ids: Vec<&str> = skills["skills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap())
+            .collect();
+        assert!(ids.contains(&"oral-polish"));
+        assert!(ids.contains(&"travel-vlog"));
+        // 示例工程自带字幕，可以直接给出高光候选。
+        let candidates = ok(&mut service, "highlights.suggest", json!({ "projectId": pid }));
+        assert!(!candidates["candidates"].as_array().unwrap().is_empty());
     }
 }

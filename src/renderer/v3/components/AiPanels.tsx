@@ -65,9 +65,18 @@ export function AiChatPanel() {
   const setSettingsOpen = useEditor((s) => s.setSettingsOpen);
   const setRightTab = useEditor((s) => s.setRightTab);
   const pendingCount = useEditor((s) => s.pendingEdits.length);
+  const skills = useEditor((s) => s.skills);
+  const selectedSkillId = useEditor((s) => s.selectedSkillId);
+  const setSelectedSkill = useEditor((s) => s.setSelectedSkill);
+  const loadSkills = useEditor((s) => s.loadSkills);
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (skills.length === 0) void loadSkills();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const el = listRef.current;
@@ -127,6 +136,38 @@ export function AiChatPanel() {
           <span>{pendingCount} 张变更单等待确认</span>
           <ArrowUpRight size={14} />
         </button>
+      ) : null}
+
+      {skills.length > 0 ? (
+        <div className="cs-ai-skills" id="cs-ai-skills">
+          <div className="cs-ai-skills-head">
+            <span>剪辑 Skills</span>
+            {selectedSkillId ? (
+              <button type="button" className="cs-link-btn" onClick={() => setSelectedSkill(null)}>清除当前 Skill</button>
+            ) : (
+              <small>选一个工作流，AI 会按对应方法剪</small>
+            )}
+          </div>
+          <div className="cs-ai-skill-list">
+            {skills.map((skill) => {
+              const active = selectedSkillId === skill.id;
+              return (
+                <button
+                  key={skill.id}
+                  type="button"
+                  className={`cs-ai-skill ${active ? 'is-active' : ''}`}
+                  data-skill-id={skill.id}
+                  aria-pressed={active}
+                  title={skill.description}
+                  onClick={() => setSelectedSkill(active ? null : skill.id)}
+                >
+                  <span className="cs-ai-skill-icon">{skill.icon}</span>
+                  <span className="cs-ai-skill-name">{skill.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       ) : null}
 
       <div className="cs-ai-messages" ref={listRef}>

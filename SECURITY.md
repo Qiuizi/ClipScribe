@@ -38,7 +38,7 @@ ClipScribe 是本地应用，没有账号系统与遥测：
 - 只绑定 `127.0.0.1` 的随机端口，不对外网开放。
 - 所有请求要求 `Authorization: Bearer <token>`；带任何 `Origin` 头的浏览器请求一律 `403`，防止网页通过跨源请求访问本地端口（DNS rebinding / CSRF）。
 - 请求体上限 1 MiB，只支持 `POST /mcp` 与 `OPTIONS`。
-- 命令白名单只有 9 个只读/草稿命令：`app.capabilities`、`project.view`、`project.summary`、`captions.export`、`history.status`、`edit.begin`、`edit.apply_ops`、`edit.review`、`edit.discard`。
+- 命令白名单只有 12 条只读/草稿命令：`app.capabilities`、`project.view`、`project.summary`、`captions.export`、`history.status`、`edit.begin`、`edit.apply_ops`、`edit.review`、`edit.discard`、`media.inspect`、`highlights.suggest`、`ai.skills`。
 - 外部 Agent **不能**直接应用变更（`edit.apply`）、撤销/重做、导出、保存、改设置、取消任务；其草稿需用户在「变更单」界面点击应用。
 - 如果你的机器上有不受信任的本地进程，仍可能读取 `mcp.json` 冒充客户端——这是本机桌面应用的常见边界；不要把 ClipScribe 运行在高风险多用户终端上。
 

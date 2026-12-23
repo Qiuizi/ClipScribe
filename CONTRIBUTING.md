@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你愿意改进 ClipScribe。3.0 是一次从 Electron 到 **Tauri 2 + Rust workspace** 的重写，同时引入文稿剪辑与 AI 变更单。开始之前请先读 [`README.md`](README.md)、[`docs/AI-AND-MCP.md`](docs/AI-AND-MCP.md) 和 [`docs/design/`](docs/design/) 里的设计文档。
+感谢你愿意改进 ClipScribe。3.0 是一次从 Electron 到 **Tauri 2 + Rust workspace** 的重写；3.1 继续加入多轨成片、高光切片、一键下载与 Agent 2.0。开始之前请先读 [`README.md`](README.md)、[`docs/AI-AND-MCP.md`](docs/AI-AND-MCP.md) 和 [`docs/design/`](docs/design/) 里的设计文档。
 
 ## 开发环境
 
@@ -20,15 +20,16 @@ cargo run --manifest-path src-tauri/Cargo.toml         # 桌面端
 | 路径 | 职责 |
 |---|---|
 | `crates/clipscribe-domain` | 纯领域模型 `ProjectV2`、tick、不变量、v1→v2 迁移、`ProjectView` |
-| `crates/clipscribe-commands` | 网关信封、命令注册表、33 条命令契约、权限元数据、16 种 `EditOp` |
-| `crates/clipscribe-engine` | `RenderPlan`、ASS 字幕、FFmpeg 滤镜图、转写与媒体适配、文稿导出 |
+| `crates/clipscribe-commands` | 网关信封、命令注册表、40 条命令契约、权限元数据、22 种 `EditOp` |
+| `crates/clipscribe-engine` | `RenderPlan`、多轨 `filter_complex` 渲染、ASS 字幕、转写与媒体适配、文稿导出 |
 | `crates/clipscribe-storage` | 原子保存、备份、autosave、settings、recent、Windows 凭据库 |
-| `crates/clipscribe-app` | `AppService` 门面：项目注册表、历史、编辑会话、任务队列、后台导出与 ASR |
-| `crates/clipscribe-ai` | OpenAI 兼容客户端 + 内置 Agent 循环（8 个工具） |
-| `crates/clipscribe-mcp` | MCP JSON-RPC 处理器、回环 HTTP 桥、stdio 代理二进制 |
-| `crates/clipscribe-core` | FFmpeg/whisper 进程、探测、SRT、原子写等低层能力 |
-| `src-tauri` | Tauri 薄适配：`gateway_execute`、`ai_chat`、对话框、事件、MCP 桥启动 |
-| `src/renderer/v3` | 3.0 前端（React 19 + Zustand）：03 文稿剪辑室 + 01 剪辑台 |
+| `crates/clipscribe-app` | `AppService` 门面：项目注册表、历史、编辑会话、任务队列、后台导出与 ASR、高光/素材分析模块 |
+| `crates/clipscribe-ai` | OpenAI 兼容客户端 + 内置 Agent 循环（11 个工具、4 个内置 Skills） |
+| `crates/clipscribe-mcp` | MCP JSON-RPC 处理器、12 条白名单、回环 HTTP 桥、stdio 代理二进制 |
+| `crates/clipscribe-core` | FFmpeg/whisper 进程、探测（含图片尺寸）、SRT、原子写等低层能力 |
+| `evals/` | 固定评测集（`highlights-30.json`，由 `clipscribe-app` 测试读取并输出指标） |
+| `src-tauri` | Tauri 薄适配：`gateway_execute`、`ai_chat`、对话框、事件、一键下载器、MCP 桥启动 |
+| `src/renderer/v3` | 3.x 前端（React 19 + Zustand）：03 文稿剪辑室 + 01 剪辑台 + 高光模态框/下载/Skills |
 | `src/shared/generated` | `ts-rs` 从 Rust 导出的 TS 契约（提交到仓库，不要手改） |
 | `src/renderer` 其余文件 | 2.0 旧界面与共享纯函数，保留用于回归测试 |
 
@@ -55,9 +56,12 @@ cargo run --manifest-path src-tauri/Cargo.toml         # 桌面端
 npm run typecheck
 npm run build:renderer
 cargo check --workspace --all-targets --locked
+cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --workspace --locked
 npm run verify:bindings
 npm test
+node scripts/verify-v3-setup.cjs
+node scripts/verify-v3-31.cjs
 ```
 
 如果改了 MCP 或安全相关逻辑，请同时更新 [`docs/AI-AND-MCP.md`](docs/AI-AND-MCP.md) 与 [`SECURITY.md`](SECURITY.md)；如果改了架构边界或数据格式，请新增/更新 `docs/design/adr/` 下的 ADR。

@@ -106,6 +106,9 @@ mod tests {
             volume: 1.0,
             link_group: None,
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         }
     }
 

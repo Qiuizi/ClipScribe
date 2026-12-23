@@ -55,6 +55,7 @@ export async function aiChat(payload: {
   projectId?: string;
   message: string;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  skillId?: string | null;
 }): Promise<Result<AiChatResult>> {
   const tauri = native();
   if (!tauri) return demoAiChat(payload);
@@ -105,7 +106,7 @@ export async function mcpStatus(): Promise<Result<McpStatus>> {
         token: 'demo-token-not-real',
         configPath: 'C:/Users/you/AppData/Local/cn.qiuizi.clipscribe.rust/mcp.json',
         stdioCommand: 'clipscribe-mcp',
-        allowedCommands: ['app.capabilities', 'project.view', 'project.summary', 'captions.export', 'history.status', 'edit.begin', 'edit.apply_ops', 'edit.review', 'edit.discard'],
+        allowedCommands: ['app.capabilities', 'project.view', 'project.summary', 'captions.export', 'history.status', 'edit.begin', 'edit.apply_ops', 'edit.review', 'edit.discard', 'media.inspect', 'highlights.suggest', 'ai.skills'],
         clientConfig: {
           mcpServers: {
             clipscribe: {
@@ -127,7 +128,7 @@ export async function mcpStatus(): Promise<Result<McpStatus>> {
 }
 
 export async function pickPath(
-  purpose: 'openProject' | 'saveProject' | 'saveVideo' | 'saveCaptions' | 'pickModel' | 'pickFfmpeg',
+  purpose: 'openProject' | 'saveProject' | 'saveVideo' | 'saveCaptions' | 'pickModel' | 'pickFfmpeg' | 'pickBroll' | 'pickMusic',
   suggested?: string,
 ): Promise<string | null> {
   const tauri = native();
@@ -137,6 +138,8 @@ export async function pickPath(
     if (purpose === 'saveProject') return 'D:/ClipScribe/成都周末-第4稿.clipscribe.json';
     if (purpose === 'pickModel') return 'D:/ClipScribe/models/ggml-small.bin';
     if (purpose === 'pickFfmpeg') return 'D:/ClipScribe/resources/ffmpeg/ffmpeg.exe';
+    if (purpose === 'pickBroll') return 'D:/视频素材/2026/空镜-川西公路.mp4';
+    if (purpose === 'pickMusic') return 'D:/音乐素材/轻音乐-山风.mp3';
     return null;
   }
   try {
@@ -188,4 +191,49 @@ export async function listenEvent<T>(event: string, handler: (payload: T) => voi
 
 export async function revealPath(_path: string): Promise<void> {
   // 浏览器演示模式无文件系统；桌面端留给后续“在文件夹中显示”命令。
+}
+
+export type SetupDownloadResponse = {
+  kind: 'ffmpeg' | 'model';
+  path: string;
+  version?: string | null;
+  model?: string | null;
+  bytes: number;
+  message: string;
+  settings?: unknown;
+};
+
+/** 一键下载 FFmpeg 或 Whisper 模型（仅桌面端 Tauri 可直接调用）。 */
+export async function setupDownload(payload: {
+  kind: 'ffmpeg' | 'model';
+  mirror?: boolean;
+  model?: 'tiny' | 'base' | 'small';
+}): Promise<Result<SetupDownloadResponse>> {
+  const tauri = native();
+  if (!tauri) {
+    return {
+      ok: false,
+      error: { code: 'DEMO_MODE', message: '浏览器演示模式不会真的下载', hint: '在桌面端可使用一键下载' },
+    };
+  }
+  try {
+    const data = await tauri.core.invoke<SetupDownloadResponse>('setup_download', {
+      kind: payload.kind,
+      mirror: payload.mirror ?? false,
+      model: payload.model ?? null,
+    });
+    return { ok: true, data };
+  } catch (error) {
+    return { ok: false, error: normalizeError(error) };
+  }
+}
+
+export async function setupCancelDownload(): Promise<void> {
+  const tauri = native();
+  if (!tauri) return;
+  try {
+    await tauri.core.invoke('setup_cancel_download');
+  } catch (error) {
+    console.warn('[clipscribe] setup_cancel_download failed:', error);
+  }
 }

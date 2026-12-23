@@ -31,6 +31,9 @@ pub const EXTERNAL_MCP_COMMANDS: &[&str] = &[
     "edit.apply_ops",
     "edit.review",
     "edit.discard",
+    "media.inspect",
+    "highlights.suggest",
+    "ai.skills",
 ];
 
 pub trait CommandExecutor: Send + Sync {

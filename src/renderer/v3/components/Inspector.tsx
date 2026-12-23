@@ -35,6 +35,12 @@ const QUALITIES: Array<{ value: Quality; label: string }> = [
   { value: 'low', label: '低' },
 ];
 
+const TRANSITIONS: Array<{ value: ProjectView['settings']['transition']; label: string }> = [
+  { value: 'none', label: '无转场' },
+  { value: 'dip_to_black', label: '黑场' },
+  { value: 'flash_white', label: '闪白' },
+];
+
 const ALIGNMENTS: Array<{ value: CaptionStyle['alignment']; label: string }> = [
   { value: 'bottom', label: '底部' },
   { value: 'middle', label: '居中' },
@@ -51,9 +57,20 @@ function PictureInspector({ project }: { project: ProjectView }) {
   const fadeOutSec = Math.round((project.settings.fadeOutTick / TICKS_PER_SECOND) * 10) / 10;
   const [fadeIn, setFadeIn] = useState(fadeInSec);
   const [fadeOut, setFadeOut] = useState(fadeOutSec);
+  const transitionSec = Math.round((project.settings.transitionDurationTick / TICKS_PER_SECOND) * 100) / 100;
+  const [transDur, setTransDur] = useState(transitionSec);
 
   useEffect(() => setFadeIn(fadeInSec), [fadeInSec]);
   useEffect(() => setFadeOut(fadeOutSec), [fadeOutSec]);
+  useEffect(() => setTransDur(transitionSec), [transitionSec]);
+
+  const commitTransition = (transition: ProjectView['settings']['transition'], durationSec = transDur) => {
+    const durationTick = Math.max(0, Math.min(5, durationSec)) * TICKS_PER_SECOND;
+    void applyOps(
+      [{ op: 'sequence.set_transition', transition, durationTick: Math.round(durationTick) }],
+      transition === 'none' ? '已关闭片段转场' : `转场设为${transition === 'dip_to_black' ? '黑场' : '闪白'} ${durationSec.toFixed(1)}s`,
+    );
+  };
 
   const setRange = (inTick: number | null, outTick: number | null) =>
     void applyOps([{ op: 'timeline.set_export_range', inTick, outTick }], '导出范围已更新');
@@ -166,6 +183,37 @@ function PictureInspector({ project }: { project: ProjectView }) {
           <input type="range" min={0} max={3} step={0.1} value={fadeOut} onChange={(e) => setFadeOut(Number(e.target.value))} onPointerUp={commitFades} onKeyUp={commitFades} />
         </label>
       </div>
+
+      <div className="cs-inspector-row">
+        <div className="cs-inspector-label-row">
+          <span className="cs-inspector-label">片段转场</span>
+          <span className="cs-inspector-value">{project.settings.transition === 'none' ? '关闭' : `${transDur.toFixed(1)}s`}</span>
+        </div>
+        <Segmented
+          value={project.settings.transition}
+          options={TRANSITIONS}
+          onChange={(transition) => {
+            setTransDur(transitionSec || 0.5);
+            commitTransition(transition, transitionSec || 0.5);
+          }}
+        />
+        <label className="cs-slider-line">
+          <span>时长</span>
+          <input
+            type="range"
+            min={0.1}
+            max={2}
+            step={0.1}
+            value={transDur}
+            disabled={project.settings.transition === 'none'}
+            onChange={(e) => setTransDur(Number(e.target.value))}
+            onPointerUp={() => commitTransition(project.settings.transition, transDur)}
+            onKeyUp={() => commitTransition(project.settings.transition, transDur)}
+          />
+          <span>{transDur.toFixed(1)}s</span>
+        </label>
+        <p className="cs-inspector-hint">在主视频片段交界处加入黑场或闪白；多条辅助轨和字幕会自动跟随合成。</p>
+      </div>
     </div>
   );
 }
@@ -256,12 +304,41 @@ function SoundInspector({ project }: { project: ProjectView }) {
   const [speed, setSpeed] = useState(target?.speed ?? 1);
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const fadeInSec = Math.round(((target?.audioFadeInTick ?? 0) / TICKS_PER_SECOND) * 10) / 10;
+  const fadeOutSec = Math.round(((target?.audioFadeOutTick ?? 0) / TICKS_PER_SECOND) * 10) / 10;
+  const [clipFadeIn, setClipFadeIn] = useState(fadeInSec);
+  const [clipFadeOut, setClipFadeOut] = useState(fadeOutSec);
 
   useEffect(() => {
     setVolumePct(Math.round((target?.volume ?? 1) * 100));
     setSpeed(target?.speed ?? 1);
+    setClipFadeIn(fadeInSec);
+    setClipFadeOut(fadeOutSec);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.id, target?.volume, target?.speed]);
+  }, [target?.id, target?.volume, target?.speed, fadeInSec, fadeOutSec]);
+
+  const commitClipFades = () => {
+    if (!target) return;
+    const inTick = Math.max(0, Math.round(clipFadeIn * TICKS_PER_SECOND));
+    const outTick = Math.max(0, Math.round(clipFadeOut * TICKS_PER_SECOND));
+    if (inTick === target.audioFadeInTick && outTick === target.audioFadeOutTick) return;
+    void applyOps(
+      [{ op: 'clip.set_audio', clipId: target.id, volume: null, audioFadeInTick: inTick, audioFadeOutTick: outTick }],
+      `片段淡入 ${clipFadeIn.toFixed(1)}s / 淡出 ${clipFadeOut.toFixed(1)}s`,
+    );
+  };
+
+  const setProcessing = (patch: Partial<{ voiceDenoise: boolean; loudnessNormalize: boolean; duckMusic: boolean }>, label: string) => {
+    void applyOps(
+      [{
+        op: 'project.set_audio_processing',
+        voiceDenoise: patch.voiceDenoise ?? null,
+        loudnessNormalize: patch.loudnessNormalize ?? null,
+        duckMusic: patch.duckMusic ?? null,
+      }],
+      label,
+    );
+  };
 
   if (!target) {
     return (
@@ -299,6 +376,45 @@ function SoundInspector({ project }: { project: ProjectView }) {
           <span>入点 {fmtTime(target.sourceInTick)}</span>
           <span>出点 {fmtTime(target.sourceOutTick)}</span>
           <span>{target.speed.toFixed(2)}×</span>
+        </div>
+      </div>
+
+      <div className="cs-inspector-row">
+        <div className="cs-inspector-label">整片音频处理</div>
+        <div className="cs-audio-toggle-list">
+          <div className="cs-inspector-row is-inline">
+            <div>
+              <div className="cs-inspector-label">人声降噪</div>
+              <p className="cs-inspector-hint">用 afftdn 压低底噪，适合室内口播与访谈</p>
+            </div>
+            <Toggle
+              checked={project.settings.voiceDenoise}
+              label="人声降噪"
+              onChange={(value) => setProcessing({ voiceDenoise: value }, value ? '已开启人声降噪' : '已关闭人声降噪')}
+            />
+          </div>
+          <div className="cs-inspector-row is-inline">
+            <div>
+              <div className="cs-inspector-label">响度统一 -14 LUFS</div>
+              <p className="cs-inspector-hint">导出时做两遍 loudnorm，对齐短视频平台响度</p>
+            </div>
+            <Toggle
+              checked={project.settings.loudnessNormalize}
+              label="响度统一"
+              onChange={(value) => setProcessing({ loudnessNormalize: value }, value ? '已开启 -14 LUFS 响度统一' : '已关闭响度统一')}
+            />
+          </div>
+          <div className="cs-inspector-row is-inline">
+            <div>
+              <div className="cs-inspector-label">音乐自动闪避</div>
+              <p className="cs-inspector-hint">有人声对白时自动压低背景音乐（sidechain ducking）</p>
+            </div>
+            <Toggle
+              checked={project.settings.duckMusic}
+              label="音乐自动闪避"
+              onChange={(value) => setProcessing({ duckMusic: value }, value ? '已开启音乐自动闪避' : '已关闭音乐自动闪避')}
+            />
+          </div>
         </div>
       </div>
 
@@ -351,6 +467,21 @@ function SoundInspector({ project }: { project: ProjectView }) {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="cs-inspector-row">
+        <div className="cs-inspector-label-row">
+          <span className="cs-inspector-label">片段淡入 / 淡出</span>
+          <span className="cs-inspector-value">{clipFadeIn.toFixed(1)}s / {clipFadeOut.toFixed(1)}s</span>
+        </div>
+        <label className="cs-slider-line">
+          <span>淡入</span>
+          <input type="range" min={0} max={3} step={0.1} value={clipFadeIn} onChange={(e) => setClipFadeIn(Number(e.target.value))} onPointerUp={commitClipFades} onKeyUp={commitClipFades} />
+        </label>
+        <label className="cs-slider-line">
+          <span>淡出</span>
+          <input type="range" min={0} max={3} step={0.1} value={clipFadeOut} onChange={(e) => setClipFadeOut(Number(e.target.value))} onPointerUp={commitClipFades} onKeyUp={commitClipFades} />
+        </label>
       </div>
 
       <div className="cs-inspector-note">

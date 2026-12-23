@@ -154,6 +154,9 @@ pub fn migrate_v1_value(value: &Value, ctx: &MigrationContext<'_>) -> Result<Mig
             volume: options.volume,
             link_group: Some(link_group.clone()),
             enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
         };
         let video = build(ctx.id_gen.next(PREFIX_CLIP));
         let audio = build(ctx.id_gen.next(PREFIX_CLIP));
@@ -227,6 +230,7 @@ pub fn migrate_v1_value(value: &Value, ctx: &MigrationContext<'_>) -> Result<Mig
             export_out_tick: None,
             fade_in_tick: fade_secs_to_ticks(options.fade_in, "fadeIn")?,
             fade_out_tick: fade_secs_to_ticks(options.fade_out, "fadeOut")?,
+            ..ProjectSettings::default()
         },
         transcript: None,
         migration: Some(MigrationInfo {

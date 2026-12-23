@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+clipscribe-ai = { path = "../clipscribe-ai" }
 clipscribe-commands = { path = "../clipscribe-commands" }
 clipscribe-core = { path = "../clipscribe-core" }
 clipscribe-domain = { path = "../clipscribe-domain" }

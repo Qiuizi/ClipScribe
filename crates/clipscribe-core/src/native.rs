@@ -5,7 +5,9 @@ use serde_json::{json,Value};
 use tempfile::NamedTempFile;
 #[cfg(windows)] use std::os::windows::process::CommandExt;
 pub type R<T> = Result<T,String>;
-pub const MEDIA: &[&str]=&["mp4","mov","m4v","webm","mkv","avi","mp3","m4a","wav","flac","ogg","opus","aac","wma","aiff"];
+pub const MEDIA: &[&str]=&["mp4","mov","m4v","webm","mkv","avi","mp3","m4a","wav","flac","ogg","opus","aac","wma","aiff","png","jpg","jpeg","webp","bmp","gif"];
+const IMAGE_EXT:&[&str]=&["png","jpg","jpeg","webp","bmp","gif"];
+pub fn is_image(p:&Path)->bool{IMAGE_EXT.contains(&ext(p).as_str())}
 const MAX_TEXT:usize=32*1024*1024;
 pub fn err(e:impl std::fmt::Display)->String{e.to_string()}
 pub fn ext(p:&Path)->String{p.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase()}
@@ -79,6 +81,15 @@ fn parse_probe(log:&str)->R<MediaInfo>{
     Ok(m)
 }
 pub fn probe(exe:&Path,file:&Path)->R<MediaInfo>{
+    // 图片没有音视频时长：用 ffmpeg 读取真实尺寸，合成一个足够长的素材时长供 B-roll 使用。
+    if is_image(file){
+        let mut c=ffmpeg(exe);c.arg("-i").arg(file);let out=c.output().map_err(err)?;
+        let log=String::from_utf8_lossy(&out.stderr);
+        let dims=Regex::new(r"\b(\d{2,5})x(\d{2,5})\b").unwrap();
+        let (width,height)=dims.captures(&log).map(|d|(d[1].parse().unwrap_or(0),d[2].parse().unwrap_or(0))).unwrap_or((0,0));
+        if width==0||height==0{return Err("无法识别图片尺寸".into());}
+        return Ok(MediaInfo{duration:3600.,width,height,fps:30.,has_audio:false,video_codec:"image".into(),..Default::default()});
+    }
     let mut c=ffmpeg(exe);add_input(&mut c,file);let out=c.output().map_err(err)?;
     parse_probe(&String::from_utf8_lossy(&out.stderr))
 }

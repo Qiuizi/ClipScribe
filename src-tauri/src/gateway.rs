@@ -5,8 +5,8 @@
 //! 后台任务与工程变更通过 `clipscribe://task`、`clipscribe://project-changed` 事件推送。
 
 use clipscribe_ai::{
-    gateway_command_for_tool, run_agent_turn, system_prompt, AiConfig, ChatTurn, OpenAiClient,
-    ToolRuntime, BUILTIN_AI_COMMANDS,
+    gateway_command_for_tool, run_agent_turn, skill_prompt, system_prompt, AiConfig, ChatTurn,
+    OpenAiClient, ToolRuntime, BUILTIN_AI_COMMANDS,
 };
 use clipscribe_app::events::EventSink;
 use clipscribe_app::tasks::TaskInfo;
@@ -98,6 +98,9 @@ pub struct AiChatPayload {
     pub message: String,
     #[serde(default)]
     pub history: Vec<ChatTurn>,
+    /// 可选：启用的内置剪辑 Skill（oral-polish / interview-highlights / tutorial-clips / travel-vlog）。
+    #[serde(default)]
+    pub skill_id: Option<String>,
 }
 
 struct GatewayToolRuntime {
@@ -192,7 +195,13 @@ fn run_ai_chat(state: crate::backend::State, payload: AiChatPayload) -> AppResul
             content: turn.content.chars().take(4000).collect(),
         })
         .collect();
-    let prompt = system_prompt(payload.project_id.as_deref(), None);
+    let mut prompt = system_prompt(payload.project_id.as_deref(), None);
+    if let Some(skill_id) = payload.skill_id.as_deref().filter(|s| !s.trim().is_empty()) {
+        match skill_prompt(skill_id) {
+            Some(suffix) => prompt.push_str(&suffix),
+            None => return Err(AppError::invalid(format!("未知的剪辑 Skill：{skill_id}"))),
+        }
+    }
     let mut runtime = GatewayToolRuntime {
         state: state.clone(),
         sessions: Vec::new(),
@@ -239,6 +248,7 @@ fn run_ai_chat(state: crate::backend::State, payload: AiChatPayload) -> AppResul
         "toolCalls": outcome.tool_trace,
         "pendingEdits": pending_edits,
         "steps": outcome.steps,
+        "skillId": payload.skill_id,
     }))
 }
 
@@ -318,6 +328,19 @@ pub async fn pick_path(purpose: String, suggested: Option<String>) -> Option<Str
             "pickModel" => rfd::FileDialog::new()
                 .set_title("选择 Whisper GGML 模型")
                 .add_filter("Whisper 模型", &["bin"])
+                .pick_file(),
+            "pickBroll" => rfd::FileDialog::new()
+                .set_title("选择 B-roll / 画中画素材")
+                .add_filter(
+                    "视频与图片",
+                    &["mp4", "mov", "m4v", "webm", "mkv", "png", "jpg", "jpeg", "webp", "bmp", "gif"],
+                )
+                .add_filter("视频", &["mp4", "mov", "m4v", "webm", "mkv"])
+                .add_filter("图片", &["png", "jpg", "jpeg", "webp", "bmp", "gif"])
+                .pick_file(),
+            "pickMusic" => rfd::FileDialog::new()
+                .set_title("选择背景音乐 / 音效")
+                .add_filter("音频", &["mp3", "m4a", "wav", "flac", "ogg", "opus", "aac", "aiff"])
                 .pick_file(),
             "pickFfmpeg" => {
                 #[cfg(windows)]

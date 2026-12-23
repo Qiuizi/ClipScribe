@@ -10,6 +10,8 @@ import { RightPanel } from './components/RightPanel';
 import { MediaView, VersionsView } from './components/ExtraViews';
 import { ToastHost } from './components/ui';
 import { ExportModal, SettingsModal, ShortcutsModal } from './components/Modals';
+import { HighlightsModal } from './components/HighlightsModal';
+import type { SetupProgress } from './types';
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -52,13 +54,17 @@ export function AppV3() {
       const offDrop = await listenEvent<string>('clipscribe-drop', (path) => {
         if (typeof path === 'string' && path) void useEditor.getState().importFromDrop(path);
       });
+      const offSetup = await listenEvent<SetupProgress>('clipscribe://setup-progress', (payload) => {
+        useEditor.getState().handleSetupProgress(payload);
+      });
       if (disposed) {
         offTask();
         offProject();
         offMcp();
         offDrop();
+        offSetup();
       } else {
-        cleanups.push(offTask, offProject, offMcp, offDrop);
+        cleanups.push(offTask, offProject, offMcp, offDrop, offSetup);
       }
     })();
     return () => {
@@ -101,6 +107,7 @@ export function AppV3() {
       if (event.key === 'Escape') {
         if (state.shortcutsOpen) state.setShortcutsOpen(false);
         else if (state.exportOpen) state.setExportOpen(false);
+        else if (state.highlightOpen) state.setHighlightOpen(false);
         else if (state.settingsOpen) state.setSettingsOpen(false);
         else if (state.leftRailOpen) state.toggleLeftRail();
         else if (state.playing) state.setPlaying(false);
@@ -182,6 +189,7 @@ export function AppV3() {
 
       <SettingsModal />
       <ExportModal />
+      <HighlightsModal />
       <ShortcutsModal />
       <ToastHost />
     </div>
