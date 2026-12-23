@@ -51,7 +51,7 @@ ClipScribe 把「逐句改文稿」「多轨成片」与「高光切片」放进
   <img src="docs/design/screenshots/v3-ui/05-settings-mcp.png" width="49%" alt="设置：外部 Agent（MCP）">
 </p>
 
-> 截图来自浏览器演示后端（与桌面端共用同一套界面与命令契约）；仓库还有五套概念稿见 [`docs/design/ClipScribe-3.0-UI概念板.html`](docs/design/ClipScribe-3.0-UI概念板.html)，最终采用「03 文稿剪辑室主壳 + 01 剪辑台精剪」。全部 3.1 截图见 [`docs/design/screenshots/v3-ui/`](docs/design/screenshots/v3-ui/)。
+> 截图来自浏览器演示后端（与桌面端共用同一套界面与命令契约），已同步为 **Studio Dark + Paper Desk** 主题（暗色剪辑棚外壳 + 暖纸文稿台 + 深色多轨精剪）；仓库还有五套概念稿见 [`docs/design/ClipScribe-3.0-UI概念板.html`](docs/design/ClipScribe-3.0-UI概念板.html)，最终采用「03 文稿剪辑室主壳 + 01 剪辑台精剪」。全部 3.1 截图见 [`docs/design/screenshots/v3-ui/`](docs/design/screenshots/v3-ui/)。
 
 ## 为什么不是“又一个套壳剪辑器”
 

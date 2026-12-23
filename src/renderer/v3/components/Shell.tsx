@@ -33,6 +33,19 @@ const VIEWS: Array<{ id: ViewMode; label: string; icon: typeof FileText }> = [
   { id: 'versions', label: '版本', icon: History },
 ];
 
+export function BrandMark({ large = false }: { large?: boolean }) {
+  return (
+    <span className={`cs-brand-mark ${large ? 'is-large' : ''}`} aria-hidden="true">
+      <svg viewBox="0 0 16 16" focusable="false">
+        <rect width="16" height="16" rx="4" fill="#20231a" />
+        <path d="M2 2h6v2H4v6H2z" fill="#f3ae51" />
+        <path d="M14 14H8v-2h4V6h2z" fill="#f3ae51" />
+        <rect x="6" y="7" width="4" height="2" fill="#f7f4ef" />
+      </svg>
+    </span>
+  );
+}
+
 export function LeftRail() {
   const view = useEditor((s) => s.view);
   const setView = useEditor((s) => s.setView);
@@ -45,7 +58,7 @@ export function LeftRail() {
   return (
     <aside className={`cs-rail ${leftRailOpen ? 'is-open' : ''}`} aria-label="主导航">
       <div className="cs-rail-brand" title="ClipScribe">
-        <span className="cs-brand-mark">C</span>
+        <BrandMark />
       </div>
       <nav className="cs-rail-nav">
         {VIEWS.map((item) => {
@@ -270,15 +283,17 @@ export function Welcome() {
     <main className="cs-welcome">
       <section className="cs-welcome-hero">
         <div className="cs-welcome-copy">
-          <span className="cs-eyebrow">ClipScribe 3.1 · AI-Native Video Editor</span>
+          <span className="cs-eyebrow">
+            <i />
+            ClipScribe 3.1 · AI-Native Editor
+          </span>
           <h1>
             让剪辑回到
             <br />
             <em>文字与故事。</em>
           </h1>
-          <p>
-            底层是 Rust 的确定性剪辑引擎，上层是一个听得懂人话、也听得懂 Agent 的剪辑台。
-            先改文稿，再精修时间线；每一次 AI 操作都先起草变更单，由你决定是否落笔。
+          <p className="cs-welcome-lede">
+            Rust 确定性内核，AI 起草、你确认——改字即剪片，精修不妥协。
           </p>
           <div className="cs-welcome-actions">
             <button type="button" className="cs-hero-btn is-primary" onClick={startImport} disabled={loading}>
@@ -305,24 +320,65 @@ export function Welcome() {
         </div>
 
         <div className="cs-welcome-visual" aria-hidden="true">
-          <div className="cs-paper-card cs-paper-back">
-            <span className="cs-paper-tag">S2 · 建议删除</span>
-            <p>“说实话，其实我们一开始也没想好要去哪儿……”</p>
+          <div className="v4-hero-orbit" />
+          <div className="v4-window">
+            <div className="v4-window-bar">
+              <span className="v4-window-dots"><i /><i /><i /></span>
+              <span className="v4-window-title">ClipScribe 3.1 <b>·</b> 文稿剪辑室</span>
+              <span className="v4-window-live"><i />LOCAL</span>
+            </div>
+            <div className="v4-window-body">
+              <div className="v4-sheet">
+                <div className="v4-sheet-row">
+                  <span className="v4-sheet-idx">S1</span>
+                  <p>周五下班，我们决定<mark>逃离成都</mark>两天。</p>
+                  <small>00:00.0</small>
+                </div>
+                <div className="v4-sheet-ai">
+                  <span className="v4-sheet-ai-icon"><Sparkles size={13} /></span>
+                  <div>
+                    <b>AI 批注</b>
+                    <span>删去 S2 重复开场，成片提前 4.2s</span>
+                  </div>
+                  <i className="v4-sheet-apply">应用</i>
+                </div>
+                <div className="v4-sheet-row is-cut">
+                  <span className="v4-sheet-idx">S2</span>
+                  <p>“说实话，其实我们一开始也没想好要去哪儿……”</p>
+                  <small>00:03.2</small>
+                </div>
+                <div className="v4-sheet-row">
+                  <span className="v4-sheet-idx">S3</span>
+                  <p>导航显示，川西其实离我们很近。</p>
+                  <small>00:07.8</small>
+                </div>
+                <div className="v4-sheet-wave">
+                  {Array.from({ length: 44 }).map((_, i) => (
+                    <i key={i} style={{ height: `${24 + ((i * 37) % 68)}%` }} />
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="cs-paper-card cs-paper-front">
-            <div className="cs-paper-head">
-              <span>文稿剪辑室</span>
-              <span className="cs-paper-time">00:05.4</span>
+          <div className="v4-float-card is-draft">
+            <span className="v4-float-label"><Sparkles size={12} /> AI 变更单</span>
+            <div className="v4-float-main">
+              <strong>−4.2<small>s</small></strong>
+              <div>
+                <b>1:20 → 1:15.8</b>
+                <span>等待确认 · 可撤销</span>
+              </div>
             </div>
-            <p className="cs-paper-line is-muted">周五下班，我们决定逃离成都两天。</p>
-            <p className="cs-paper-line">导航显示，川西其实离我们很近。</p>
-            <div className="cs-paper-ai">
-              <Sparkles size={14} />
-              <span>删去重复开场，节奏提前 4.2 秒</span>
-              <b>应用</b>
+          </div>
+          <div className="v4-float-card is-audio">
+            <div>
+              <span>响度统一</span>
+              <b>−14 <small>LUFS</small></b>
             </div>
-            <div className="cs-paper-timeline">
-              <i style={{ width: '26%' }} /><i style={{ width: '18%' }} /><i style={{ width: '34%' }} /><i style={{ width: '12%' }} />
+            <div className="v4-mini-bars">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <i key={i} style={{ height: `${28 + ((i * 41) % 66)}%` }} />
+              ))}
             </div>
           </div>
         </div>
@@ -339,7 +395,7 @@ export function Welcome() {
           {recent.length === 0 ? (
             <div className="cs-empty-recent">
               <FolderOpen size={22} />
-              <p>还没有打开过工程。导入一段视频，ClipScribe 会自动建好时间线与工程草稿。</p>
+              <p>还没有工程。导入一段视频，时间线与草稿会自动建好。</p>
             </div>
           ) : (
             <div className="cs-recent-list">
@@ -351,24 +407,27 @@ export function Welcome() {
         </div>
         <div className="cs-feature-panel">
           <div className="cs-feature">
-            <span className="cs-feature-num">01</span>
-            <div>
+            <span className="cs-feature-icon"><FileText size={17} /></span>
+            <div className="cs-feature-copy">
+              <span className="cs-feature-num">01 / SCRIPT</span>
               <h3>改字，就是剪片</h3>
-              <p>逐句编辑文稿，删除一句即可从原片对应位置剪掉并自动前移后续片段。</p>
+              <p>删一句，画面与字幕一起前移。</p>
             </div>
           </div>
           <div className="cs-feature">
-            <span className="cs-feature-num">02</span>
-            <div>
+            <span className="cs-feature-icon"><ShieldCheck size={17} /></span>
+            <div className="cs-feature-copy">
+              <span className="cs-feature-num">02 / GOVERNED AI</span>
               <h3>AI 只起草，不越权</h3>
-              <p>内置搭档与外部 MCP Agent 共享同一套受控命令，所有改动先审后应用、可撤销。</p>
+              <p>变更单先审后用，随时可撤销。</p>
             </div>
           </div>
           <div className="cs-feature">
-            <span className="cs-feature-num">03</span>
-            <div>
+            <span className="cs-feature-icon"><Clapperboard size={17} /></span>
+            <div className="cs-feature-copy">
+              <span className="cs-feature-num">03 / TIMELINE</span>
               <h3>专业精剪不打折</h3>
-              <p>多轨时间线、B-roll / 画中画、音乐闪避、转场与 -14 LUFS 响度统一，最后以高光切片一键生成竖屏成片。</p>
+              <p>多轨、调色、响度与竖屏成片。</p>
             </div>
           </div>
         </div>

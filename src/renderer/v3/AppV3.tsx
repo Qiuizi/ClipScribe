@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 import { TICKS_PER_SECOND, exportBounds, type TaskInfo } from './types';
 import { useEditor } from './store';
 import { listenEvent } from './api';
-import { LeftRail, TopBar, Welcome } from './components/Shell';
+import { BrandMark, LeftRail, TopBar, Welcome } from './components/Shell';
 import { ScriptWorkspace } from './components/ScriptWorkspace';
 import { StageWorkspace } from './components/StageWorkspace';
 import { RightPanel } from './components/RightPanel';
@@ -163,7 +163,7 @@ export function AppV3() {
         <div className="cs-main">
           {!booted && !snapshot ? (
             <div className="cs-splash">
-              <span className="cs-brand-mark is-large">C</span>
+              <BrandMark large />
               <LoaderCircle size={18} className="cs-spin" />
               <p>正在打开 ClipScribe…</p>
             </div>
