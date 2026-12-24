@@ -9,7 +9,9 @@ for (const required of [
   'https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/ClipScribe-4.0.0-Windows-x64.zip',
   'https://github.com/Qiuizi/ClipScribe/releases/tag/v4.0.0',
   'https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/SHA256SUMS.txt',
+  'https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip',
   'https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0',
+  'https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip',
   'https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0',
 ]) {
   if (!html.includes(required)) throw new Error('Missing required release link or checksum: ' + required);
