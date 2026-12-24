@@ -15,7 +15,7 @@ ClipScribe 把「逐句改文稿」「多轨精剪」「所见即所得的成片
 >
 > [便携包 ZIP](https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/ClipScribe-4.0.0-Windows-x64.zip) · [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/SHA256SUMS.txt) · [版本说明](https://github.com/Qiuizi/ClipScribe/releases/tag/v4.0.0) · [快速开始](docs/quick-start-4.0.0.md) · [更新说明](docs/release-notes-4.0.0.md) · [官网](https://clipscribe-khaki.vercel.app/)
 >
-> 大小 `11,396,625` 字节（约 `10.9` MiB） · SHA-256 `f2cc93156d2b2bef2d338b54cdd86d5741eb253effed77f6a846eabda906eb94` · [校验方法](#下载与校验)
+> 大小 `11,398,809` 字节（约 `10.9` MiB） · SHA-256 `481032b9490efd5bf3a54b36a1d63f1b3ec2f1a18a9a0ded9c0f9c7fd50ca49d` · [校验方法](#下载与校验)
 
 4.0 在 3.1 的多轨成片引擎、高光切片、一键下载与内置 Agent 之上，加入**预览即成片（4 秒分片低清合成代理，编辑/撤销后自动刷新）、Agent 审片自检（空轨道 / 字幕溢出 / 黑场 / 长静音 / 削波 / 响度 / 时长偏差，支持抽帧联系表与单帧抓取）、Skills 2.0（8 个内置技能 + 本地 `SKILL.md` 自定义目录 + 固定评测）、`clipscribe` 无界面 CLI 与 MCP 2.0**。旧版链接导入、无损/智能导出等仍在后续计划，见 [路线图](ROADMAP.md)。
 
@@ -84,7 +84,7 @@ clipscribe-app (AppService：项目注册表、历史、编辑会话、任务队
 
 | 文件 | 平台 | 大小 | SHA-256 |
 |---|---|---|---|
-| [ClipScribe-4.0.0-Windows-x64.zip](https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/ClipScribe-4.0.0-Windows-x64.zip) | Windows x64 便携版（未签名） | 11,396,625 字节（约 10.9 MiB） | `f2cc93156d2b2bef2d338b54cdd86d5741eb253effed77f6a846eabda906eb94` |
+| [ClipScribe-4.0.0-Windows-x64.zip](https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/ClipScribe-4.0.0-Windows-x64.zip) | Windows x64 便携版（未签名） | 11,398,809 字节（约 10.9 MiB） | `481032b9490efd5bf3a54b36a1d63f1b3ec2f1a18a9a0ded9c0f9c7fd50ca49d` |
 | [SHA256SUMS.txt](https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/SHA256SUMS.txt) | 校验和文件 | 100 字节 | - |
 
 ```powershell
