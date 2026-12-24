@@ -168,7 +168,7 @@ async function main() {
     const skills = page.locator('#cs-ai-skills');
     await skills.waitFor({ timeout: 4000 });
     const skillCount = await skills.locator('.cs-ai-skill').count();
-    check('AI 面板显示 4 个剪辑 Skills', skillCount === 4, `${skillCount} 个`);
+    check('AI 面板显示 8 个剪辑 Skills', skillCount === 8, `${skillCount} 个`);
     await skills.locator('[data-skill-id="oral-polish"]').click();
     check('点击 Skill 后高亮', await skills.locator('[data-skill-id="oral-polish"]').evaluate((el) => el.classList.contains('is-active')));
     await page.waitForTimeout(250);

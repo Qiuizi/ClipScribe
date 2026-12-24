@@ -8,6 +8,8 @@ pub mod ass;
 pub mod media;
 pub mod multitrack;
 pub mod plan;
+pub mod preview;
+pub mod qa;
 pub mod render;
 pub mod text;
 
@@ -17,6 +19,11 @@ pub use asr::{transcribe_media, AsrOutput};
 pub use ass::{ass_color, ass_time, to_ass, AssCue};
 pub use media::{parse_srt_cues, probe_media, read_text_file, waveform_media};
 pub use plan::{build_render_plan, canvas_for, quality_preset, RenderPlan};
+pub use preview::{
+    build_preview_plan, fallback_preview, prepare_preview_proxy, preview_cache_root,
+    PreviewLayer, PreviewLayerKind, PreviewMode, PreviewPlan, PreviewPrepareResult,
+};
+pub use qa::{CheckIssue, CheckKind, CheckSeverity, RenderReport};
 pub use render::{render_project, ExportFormat, RenderOutcome};
 pub use text::{
     make_ai_markdown, make_markdown, make_srt, srt_timestamp, transcript_text, ExportCue,

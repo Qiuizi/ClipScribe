@@ -36,6 +36,8 @@ pub const TOOL_DISCARD_EDIT: &str = "discard_edit";
 pub const TOOL_HISTORY_STATUS: &str = "history_status";
 pub const TOOL_CAPABILITIES: &str = "get_capabilities";
 pub const TOOL_INSPECT_MEDIA: &str = "inspect_media";
+pub const TOOL_FILMSTRIP_MEDIA: &str = "filmstrip_media";
+pub const TOOL_REVIEW_RENDER: &str = "review_render";
 pub const TOOL_SUGGEST_CLIPS: &str = "suggest_clips";
 pub const TOOL_GET_SKILLS: &str = "get_skills";
 
@@ -51,6 +53,8 @@ pub fn gateway_command_for_tool(tool: &str) -> Option<&'static str> {
         TOOL_HISTORY_STATUS => Some("history.status"),
         TOOL_CAPABILITIES => Some("app.capabilities"),
         TOOL_INSPECT_MEDIA => Some("media.inspect"),
+        TOOL_FILMSTRIP_MEDIA => Some("media.filmstrip"),
+        TOOL_REVIEW_RENDER => Some("render.check"),
         TOOL_SUGGEST_CLIPS => Some("highlights.suggest"),
         TOOL_GET_SKILLS => Some("ai.skills"),
         _ => None,
@@ -68,6 +72,8 @@ pub const BUILTIN_AI_COMMANDS: &[&str] = &[
     "edit.discard",
     "history.status",
     "media.inspect",
+    "media.filmstrip",
+    "render.check",
     "highlights.suggest",
     "ai.skills",
 ];
@@ -212,6 +218,35 @@ pub fn builtin_tools() -> Vec<ToolSpec> {
                     "sourceId": { "type": "string", "description": "可选：素材 ID；不传则分析主视频轨第一个片段引用的素材" },
                     "includeThumbnails": { "type": "boolean", "description": "是否抽帧缩略图，默认 false" },
                     "thumbnailCount": { "type": "integer", "description": "缩略图数量 1–12，默认 6" }
+                },
+                "required": ["projectId"],
+                "additionalProperties": false
+            }),
+        },
+        ToolSpec {
+            name: TOOL_FILMSTRIP_MEDIA,
+            description: "对素材或成片均匀抽 1–12 帧并生成联系表，返回每帧时间点与图片路径，用于确认画面构图、字幕与画中画位置。只读，不修改工程。",
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "可选：素材或成片绝对路径；不传则配合 projectId/sourceId 使用" },
+                    "projectId": project_id,
+                    "sourceId": { "type": "string", "description": "可选：素材 ID" },
+                    "startTick": { "type": "integer", "description": "可选：抽帧范围起点（tick）" },
+                    "endTick": { "type": "integer", "description": "可选：抽帧范围终点（tick）" },
+                    "count": { "type": "integer", "description": "抽帧数量 1–12，默认 6" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        ToolSpec {
+            name: TOOL_REVIEW_RENDER,
+            description: "审片自检：检查空轨道、字幕溢出、时长偏差；传入成片路径时再检查黑场、长静音、音频削波与响度偏差，返回结构化问题列表与建议。只读，不修改工程。",
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "projectId": project_id,
+                    "mediaPath": { "type": "string", "description": "可选：成片绝对路径；不传只做工程静态检查" }
                 },
                 "required": ["projectId"],
                 "additionalProperties": false

@@ -1,6 +1,6 @@
 # Roadmap
 
-ClipScribe 3.1 的目标是做一个**本地优先、AI 可操作、每一步可审阅、能直接产出成片**的剪辑器。当前代码版本 `3.1.0` 在 3.0.0 已发布基础上加入高光切片、多轨成片、依赖一键下载、示例短片、Agent 2.0 与固定评测集。计划不是承诺日期，优先级会随反馈调整。
+ClipScribe 4.0 的目标是做一个**本地优先、AI 可操作、能自检成片、每一步可审阅**的剪辑器。当前代码版本 `4.0.0` 在 3.1.0 基础上加入预览即成片、Agent 审片自检、Skills 2.0、无界面 CLI 与 MCP 2.0。计划不是承诺日期，优先级会随反馈调整。
 
 ## 已落地
 
@@ -32,9 +32,17 @@ ClipScribe 3.1 的目标是做一个**本地优先、AI 可操作、每一步可
 - **Agent 2.0 与评测**：`media.inspect`（镜头/静音/响度分析）、`ai.skills`（4 个剪辑 Skills）、`ai_chat.skill_id`、11 个内置工具与 12 条 MCP 白名单；`evals/highlights-30.json` 固定 30 条评测集，测试输出质量指标当前全部 100%。
 - UI：开剪前准备下载面板、示例入口、高光模态框、多轨按钮、转场/音频检查器、AI Skills 选择条；3.1 浏览器验收脚本与 8 张新截图。
 
+### 4.0 · 预览即成片 + 审片自检 + Skills/CLI 生态（2026-12）
+
+- **预览即成片**：`clipscribe-engine::preview` 按 4 秒分片（2–8 秒可调）复用多轨 `filter_complex` 生成低清代理，缓存键含 revision/素材/设置/字幕/活跃层并清理旧 revision；新命令 `preview.plan` / `preview.prepare`；桌面端 `PreviewPane` 播放代理、编辑/撤销后自动刷新、失败回退单源；浏览器演示按同构 `PreviewPlan` 叠加 B-roll/画中画/模糊背景/字幕。`verify-v4-preview.cjs` 覆盖。
+- **Agent 审片自检**：`render.check`（静态空轨/字幕溢出 + 真实 FFmpeg 时长/黑场/静音/削波/响度）、`media.filmstrip`（1–12 帧联系表）、`render.capture`（单帧/多帧抓取）；`QaPanel` 审片卡片、问题列表与时间码、音频问题一键转变更单并复审；内置 AI 增 `filmstrip_media` / `review_render`。`verify-v4-agent-check.cjs` 覆盖。
+- **Skills 2.0**：内置技能 4 → 8（新增播客切片、产品测评、课程笔记、活动快剪）；数据目录 `skills/*.SKILL.md` 自定义技能与覆盖规则；`ai.skills` 返回自定义数量与目录；固定技能评测随测试运行；桌面端 `ai_chat` 读取同一技能库。
+- **`clipscribe` CLI 与 MCP 2.0**：无界面 CLI 复用 `AppService` 网关（capabilities/skills/sample/plan/preview/check/capture/filmstrip/export/call），发布包新增 `clipscribe-cli.exe`（源码构建产物为 `clipscribe.exe`）；集成测试跑通示例工程 headless 链路；MCP 白名单 12 → 15（新增三个只读审片命令），工具加入只读/破坏性标注与 4.0 指引。
+- **版本与验收**：版本号统一 4.0.0；45 条命令、13 个 AI 工具、15 条 MCP 白名单；`cargo test --workspace --locked` 222 项通过；`v4-ui` 六张截图归档；`sop-4.0.md`、`ADR-005`、release notes 4.0.0、quick start 4.0.0、README 与官网同步。
+
 ## 接下来
 
-### 旧能力回迁（对齐 0.6 / 2.0 的全部体验）
+### 旧能力回迁与下一版本（4.x）
 
 - 在线链接导入（B 站/YouTube/抖音等，旧版通过 yt-dlp）在新壳中的安全接入与任务中心。
 - 无损导出 / 智能导出（关键帧对齐、码流复制、CFR/VFR 处理）的 Rust 命令化。
@@ -44,16 +52,19 @@ ClipScribe 3.1 的目标是做一个**本地优先、AI 可操作、每一步可
 ### AI 与自动化
 
 - 长文稿摘要、按主题选段、多轮修改的差异讲解与更多口播风格预设。
-- 评测集扩展（素材理解、多轨编辑、Skills 采纳率）与 CI 指标看板。
+- 审片自检 2.0：画面抖动/黑边/音画不同步检测；字幕溢出、空镜等更多问题可一键转为变更单；审片历史对比。
+- 预览管线 2.0：只重渲染受影响的脏分片、硬件解码代理与更高分辨率预览档位。
+- 评测集扩展（素材理解、多轨编辑、审片规则、Skills 采纳率）与 CI 指标看板。
 - 可选流式响应与工具调用中断/重试；更多 Provider 适配。
-- MCP 能力扩展：带审批回调的 apply、资源订阅；仍不开放危险命令。
+- MCP 能力扩展：带审批回调的 apply、资源订阅、审片工具结果结构化；仍不开放危险命令。
+- CLI 打包跨平台二进制与 `clipscribe call` 管道模式；Skill 市场 / 分享链接。
 
 ### 工程与体验
 
 - 统一 `PathPolicy`：读/写目录授权、按命令区分只读与可写。
 - 一键下载增加可验证的 SHA-256 校验清单与断点续传。
-- 横屏/方屏/原画幅导出与旧 Electron 抽帧目检；性能基线（打开/命令/多轨导出耗时）。
-- 全量 `npm run verify` 与打包流水线定期回归；Windows 签名安装包、自动更新与发布流水线自动化。
+- 横屏/方屏/原画幅导出与旧 Electron 抽帧目检；性能基线（打开/命令/多轨导出/预览代理耗时）。
+- 浏览器验收脚本纳入 CI（`verify-v3-*` 与 `verify-v4-*`）；Windows 签名安装包、自动更新与发布流水线自动化。
 - macOS / Linux 适配与验证。
 - P0 验收清单中剩余的黄金对照（`gen-edit-golden.mts` + Rust 对照）与文档同步。
 

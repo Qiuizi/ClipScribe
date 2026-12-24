@@ -222,7 +222,11 @@ impl State{
         let p=n::canonical(Path::new(path))?;
         let normalized=n::strpath(&p);
         let granted=self.0.files.lock().map_err(err)?.get(&p).copied().unwrap_or(0)&MEDIA!=0;
-        if !granted {
+        let cache_root=n::canonical(&self.0.data.join("preview-cache")).unwrap_or_else(|_|self.0.data.join("preview-cache"));
+        let preview_proxy=p.starts_with(&cache_root)&&n::ext(&p)=="mp4";
+        let qa_root=n::canonical(&self.0.data.join("qa-cache")).unwrap_or_else(|_|self.0.data.join("qa-cache"));
+        let qa_asset=p.starts_with(&qa_root)&&matches!(n::ext(&p).as_str(),"mp4"|"jpg"|"jpeg"|"png"|"webp");
+        if !granted && !preview_proxy && !qa_asset {
             let known={ let service=self.0.gateway.lock().unwrap_or_else(|e|e.into_inner()); service.known_source_paths() };
             let allowed=known.iter().any(|src|{
                 n::canonical(Path::new(src)).map(|q|n::strpath(&q)==normalized).unwrap_or(false)

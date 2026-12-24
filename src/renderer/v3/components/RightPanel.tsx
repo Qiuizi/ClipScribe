@@ -8,6 +8,7 @@ import {
 import { exportDuration, fmtTime } from '../types';
 import { useEditor, type RightTab } from '../store';
 import { PreviewPane } from './PreviewPane';
+import { QaPanel } from './QaPanel';
 import { Inspector } from './Inspector';
 import { AiChatPanel, ChangesPanel } from './AiPanels';
 
@@ -64,11 +65,13 @@ export function RightPanel({ variant = 'script' }: { variant?: 'script' | 'stage
                 <strong>检查器</strong>
                 <small>调整画幅、字幕样式与片段速度 / 音量</small>
               </div>
+              <QaPanel />
               <Inspector project={project} />
             </>
           ) : (
             <div className="cs-right-preview-wrap">
               <PreviewPane />
+              <QaPanel />
               <Inspector project={project} />
             </div>
           )

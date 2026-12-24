@@ -1,4 +1,4 @@
-/* ClipScribe 3.1 — Studio Dark + Paper Desk
+/* ClipScribe 4.0 — Studio Dark + Paper Desk
  * 暗色剪辑棚外壳 / 暖纸文稿台 / 深色多轨精修
  * 叠加在 styles.css 之上，不改动既有结构与验收契约。
  */
@@ -1252,6 +1252,209 @@ button.cs-meta-pill:hover {
 .cs-preview-warnings { border-radius: 9px; background: #f8eed9; color: #755516; }
 .cs-preview-reset { color: #817c6e; }
 .cs-preview-reset:hover { color: #24251f; }
+.cs-preview-corner-tl { flex-wrap: wrap; max-width: calc(100% - 76px); }
+.cs-preview-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(14, 16, 11, 0.68);
+  border: 1px solid rgba(245, 171, 82, 0.35);
+  color: #f7dcae;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
+.cs-preview-mode-chip svg { color: var(--v4-amber); }
+.cs-preview-frame.is-blurred-bg .cs-demo-scene {
+  filter: blur(6px) brightness(0.68) saturate(1.05);
+  transform: scale(1.08);
+}
+.cs-demo-fg-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 56%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  border: 1px solid rgba(247, 240, 224, 0.35);
+  background: linear-gradient(150deg, rgba(48, 58, 44, 0.92), rgba(20, 24, 18, 0.94));
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  z-index: 2;
+  text-align: center;
+}
+.cs-demo-fg-card span { font-size: 10px; font-weight: 700; color: #f7f2e5; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-demo-fg-card small { font-size: 8.5px; color: rgba(243, 174, 81, 0.92); }
+.cs-demo-broll {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(135deg, #263528 0%, #111812 52%, #3a2a1c 100%);
+  overflow: hidden;
+}
+.cs-demo-broll::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 18px),
+    radial-gradient(circle at 72% 28%, rgba(245, 171, 82, 0.24), transparent 46%);
+}
+.cs-demo-broll-tag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(12, 15, 11, 0.62);
+  border: 1px solid rgba(245, 171, 82, 0.32);
+  color: #f8e3bd;
+  font-size: 9px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+.cs-demo-pip {
+  position: absolute;
+  z-index: 3;
+  border-radius: 7px;
+  border: 1.5px solid rgba(245, 171, 82, 0.88);
+  background: linear-gradient(145deg, #2e3b2d, #121710 70%);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.cs-demo-pip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 30% 30%, rgba(245, 171, 82, 0.22), transparent 55%);
+}
+.cs-demo-pip span {
+  position: relative;
+  z-index: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgba(10, 12, 9, 0.55);
+  color: #fbf3e2;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* 4.0 QA 审片自检 */
+@keyframes cs-qa-spin { to { transform: rotate(360deg); } }
+.cs-qa-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(31, 33, 26, 0.1);
+  background: #fffdf8;
+  box-shadow: 0 2px 8px rgba(31, 27, 16, 0.04);
+}
+.cs-qa-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-qa-title { display: inline-flex; align-items: center; gap: 6px; color: #24251f; font-size: 12.5px; letter-spacing: -0.01em; }
+.cs-qa-title svg { color: #a16a1c; }
+.cs-qa-run {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(31, 33, 26, 0.12);
+  background: #f4efe3;
+  color: #4c483b;
+  font-size: 10.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.cs-qa-run:hover:not(:disabled) { background: #efe7d6; border-color: rgba(161, 106, 28, 0.35); color: #2d2a21; }
+.cs-qa-run:disabled { opacity: 0.7; cursor: default; }
+.cs-qa-run .is-spinning { animation: cs-qa-spin 0.9s linear infinite; }
+.cs-qa-sub { margin: 0; font-size: 10.5px; line-height: 1.55; color: #8a8577; }
+.cs-qa-loading { font-size: 11px; color: #8a8577; padding: 4px 0 2px; }
+.cs-qa-result { display: flex; flex-direction: column; gap: 8px; }
+.cs-qa-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+}
+.cs-qa-status svg { flex: 0 0 auto; margin-top: 1px; }
+.cs-qa-status > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cs-qa-status strong { font-size: 11.5px; font-weight: 700; }
+.cs-qa-status small { font-size: 10px; line-height: 1.5; opacity: 0.78; }
+.cs-qa-status.is-pass { background: #edf3e4; color: #2f4a24; border: 1px solid rgba(63, 102, 45, 0.16); }
+.cs-qa-status.is-pass svg { color: #4c7a36; }
+.cs-qa-status.is-issues { background: #f9efd9; color: #5f4312; border: 1px solid rgba(161, 106, 28, 0.18); }
+.cs-qa-status.is-issues svg { color: #b0721d; }
+.cs-qa-issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cs-qa-issue { display: flex; align-items: flex-start; gap: 7px; padding: 8px 9px; border-radius: 9px; background: rgba(31, 33, 26, 0.035); border: 1px solid rgba(31, 33, 26, 0.055); }
+.cs-qa-issue > svg { flex: 0 0 auto; margin-top: 1px; color: #b0721d; }
+.cs-qa-issue.is-error { background: #fbebe6; border-color: rgba(178, 66, 44, 0.16); }
+.cs-qa-issue.is-error > svg { color: #b2482f; }
+.cs-qa-issue > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cs-qa-issue p { margin: 0; font-size: 10.5px; line-height: 1.55; color: #322f27; font-weight: 550; }
+.cs-qa-issue em { font-style: normal; display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: 4px; background: rgba(161, 106, 28, 0.13); color: #8a5a15; font-size: 9px; font-weight: 700; vertical-align: 1px; }
+.cs-qa-issue.is-error em { background: rgba(178, 66, 44, 0.12); color: #9c3b25; }
+.cs-qa-time { margin-left: 5px; font-family: var(--font-mono); font-size: 9px; color: #8a8577; white-space: nowrap; }
+.cs-qa-issue small { font-size: 9.5px; line-height: 1.5; color: #7f7a6c; }
+.cs-qa-media { font-size: 9.5px; color: #8a8577; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-qa-actions { display: flex; align-items: center; gap: 7px; }
+.cs-qa-primary {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 0;
+  background: #1c1f17;
+  color: #f7f1e2;
+  font-size: 10.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(28, 31, 23, 0.18);
+}
+.cs-qa-primary:hover:not(:disabled) { background: #2a2e22; }
+.cs-qa-primary:disabled { opacity: 0.65; }
+.cs-qa-primary svg { color: var(--v4-amber); }
+
+/* 剪辑台深色右栏里的审片卡 */
+.cs-right-panel.is-stage .cs-qa-card { background: #1b1f17; border-color: rgba(244, 240, 227, 0.1); box-shadow: none; }
+.cs-right-panel.is-stage .cs-qa-title { color: #f4efe2; }
+.cs-right-panel.is-stage .cs-qa-run { background: rgba(244, 240, 227, 0.07); border-color: rgba(244, 240, 227, 0.13); color: #e9e2d0; }
+.cs-right-panel.is-stage .cs-qa-run:hover:not(:disabled) { background: rgba(244, 240, 227, 0.12); border-color: rgba(245, 171, 82, 0.4); color: #fff8e8; }
+.cs-right-panel.is-stage .cs-qa-sub,
+.cs-right-panel.is-stage .cs-qa-loading,
+.cs-right-panel.is-stage .cs-qa-media { color: #8f9585; }
+.cs-right-panel.is-stage .cs-qa-status.is-pass { background: rgba(95, 140, 69, 0.16); color: #cfe4bf; border-color: rgba(120, 168, 92, 0.24); }
+.cs-right-panel.is-stage .cs-qa-status.is-issues { background: rgba(245, 171, 82, 0.12); color: #f2d7a8; border-color: rgba(245, 171, 82, 0.22); }
+.cs-right-panel.is-stage .cs-qa-issue { background: rgba(255, 255, 255, 0.035); border-color: rgba(255, 255, 255, 0.07); }
+.cs-right-panel.is-stage .cs-qa-issue p { color: #ede7d8; }
+.cs-right-panel.is-stage .cs-qa-issue small { color: #9da391; }
+.cs-right-panel.is-stage .cs-qa-issue.is-error { background: rgba(190, 78, 54, 0.16); border-color: rgba(214, 102, 78, 0.24); }
+.cs-right-panel.is-stage .cs-qa-primary { background: var(--v4-amber); color: #1b160c; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
+.cs-right-panel.is-stage .cs-qa-primary svg { color: #1b160c; }
+.cs-right-panel.is-stage .cs-qa-primary:hover:not(:disabled) { background: #ffc374; }
 
 /* Inspector (light) */
 .cs-inspector { border-top: 1px solid rgba(31, 33, 26, 0.09); background: transparent; }

@@ -13,6 +13,7 @@ import {
   type PendingEdit,
   type ProjectSnapshot,
   type RecentProject,
+  type RenderReport,
   type SessionReviewLite,
   type SetupProgress,
   type TaskInfo,
@@ -80,6 +81,7 @@ type Store = {
   exportOpen: boolean;
   shortcutsOpen: boolean;
   exportTaskId: string | null;
+  lastExportPath: string | null;
   leftRailOpen: boolean;
   highlightOpen: boolean;
   skills: AiSkill[];
@@ -150,6 +152,7 @@ type Store = {
   }) => Promise<boolean>;
   addBroll: (overlay: boolean) => Promise<void>;
   addMusic: () => Promise<void>;
+  convertReportToDraft: (report: RenderReport) => Promise<boolean>;
 };
 
 export const useEditor = create<Store>((set, get) => ({
@@ -176,6 +179,7 @@ export const useEditor = create<Store>((set, get) => ({
   exportOpen: false,
   shortcutsOpen: false,
   exportTaskId: null,
+  lastExportPath: null,
   leftRailOpen: false,
   highlightOpen: false,
   skills: [],
@@ -326,6 +330,7 @@ export const useEditor = create<Store>((set, get) => ({
       pendingEdits: [],
       chatMessages: [],
       exportTaskId: null,
+      lastExportPath: null,
     });
     await get().refreshRecents();
     get().notify('ok', `已打开《${snap.project.name}》`);
@@ -353,6 +358,7 @@ export const useEditor = create<Store>((set, get) => ({
       pendingEdits: [],
       chatMessages: [],
       exportTaskId: null,
+      lastExportPath: null,
     });
     get().notify('ok', `已导入《${snap.project.name}》，可以开始转写或精剪`);
     return true;
@@ -400,6 +406,7 @@ export const useEditor = create<Store>((set, get) => ({
       playing: false,
       pendingEdits: [],
       chatMessages: [],
+      lastExportPath: null,
       selectedCaptionId: null,
       selectedClipId: null,
       view: 'script',
@@ -669,7 +676,8 @@ export const useEditor = create<Store>((set, get) => ({
       }
     } else if (task.kind === 'export') {
       if (task.status === 'succeeded') {
-        const out = (task.result as any)?.path;
+        const out = (task.result as any)?.path as string | undefined;
+        if (out) set({ lastExportPath: out });
         get().notify('ok', `成片导出完成${out ? `：${out}` : ''}`);
       } else if (task.status === 'failed') {
         get().notify('error', `导出失败：${task.error?.message ?? '未知错误'}`);
@@ -863,6 +871,7 @@ export const useEditor = create<Store>((set, get) => ({
       pendingEdits: [],
       chatMessages: [],
       exportTaskId: null,
+      lastExportPath: null,
     });
     await get().refreshRecents();
     get().notify('ok', res.data.summary || `已打开示例工程《${snap.project.name}》`);
@@ -890,6 +899,7 @@ export const useEditor = create<Store>((set, get) => ({
       pendingEdits: [],
       chatMessages: [],
       exportTaskId: null,
+      lastExportPath: null,
       highlightOpen: false,
     });
     await get().refreshRecents();
@@ -943,6 +953,40 @@ export const useEditor = create<Store>((set, get) => ({
     if (next) set({ snapshot: next, selectedClipId: res.data.added?.clipId ?? get().selectedClipId });
     else await get().refreshProject(true);
     get().notify('ok', res.data.summary || '已添加背景音乐');
+  },
+
+  convertReportToDraft: async (report) => {
+    const snap = get().snapshot;
+    if (!snap) return false;
+    const project = snap.project;
+    const ops: EditOp[] = [];
+    const hasAudioIssue = report.issues.some(
+      (i) => (i.kind === 'audio_clipping' || i.kind === 'loudness_deviation') && i.severity !== 'info',
+    );
+    if (hasAudioIssue && !project.settings.loudnessNormalize) {
+      ops.push({ op: 'project.set_audio_processing', loudnessNormalize: true } as EditOp);
+    }
+    if (ops.length === 0) {
+      get().notify('info', '这份审片报告没有可自动生成的操作，请按建议手动调整');
+      return false;
+    }
+    const begin = await gw<{ sessionId: string }>('edit.begin', { projectId: project.projectId });
+    if (!begin.ok) {
+      get().notify('error', `无法创建变更单：${begin.error.message}`);
+      return false;
+    }
+    const sessionId = begin.data.sessionId;
+    const applied = await gw<any>('edit.apply_ops', { sessionId, ops });
+    if (!applied.ok) {
+      await gw('edit.discard', { sessionId });
+      get().notify('error', `${applied.error.message}${applied.error.hint ? ` · ${applied.error.hint}` : ''}`);
+      return false;
+    }
+    const review = { ...applied.data.review, sessionId, projectId: project.projectId };
+    get().updatePendingFromReview(sessionId, review, 'ai', true);
+    set({ rightTab: 'changes' });
+    get().notify('ok', '审片建议已转为变更单，请在右侧确认');
+    return true;
   },
 }));
 

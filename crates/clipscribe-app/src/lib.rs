@@ -173,6 +173,16 @@ struct SampleProjectPayload {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct PreviewPayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    tick: Option<i64>,
+    #[serde(default)]
+    chunk_seconds: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MediaInspectPayload {
     project_id: ProjectId,
     #[serde(default)]
@@ -181,6 +191,45 @@ struct MediaInspectPayload {
     include_thumbnails: Option<bool>,
     #[serde(default)]
     thumbnail_count: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FilmstripPayload {
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    project_id: Option<ProjectId>,
+    #[serde(default)]
+    source_id: Option<SourceId>,
+    #[serde(default)]
+    start_tick: Option<Ticks>,
+    #[serde(default)]
+    end_tick: Option<Ticks>,
+    #[serde(default)]
+    count: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RenderCapturePayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    tick: Option<Ticks>,
+    #[serde(default)]
+    ticks: Option<Vec<Ticks>>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    width: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RenderCheckPayload {
+    project_id: ProjectId,
+    #[serde(default)]
+    media_path: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -680,6 +729,11 @@ impl AppService {
             "media.probe" => self.cmd_media_probe(request),
             "media.waveform" => self.cmd_media_waveform(request),
             "media.inspect" => self.cmd_media_inspect(request),
+            "preview.plan" => self.cmd_preview_plan(request),
+            "preview.prepare" => self.cmd_preview_prepare(request),
+            "media.filmstrip" => self.cmd_media_filmstrip(request),
+            "render.capture" => self.cmd_render_capture(request),
+            "render.check" => self.cmd_render_check(request),
             "ai.skills" => self.cmd_ai_skills(),
             "captions.import_srt" => self.cmd_captions_import_srt(request),
             "captions.export" => self.cmd_captions_export(request),
@@ -1835,9 +1889,223 @@ impl AppService {
         })
     }
 
+    /// 只读推导当前时间点的预览层计划，供界面展示与验收断言。
+    fn cmd_preview_plan(&self, request: &GatewayRequest) -> Result<Value> {
+        let payload: PreviewPayload = request.parse_payload()?;
+        let slot = self.slot(&payload.project_id)?;
+        let tick = payload.tick.unwrap_or(0).max(0);
+        let chunk = payload
+            .chunk_seconds
+            .unwrap_or(clipscribe_engine::preview::DEFAULT_PREVIEW_CHUNK_SECONDS);
+        let plan = clipscribe_engine::build_preview_plan(&slot.project, slot.project.revision, tick, chunk);
+        serde_json::to_value(plan).map_err(|e| {
+            AppError::internal(format!("序列化预览计划失败：{e}"))
+        })
+    }
+
+    /// 生成或命中当前分片的低清合成代理；任何无法渲染的原因都降级为 fallback 结果。
+    fn cmd_preview_prepare(&self, request: &GatewayRequest) -> Result<Value> {
+        let payload: PreviewPayload = request.parse_payload()?;
+        let slot = self.slot(&payload.project_id)?;
+        let revision = slot.project.revision;
+        let tick = payload.tick.unwrap_or(0).max(0);
+        let chunk = payload
+            .chunk_seconds
+            .unwrap_or(clipscribe_engine::preview::DEFAULT_PREVIEW_CHUNK_SECONDS);
+        let result = if clipscribe_domain::timeline::timeline_duration_tick(&slot.project) <= 0 {
+            clipscribe_engine::fallback_preview(&slot.project, revision, tick, chunk, "当前时间线为空")
+        } else if let Some(data_dir) = self.data_dir.clone() {
+            match self
+                .ffmpeg_path
+                .clone()
+                .filter(|path| path.is_file())
+            {
+                Some(ffmpeg) => {
+                    let cache_root = clipscribe_engine::preview_cache_root(&data_dir);
+                    match clipscribe_engine::prepare_preview_proxy(
+                        &ffmpeg,
+                        &slot.project,
+                        revision,
+                        tick,
+                        chunk,
+                        &cache_root,
+                    ) {
+                        Ok(prepared) => prepared,
+                        Err(err) => {
+                            clipscribe_engine::fallback_preview(&slot.project, revision, tick, chunk, err.message)
+                        }
+                    }
+                }
+                None => clipscribe_engine::fallback_preview(
+                    &slot.project,
+                    revision,
+                    tick,
+                    chunk,
+                    "尚未配置可用的 FFmpeg，无法生成合成预览",
+                ),
+            }
+        } else {
+            clipscribe_engine::fallback_preview(
+                &slot.project,
+                revision,
+                tick,
+                chunk,
+                "尚未配置应用数据目录，无法生成合成预览缓存",
+            )
+        };
+        serde_json::to_value(result).map_err(|e| {
+            AppError::internal(format!("序列化预览结果失败：{e}"))
+        })
+    }
+
+    /// 只读抽帧：对素材/成片均匀抽帧并拼联系表，供 Agent 与审片报告查看。
+    fn cmd_media_filmstrip(&self, request: &GatewayRequest) -> Result<Value> {
+        let payload: FilmstripPayload = request.parse_payload()?;
+        let ffmpeg = self.require_ffmpeg()?;
+        let (path, known_duration) = self.resolve_media(
+            payload.path.as_deref(),
+            payload.project_id.as_ref(),
+            payload.source_id.as_ref(),
+        )?;
+        let data_dir = self.require_data_dir()?;
+        let duration = match known_duration {
+            Some(d) if d > 0.0 => d,
+            _ => probe_media(&ffmpeg, Path::new(&path))?.duration,
+        };
+        let count = payload.count.unwrap_or(6).clamp(1, 12);
+        let out_dir = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            path.hash(&mut hasher);
+            payload.start_tick.hash(&mut hasher);
+            payload.end_tick.hash(&mut hasher);
+            count.hash(&mut hasher);
+            data_dir
+                .join("qa-cache")
+                .join("filmstrip")
+                .join(format!("strip_{:016x}", hasher.finish()))
+        };
+        let _ = std::fs::remove_dir_all(&out_dir);
+        let result = clipscribe_engine::qa::filmstrip_media(
+            &ffmpeg,
+            Path::new(&path),
+            duration,
+            payload.start_tick,
+            payload.end_tick,
+            count,
+            &out_dir,
+        )
+        .map_err(|message| {
+            AppError::new(ErrorCode::Ffmpeg, message)
+                .with_hint("确认素材包含可解码的视频画面，并检查 FFmpeg 是否可用")
+        })?;
+        serde_json::to_value(result)
+            .map_err(|e| AppError::internal(format!("序列化联系表结果失败：{e}")))
+    }
+
+    /// 只读单帧抓取：按工程时间线抽帧（无成片时近似取主视频轨对应素材时刻）。
+    fn cmd_render_capture(&self, request: &GatewayRequest) -> Result<Value> {
+        let payload: RenderCapturePayload = request.parse_payload()?;
+        let project = self.slot(&payload.project_id)?.project.clone();
+        let ffmpeg = self.require_ffmpeg()?;
+        let data_dir = self.require_data_dir()?;
+        let mut ticks: Vec<Ticks> = payload
+            .ticks
+            .clone()
+            .unwrap_or_else(|| vec![payload.tick.unwrap_or(0)]);
+        ticks.retain(|t| *t >= 0);
+        ticks.truncate(12);
+        if ticks.is_empty() {
+            return Err(AppError::invalid("ticks 不能为空"));
+        }
+        let media_override = payload
+            .path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from);
+        let out_dir = data_dir
+            .join("qa-cache")
+            .join("captures")
+            .join(project.project_id.as_str());
+        let width = payload.width.unwrap_or(clipscribe_engine::qa::FRAME_WIDTH);
+        let mut frames = Vec::new();
+        let mut last_error: Option<String> = None;
+        for (index, tick) in ticks.iter().enumerate() {
+            let target = out_dir.join(format!(
+                "capture-rev{}-t{}-{index}.jpg",
+                project.revision, tick
+            ));
+            match clipscribe_engine::qa::capture_project_frame(
+                &ffmpeg,
+                &project,
+                *tick,
+                media_override.as_deref(),
+                &target,
+                width,
+            ) {
+                Ok(path) => frames.push(json!({
+                    "tick": tick,
+                    "seconds": (to_secs(*tick) * 1000.0).round() / 1000.0,
+                    "path": path.to_string_lossy(),
+                })),
+                Err(message) => last_error = Some(message),
+            }
+        }
+        if frames.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::Ffmpeg,
+                last_error.unwrap_or_else(|| "未能抓取任何画面".to_owned()),
+            ));
+        }
+        Ok(json!({
+            "projectId": project.project_id,
+            "revision": project.revision,
+            "mediaPath": media_override.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            "frames": frames,
+            "summary": format!("已抓取 {} 帧画面", frames.len()),
+        }))
+    }
+
+    /// 只读审片自检：静态检查 +（提供成片时）FFmpeg 音画分析，输出 RenderReport。
+    fn cmd_render_check(&self, request: &GatewayRequest) -> Result<Value> {
+        let payload: RenderCheckPayload = request.parse_payload()?;
+        let slot = self.slot(&payload.project_id)?;
+        let media_text = payload
+            .media_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty());
+        let ffmpeg = if media_text.is_some() {
+            Some(self.require_ffmpeg()?)
+        } else {
+            None
+        };
+        let report = clipscribe_engine::qa::analyze_render(
+            &slot.project,
+            media_text.map(Path::new),
+            ffmpeg.as_deref(),
+        );
+        serde_json::to_value(report)
+            .map_err(|e| AppError::internal(format!("序列化审片报告失败：{e}")))
+    }
+
     fn cmd_ai_skills(&self) -> Result<Value> {
-        let skills = clipscribe_ai::builtin_skills();
-        Ok(json!({ "skills": skills, "count": skills.len() }))
+        let skills_dir = self.data_dir().map(|dir| dir.join("skills"));
+        let custom = skills_dir
+            .as_deref()
+            .map(clipscribe_ai::load_skill_dir)
+            .unwrap_or_default();
+        let custom_count = custom.len();
+        let skills = clipscribe_ai::library_with_custom(skills_dir.as_deref());
+        Ok(json!({
+            "skills": skills,
+            "count": skills.len(),
+            "builtinCount": clipscribe_ai::builtin_skills().len(),
+            "customCount": custom_count,
+            "directory": skills_dir.map(|p| p.display().to_string()),
+            "format": "skills/*.SKILL.md（front matter: id/name/icon/description + 正文为提示词）",
+        }))
     }
 
     /// 内置示例工程：首次运行时用本地 FFmpeg 生成 18 秒示例短片，并构建带字幕/转写/切段的
@@ -3427,6 +3695,303 @@ mod tests {
         assert_eq!(e.code, ErrorCode::Ffmpeg);
     }
 
+    #[test]
+    fn preview_plan_prepare_gateway_flow_and_fallbacks() {
+        let Some(ff) = bundled_ffmpeg() else {
+            return;
+        };
+        use clipscribe_domain::ids::{ClipId, ProjectId as Pid, SourceId, TrackId};
+        use clipscribe_domain::project::{
+            Clip, ClipOverlay, OverlayFit, ProjectSettings, Source, SourceFingerprint, SourceMedia,
+        };
+        use clipscribe_domain::time::from_secs_f64;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path().join("appdata");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let src = tmp.path().join("preview-input.mp4");
+        make_sample_mp4(&ff, &src, 6, "320x180");
+        let sec = |n: f64| from_secs_f64(n).unwrap();
+
+        let mut project = ProjectV2::empty(Pid::new("prj_preview"), "预览网关测试", "2026-12-24T00:00:00Z");
+        project.sources.push(Source {
+            id: SourceId::new("src_1"),
+            path: src.to_string_lossy().into_owned(),
+            fingerprint: SourceFingerprint::default(),
+            media: Some(SourceMedia {
+                duration_tick: sec(6.0),
+                width: Some(320),
+                height: Some(180),
+                fps: Some(25.0),
+                has_audio: Some(true),
+                video_codec: Some("h264".into()),
+                audio_codec: Some("aac".into()),
+                bitrate: None,
+            }),
+            legacy_detail: None,
+        });
+        project.tracks[0].clips.push(Clip {
+            id: ClipId::new("v1"),
+            source_id: SourceId::new("src_1"),
+            source_in_tick: 0,
+            source_out_tick: sec(6.0),
+            timeline_start_tick: 0,
+            speed: 1.0,
+            volume: 1.0,
+            link_group: Some("lg1".into()),
+            enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
+        });
+        project.tracks[1].clips.push(Clip {
+            id: ClipId::new("a1"),
+            source_id: SourceId::new("src_1"),
+            source_in_tick: 0,
+            source_out_tick: sec(6.0),
+            timeline_start_tick: 0,
+            speed: 1.0,
+            volume: 1.0,
+            link_group: Some("lg1".into()),
+            enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
+        });
+        project.tracks.push(Track {
+            id: TrackId::new("v2"),
+            kind: TrackKind::Video,
+            name: "画中画".into(),
+            clips: vec![Clip {
+                id: ClipId::new("b1"),
+                source_id: SourceId::new("src_1"),
+                source_in_tick: sec(1.0),
+                source_out_tick: sec(5.0),
+                timeline_start_tick: sec(1.0),
+                speed: 1.0,
+                volume: 1.0,
+                link_group: None,
+                enabled: true,
+                audio_fade_in_tick: 0,
+                audio_fade_out_tick: 0,
+                overlay: Some(ClipOverlay {
+                    x: 0.6,
+                    y: 0.05,
+                    width: 0.35,
+                    height: 0.3,
+                    opacity: 1.0,
+                    fit: OverlayFit::Cover,
+                }),
+            }],
+        });
+        project.settings = ProjectSettings::default();
+        let proj_path = tmp.path().join("preview.clipscribe.json");
+        clipscribe_storage::save_project_atomic(&proj_path, &project).unwrap();
+
+        let mut service = AppService::new();
+        service.set_data_dir(Some(data_dir.clone()));
+        service.set_ffmpeg_path(Some(ff.clone()));
+        let opened = ok(&mut service, "project.open", json!({ "path": proj_path.to_string_lossy() }));
+        let pid = opened["projectId"].as_str().unwrap().to_owned();
+
+        let plan = ok(&mut service, "preview.plan", json!({ "projectId": pid, "tick": sec(1.5) }));
+        assert_eq!(plan["chunkStartTick"], sec(0.0));
+        assert_eq!(plan["chunkEndTick"], sec(4.0));
+        assert_eq!(plan["hasMultitrack"], true);
+        assert_eq!(plan["videoLayers"].as_array().unwrap().len(), 2);
+        assert_eq!(plan["videoLayers"][1]["label"], "画中画");
+        assert!(plan["cacheKey"].as_str().unwrap().len() >= 16);
+
+        let first = ok(&mut service, "preview.prepare", json!({ "projectId": pid, "tick": sec(1.5) }));
+        assert_eq!(first["mode"], "proxy");
+        assert_eq!(first["fromCache"], false);
+        let first_path = PathBuf::from(first["path"].as_str().unwrap());
+        assert!(first_path.is_file());
+        assert!(first_path.starts_with(data_dir.join("preview-cache")));
+        let info = clipscribe_engine::core::native::probe(&ff, &first_path).unwrap();
+        assert!((info.duration - 4.0).abs() < 0.35, "duration={}", info.duration);
+
+        let second = ok(&mut service, "preview.prepare", json!({ "projectId": pid, "tick": sec(1.5) }));
+        assert_eq!(second["mode"], "proxy");
+        assert_eq!(second["fromCache"], true);
+        assert_eq!(second["path"], first["path"]);
+
+        // 编辑提交后 revision 改变 → 缓存失效并清理旧 revision 的代理
+        let begin = ok(&mut service, "edit.begin", json!({ "projectId": pid }));
+        let session_id = begin["sessionId"].as_str().unwrap();
+        ok(&mut service, "edit.apply_ops", json!({
+            "sessionId": session_id,
+            "ops": [{ "op": "captions.add", "startTick": sec(0.2), "endTick": sec(0.8), "text": "预览字幕" }]
+        }));
+        ok(&mut service, "edit.review", json!({ "sessionId": session_id }));
+        ok(&mut service, "edit.apply", json!({ "sessionId": session_id }));
+        let after_edit = ok(&mut service, "preview.prepare", json!({ "projectId": pid, "tick": sec(1.5) }));
+        assert_eq!(after_edit["mode"], "proxy");
+        assert_eq!(after_edit["fromCache"], false);
+        assert_ne!(after_edit["path"], first["path"]);
+        assert!(!first_path.exists(), "old revision preview proxy should be cleaned");
+
+        // 空时间线降级为 fallback，不报错
+        let created = ok(&mut service, "project.create", json!({ "name": "空工程" }));
+        let empty_id = created["projectId"].as_str().unwrap().to_owned();
+        let empty = ok(&mut service, "preview.prepare", json!({ "projectId": empty_id }));
+        assert_eq!(empty["mode"], "fallback");
+        assert_eq!(empty["path"], Value::Null);
+
+        // 未配置 FFmpeg 降级为 fallback
+        let mut no_ff = AppService::new();
+        no_ff.set_data_dir(Some(data_dir.clone()));
+        ok(&mut no_ff, "project.open", json!({ "path": proj_path.to_string_lossy() }));
+        let fallback = ok(&mut no_ff, "preview.prepare", json!({ "projectId": pid, "tick": sec(1.5) }));
+        assert_eq!(fallback["mode"], "fallback");
+        assert!(fallback["reason"].as_str().unwrap().contains("FFmpeg"));
+
+        // 未知工程直接报 ProjectNotFound
+        let e = err(&mut service, "preview.plan", json!({ "projectId": "prj_missing" }));
+        assert_eq!(e.code, ErrorCode::ProjectNotFound);
+    }
+
+    #[test]
+    fn qa_filmstrip_capture_and_render_check_gateway_flow() {
+        let Some(ff) = bundled_ffmpeg() else {
+            return;
+        };
+        use clipscribe_domain::ids::{ClipId, ProjectId as Pid, SourceId};
+        use clipscribe_domain::project::{
+            Clip, ProjectSettings, Source, SourceFingerprint, SourceMedia,
+        };
+        use clipscribe_domain::time::from_secs_f64;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path().join("appdata");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let src = tmp.path().join("qa-input.mp4");
+        make_sample_mp4(&ff, &src, 4, "320x180");
+        let sec = |n: f64| from_secs_f64(n).unwrap();
+        let mk_clip = |id: &str| Clip {
+            id: ClipId::new(id),
+            source_id: SourceId::new("src_qa"),
+            source_in_tick: 0,
+            source_out_tick: sec(4.0),
+            timeline_start_tick: 0,
+            speed: 1.0,
+            volume: 1.0,
+            link_group: Some("lg_qa".into()),
+            enabled: true,
+            audio_fade_in_tick: 0,
+            audio_fade_out_tick: 0,
+            overlay: None,
+        };
+        let mut project = ProjectV2::empty(
+            Pid::new("prj_qa_gateway"),
+            "审片网关测试",
+            "2026-12-24T00:00:00Z",
+        );
+        project.sources.push(Source {
+            id: SourceId::new("src_qa"),
+            path: src.to_string_lossy().into_owned(),
+            fingerprint: SourceFingerprint::default(),
+            media: Some(SourceMedia::duration_only(sec(4.0))),
+            legacy_detail: None,
+        });
+        project.tracks[0].clips.push(mk_clip("v1"));
+        project.tracks[1].clips.push(mk_clip("a1"));
+        project.settings = ProjectSettings::default();
+        let proj_path = tmp.path().join("qa.clipscribe.json");
+        clipscribe_storage::save_project_atomic(&proj_path, &project).unwrap();
+
+        let mut service = AppService::new();
+        service.set_data_dir(Some(data_dir.clone()));
+        service.set_ffmpeg_path(Some(ff.clone()));
+        let opened = ok(&mut service, "project.open", json!({ "path": proj_path.to_string_lossy() }));
+        let pid = opened["projectId"].as_str().unwrap().to_owned();
+
+        // 静态审片：干净工程应通过
+        let static_report = ok(&mut service, "render.check", json!({ "projectId": pid }));
+        assert_eq!(static_report["passed"], true);
+        assert_eq!(static_report["issues"].as_array().unwrap().len(), 0);
+        assert_eq!(static_report["projectId"], pid);
+
+        // contact sheet
+        let strip = ok(
+            &mut service,
+            "media.filmstrip",
+            json!({ "projectId": pid, "sourceId": "src_qa", "count": 6 }),
+        );
+        let frames = strip["frames"].as_array().unwrap();
+        assert_eq!(frames.len(), 6);
+        assert!(frames.iter().all(|f| Path::new(f["path"].as_str().unwrap()).is_file()));
+        let sheet = PathBuf::from(strip["sheetPath"].as_str().unwrap());
+        assert!(sheet.is_file());
+        assert!(sheet.starts_with(data_dir.join("qa-cache").join("filmstrip")));
+
+        // render.capture：工程时间线抽帧 + 成片路径抽帧
+        let capture = ok(
+            &mut service,
+            "render.capture",
+            json!({ "projectId": pid, "ticks": [sec(1.0), sec(2.5)] }),
+        );
+        let captured = capture["frames"].as_array().unwrap();
+        assert_eq!(captured.len(), 2);
+        assert!(captured.iter().all(|f| Path::new(f["path"].as_str().unwrap()).is_file()));
+        assert!(Path::new(captured[0]["path"].as_str().unwrap()).starts_with(data_dir.join("qa-cache").join("captures")));
+        let capture_file = ok(
+            &mut service,
+            "render.capture",
+            json!({ "projectId": pid, "path": src.to_string_lossy(), "tick": sec(3.0) }),
+        );
+        assert_eq!(capture_file["frames"].as_array().unwrap().len(), 1);
+
+        // 成片审片：读取成片并输出结构化报告
+        let report = ok(
+            &mut service,
+            "render.check",
+            json!({ "projectId": pid, "mediaPath": src.to_string_lossy() }),
+        );
+        assert_eq!(report["mediaPath"], src.to_string_lossy().as_ref());
+        assert!((report["durationSeconds"].as_f64().unwrap() - 4.0).abs() < 0.35);
+        let kinds: Vec<String> = report["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|i| i["kind"].as_str().map(str::to_owned))
+            .collect();
+        assert!(!kinds.iter().any(|k| k == "black_frame" || k == "audio_clipping"), "kinds={kinds:?}");
+
+        // 缺失成片路径在产品报告里返回 duration_mismatch 错误，而不是崩溃
+        let missing = ok(
+            &mut service,
+            "render.check",
+            json!({ "projectId": pid, "mediaPath": tmp.path().join("missing.mp4").to_string_lossy() }),
+        );
+        assert_eq!(missing["passed"], false);
+        assert!(missing["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "duration_mismatch" && i["severity"] == "error"));
+
+        // 成片审片需要 FFmpeg；未配置时返回结构化错误
+        let mut no_ff = AppService::new();
+        no_ff.set_data_dir(Some(data_dir.clone()));
+        ok(&mut no_ff, "project.open", json!({ "path": proj_path.to_string_lossy() }));
+        let e = err(
+            &mut no_ff,
+            "render.check",
+            json!({ "projectId": pid, "mediaPath": src.to_string_lossy() }),
+        );
+        assert_eq!(e.code, ErrorCode::Ffmpeg);
+        // 只做静态检查不需要 FFmpeg
+        let static_only = ok(&mut no_ff, "render.check", json!({ "projectId": pid }));
+        assert_eq!(static_only["passed"], true);
+
+        // 未知工程
+        let e = err(&mut service, "render.capture", json!({ "projectId": "prj_missing" }));
+        assert_eq!(e.code, ErrorCode::ProjectNotFound);
+        let e = err(&mut service, "render.check", json!({ "projectId": "prj_missing" }));
+        assert_eq!(e.code, ErrorCode::ProjectNotFound);
+    }
+
     fn make_sample_mp4(ff: &Path, path: &Path, seconds: u32, size: &str) {
         assert!(
             std::process::Command::new(ff)
@@ -4485,7 +5050,9 @@ mod tests {
         assert_eq!(inspected["thumbnails"].as_array().unwrap().len(), 3);
         assert!(inspected["summary"].as_str().unwrap().contains("响度"));
         let skills = ok(&mut service, "ai.skills", json!({}));
-        assert_eq!(skills["skills"].as_array().unwrap().len(), 4);
+        assert_eq!(skills["skills"].as_array().unwrap().len(), 8);
+        assert_eq!(skills["builtinCount"], 8);
+        assert_eq!(skills["customCount"], 0);
         let ids: Vec<&str> = skills["skills"]
             .as_array()
             .unwrap()
@@ -4494,6 +5061,24 @@ mod tests {
             .collect();
         assert!(ids.contains(&"oral-polish"));
         assert!(ids.contains(&"travel-vlog"));
+        assert!(ids.contains(&"podcast-clips"));
+        assert!(ids.contains(&"event-recap"));
+        // 自定义 SKILL.md 目录：写入后 ai.skills 立即生效。
+        let skills_dir = service.data_dir().unwrap().join("skills");
+        std::fs::create_dir_all(&skills_dir).unwrap();
+        std::fs::write(
+            skills_dir.join("team-recap.SKILL.md"),
+            "---\nid: team-recap\nname: 团队周报\nicon: 🗂️\ndescription: 把周会剪成 60 秒回顾\n---\n先用 project.summary 与 captions.export 读内容，再用 edit.begin 和 edit.apply_ops 起草删减，最后用 edit.review 核对，不要直接导出。\n",
+        )
+        .unwrap();
+        let skills_with_custom = ok(&mut service, "ai.skills", json!({}));
+        assert_eq!(skills_with_custom["skills"].as_array().unwrap().len(), 9);
+        assert_eq!(skills_with_custom["customCount"], 1);
+        assert!(skills_with_custom["skills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == "team-recap" && s["name"] == "团队周报"));
         // 示例工程自带字幕，可以直接给出高光候选。
         let candidates = ok(&mut service, "highlights.suggest", json!({ "projectId": pid }));
         assert!(!candidates["candidates"].as_array().unwrap().is_empty());

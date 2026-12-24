@@ -132,7 +132,7 @@ export function TopBar({ onOpenSettings }: { onOpenSettings?: () => void }) {
         </button>
         {project ? (
           <div className="cs-project-title">
-            <span className="cs-project-kicker">ClipScribe 3.1</span>
+            <span className="cs-project-kicker">ClipScribe 4.0</span>
             <strong title={project.name}>{project.name}</strong>
             <span className={`cs-save-state ${snapshot?.dirty ? 'is-dirty' : ''}`}>
               <CircleDot size={11} />
@@ -141,7 +141,7 @@ export function TopBar({ onOpenSettings }: { onOpenSettings?: () => void }) {
           </div>
         ) : (
           <div className="cs-project-title">
-            <span className="cs-project-kicker">ClipScribe 3.1</span>
+            <span className="cs-project-kicker">ClipScribe 4.0</span>
             <strong>AI 剪辑工作台</strong>
           </div>
         )}
@@ -285,7 +285,7 @@ export function Welcome() {
         <div className="cs-welcome-copy">
           <span className="cs-eyebrow">
             <i />
-            ClipScribe 3.1 · AI-Native Editor
+            ClipScribe 4.0 · AI-Native Editor
           </span>
           <h1>
             让剪辑回到
@@ -324,7 +324,7 @@ export function Welcome() {
           <div className="v4-window">
             <div className="v4-window-bar">
               <span className="v4-window-dots"><i /><i /><i /></span>
-              <span className="v4-window-title">ClipScribe 3.1 <b>·</b> 文稿剪辑室</span>
+              <span className="v4-window-title">ClipScribe 4.0 <b>·</b> 文稿剪辑室</span>
               <span className="v4-window-live"><i />LOCAL</span>
             </div>
             <div className="v4-window-body">

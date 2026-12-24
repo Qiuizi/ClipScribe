@@ -23,6 +23,8 @@ cargo build --manifest-path src-tauri/Cargo.toml --release --locked
 Check-Native 'Windows release build (ClipScribe)'
 cargo build --release --locked -p clipscribe-mcp
 Check-Native 'Windows release build (clipscribe-mcp)'
+cargo build --release --locked -p clipscribe-app --bin clipscribe
+Check-Native 'Windows release build (clipscribe CLI)'
 $root = (Get-Location).Path
 $version = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
 if($version -notmatch '^\d+\.\d+\.\d+$'){ throw "Unexpected version $version" }
@@ -40,6 +42,7 @@ $zip = Join-Path $base "$label.zip"
 New-Item -ItemType Directory -Path (Join-Path $out 'resources\asr'),(Join-Path $out 'resources\ffmpeg'),(Join-Path $out 'licenses') -Force | Out-Null
 Copy-Item -LiteralPath 'target\release\clipscribe-rust.exe' -Destination (Join-Path $out 'ClipScribe.exe')
 Copy-Item -LiteralPath 'target\release\clipscribe-mcp.exe' -Destination (Join-Path $out 'clipscribe-mcp.exe')
+Copy-Item -LiteralPath 'target\release\clipscribe.exe' -Destination (Join-Path $out 'clipscribe-cli.exe')
 foreach($f in @('whisper-cli.exe','whisper.dll','ggml.dll','ggml-base.dll','ggml-cpu.dll')){
     $src = Join-Path 'resources\asr' $f
     if(Test-Path -LiteralPath $src){ Copy-Item -LiteralPath $src -Destination (Join-Path $out 'resources\asr') }
@@ -97,7 +100,9 @@ try{
     $archive=[IO.Compression.ZipArchive]::new($stream)
     $files=$archive.Entries.FullName
     if(-not ($files -match '[/\\]ClipScribe\.exe$') -or -not ($files -match '[/\\]Open-ClipScribe\.cmd$')){throw 'Missing portable executable or launcher'}
-    if(-not ($files -match '[/\\]clipscribe-mcp\.exe$')){throw 'Missing MCP stdio sidecar'}
+    if(-not ($files -match '[/\\]clipscribe-cli\.exe$')){throw 'Missing clipscribe CLI executable'}
+    if(-not ($files -match '[/\\]ClipScribe\.exe$')){throw 'Missing desktop executable'}
+    if(-not ($files -match '[/\\]clipscribe-mcp\.exe$')){throw 'Missing MCP sidecar'}
     if($files -match '(?i)(^|[/\\])(ffmpeg\.exe|yt-dlp\.exe|ggml-.*\.bin|profile)([/\\]|$)'){throw 'Unexpected external runtime, model or profile in deliverable'}
     $archive.Dispose()
 } finally {$stream.Dispose()}

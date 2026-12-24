@@ -14,6 +14,15 @@ import type { ClipOverlay } from '@shared/generated/ClipOverlay';
 import type { TransitionKind } from '@shared/generated/TransitionKind';
 import type { OverlayFit } from '@shared/generated/OverlayFit';
 import type { HighlightInfo } from '@shared/generated/HighlightInfo';
+import type { PreviewPlan } from '@shared/generated/PreviewPlan';
+import type { PreviewPrepareResult } from '@shared/generated/PreviewPrepareResult';
+import type { PreviewLayer } from '@shared/generated/PreviewLayer';
+import type { PreviewMode } from '@shared/generated/PreviewMode';
+import type { PreviewLayerKind } from '@shared/generated/PreviewLayerKind';
+import type { RenderReport } from '@shared/generated/RenderReport';
+import type { CheckIssue } from '@shared/generated/CheckIssue';
+import type { CheckKind } from '@shared/generated/CheckKind';
+import type { CheckSeverity } from '@shared/generated/CheckSeverity';
 
 export type {
   ProjectView,
@@ -32,6 +41,15 @@ export type {
   TransitionKind,
   OverlayFit,
   HighlightInfo,
+  PreviewPlan,
+  PreviewPrepareResult,
+  PreviewLayer,
+  PreviewMode,
+  PreviewLayerKind,
+  RenderReport,
+  CheckIssue,
+  CheckKind,
+  CheckSeverity,
 };
 
 export const TICKS_PER_SECOND = 254_016_000;

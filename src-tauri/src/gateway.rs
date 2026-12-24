@@ -197,7 +197,15 @@ fn run_ai_chat(state: crate::backend::State, payload: AiChatPayload) -> AppResul
         .collect();
     let mut prompt = system_prompt(payload.project_id.as_deref(), None);
     if let Some(skill_id) = payload.skill_id.as_deref().filter(|s| !s.trim().is_empty()) {
-        match skill_prompt(skill_id) {
+        // 自定义 SKILL.md 目录随 ai.skills 一起加载；找不到时再回退内置技能。
+        let library: Vec<clipscribe_ai::AiSkill> = state
+            .gateway_result(GatewayRequest::new("ai.skills", json!({})), Origin::BuiltinAi)
+            .ok()
+            .and_then(|value| serde_json::from_value(value["skills"].clone()).ok())
+            .unwrap_or_default();
+        let suffix = clipscribe_ai::skill_prompt_from(skill_id, &library)
+            .or_else(|| skill_prompt(skill_id));
+        match suffix {
             Some(suffix) => prompt.push_str(&suffix),
             None => return Err(AppError::invalid(format!("未知的剪辑 Skill：{skill_id}"))),
         }

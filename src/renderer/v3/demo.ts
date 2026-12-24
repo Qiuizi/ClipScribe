@@ -8,6 +8,11 @@ import {
   type Caption,
   type Clip,
   type EditOp,
+  type PreviewLayer,
+  type PreviewPlan,
+  type PreviewPrepareResult,
+  type RenderReport,
+  type CheckIssue,
   type ProjectSnapshot,
   type ProjectView,
   type Result,
@@ -673,6 +678,10 @@ const DEMO_SKILLS = [
   { id: 'interview-highlights', name: '访谈高光', description: '从长访谈里挑出观点最完整的片段，做成竖屏短片', prompt: '你是访谈高亮编辑：优先保留有冲突、有观点、有结论的完整回答。', icon: '🎙️' },
   { id: 'tutorial-clips', name: '教程切片', description: '按步骤拆分长教程，每条短片保留一个完整知识点', prompt: '你是教程切片编辑：每条成片只讲一个步骤，开头直接给结论。', icon: '📚' },
   { id: 'travel-vlog', name: '旅行 Vlog', description: '保留情绪与场景节奏，适合旅行和生活方式内容', prompt: '你是旅行 Vlog 编辑：保留氛围和场景转折，节奏舒缓但不要拖沓。', icon: '🌄' },
+  { id: 'podcast-clips', name: '播客切片', description: '从长播客里挑出观点和金句，压成 3–5 条竖屏切片', prompt: '你是播客短视频编导：每条 20–60 秒，开头 3 秒给钩子，保留完整观点或金句。', icon: '🎧' },
+  { id: 'product-review', name: '产品测评', description: '按痛点—展示—对比—结论压缩测评，保留参数与价格', prompt: '你是产品测评剪辑师：保留真实参数、价格与优缺点，剪掉重复开箱和口头禅。', icon: '🛍️' },
+  { id: 'course-notes', name: '课程笔记', description: '把长课程整理成 3–5 分钟的知识点短片', prompt: '你是课程内容剪辑师：结论先行，按定义—步骤—例子—注意展开，删掉重复板书与调试。', icon: '📝' },
+  { id: 'event-recap', name: '活动快剪', description: '按入场—高潮—收尾剪成 30–60 秒快剪', prompt: '你是活动快剪编导：开头 3 秒给最强画面，中段保留 2–3 个情绪高点，结尾落在合影或金句。', icon: '🎉' },
 ];
 
 function buildSampleProject(projectId: string): ProjectView {
@@ -753,6 +762,219 @@ function buildSampleProject(projectId: string): ProjectView {
 
 function freeSlot(track: ProjectView['tracks'][number], atTick: number, endTick: number): boolean {
   return !track.clips.some((c) => atTick < clipTimelineEnd(c) && endTick > c.timelineStartTick);
+}
+
+function demoSourceName(project: ProjectView, sourceId: string): string {
+  const path = project.sources.find((s) => s.id === sourceId)?.path ?? '';
+  const name = path.split(/[\\/]/).pop();
+  return name && name.length > 0 ? name : sourceId;
+}
+
+function demoCaptionWeight(text: string): number {
+  let weight = 0;
+  for (const ch of text) {
+    if (/\s/.test(ch)) weight += 0.35;
+    else if ((ch.codePointAt(0) ?? 0) >= 0x2e80) weight += 1;
+    else weight += 0.55;
+  }
+  return weight;
+}
+
+function demoCaptionLimit(aspect: string): number {
+  if (aspect === 'vertical') return 12;
+  if (aspect === 'square') return 16;
+  return 24;
+}
+
+function buildDemoQaReport(project: ProjectView, mediaPath?: string): RenderReport {
+  const issues: CheckIssue[] = [];
+  const durationSeconds = Math.max(0, project.exportDurationTick) / TPS;
+  if (project.timelineDurationTick <= 0) {
+    issues.push({
+      kind: 'empty_track',
+      severity: 'error',
+      startTick: null,
+      endTick: null,
+      trackId: null,
+      message: '时间线为空，没有可导出的画面',
+      suggestion: '先导入素材并把片段放到主视频轨，再重新审片',
+    });
+  }
+  for (const track of project.tracks) {
+    if (track.kind === 'text') continue;
+    const enabled = track.clips.filter((c) => c.enabled).length;
+    if (enabled === 0) {
+      const label = track.kind === 'video' ? '视频' : track.kind === 'audio' ? '音频' : '叠加';
+      issues.push({
+        kind: 'empty_track',
+        severity: 'warning',
+        startTick: null,
+        endTick: null,
+        trackId: track.id,
+        message: `${label}轨「${track.name}」没有可用片段`,
+        suggestion: '补入片段，或在导出前把这条空轨当作预留轨忽略',
+      });
+    }
+  }
+  const limit = demoCaptionLimit(project.settings.aspect);
+  project.captions.forEach((caption, index) => {
+    const text = caption.text.trim();
+    if (!text) return;
+    const weight = demoCaptionWeight(text);
+    const tooLong = weight > limit;
+    const tooShort = caption.endTick - caption.startTick < Math.round(0.45 * TPS);
+    if (!tooLong && !tooShort) return;
+    const chars = [...text];
+    const brief = chars.slice(0, 18).join('');
+    const suffix = chars.length > 18 ? '…' : '';
+    issues.push({
+      kind: 'subtitle_overflow',
+      severity: 'warning',
+      startTick: caption.startTick,
+      endTick: caption.endTick,
+      trackId: null,
+      message: tooLong
+        ? `字幕 #${index + 1}「${brief}${suffix}」预计超出一行（约 ${weight.toFixed(1)} 字宽，上限 ${limit}）`
+        : `字幕 #${index + 1}「${brief}${suffix}」显示时间过短（不足 0.45 秒）`,
+      suggestion: '精简这句字幕、拆成两句，或适当延长显示时间',
+    });
+  });
+  if (!project.settings.loudnessNormalize && project.timelineDurationTick > 0) {
+    issues.push({
+      kind: 'loudness_deviation',
+      severity: 'warning',
+      startTick: null,
+      endTick: null,
+      trackId: null,
+      message: '整体响度约 -17.6 LUFS，偏离目标 -14 LUFS 超过 3 LU',
+      suggestion: '在声音面板开启「响度统一」后重新导出',
+    });
+  }
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  const warnings = issues.filter((i) => i.severity === 'warning').length;
+  const passed = issues.length === 0;
+  const summary = passed
+    ? `审片通过：未发现黑场、长静音、削波、响度偏差、字幕溢出或空轨道问题（${durationSeconds.toFixed(1)}s）。`
+    : `审片发现 ${errors} 个错误、${warnings} 个提醒，共 ${issues.length} 项问题，建议处理后重新导出。`;
+  return {
+    projectId: project.projectId,
+    revision: project.revision,
+    mediaPath: mediaPath ?? '',
+    durationSeconds: Math.round(durationSeconds * 1000) / 1000,
+    issues,
+    passed,
+    summary,
+  };
+}
+
+function buildDemoPreviewPlan(
+  project: ProjectView,
+  revision: number,
+  rawTick: number,
+  rawChunkSeconds?: number,
+): PreviewPlan {
+  const duration = Math.max(0, project.timelineDurationTick);
+  const chunkSeconds = Number.isFinite(Number(rawChunkSeconds))
+    ? Math.max(2, Math.min(8, Number(rawChunkSeconds)))
+    : 4;
+  const chunkLen = Math.max(1, Math.round(chunkSeconds * TPS));
+  const tick = duration > 0 ? Math.max(0, Math.min(rawTick || 0, duration - 1)) : 0;
+  const chunkStartTick = duration > 0 ? Math.floor(tick / chunkLen) * chunkLen : 0;
+  const chunkEndTick = duration > 0 ? Math.min(chunkStartTick + chunkLen, duration) : 0;
+  const primaryTrack = project.tracks.find((t) => t.kind === 'video') ?? null;
+  const orderedTracks = primaryTrack
+    ? [primaryTrack, ...project.tracks.filter((t) => t.id !== primaryTrack.id)]
+    : project.tracks;
+  const layersFor = (kind: 'video' | 'audio'): PreviewLayer[] => {
+    const out: PreviewLayer[] = [];
+    for (const track of orderedTracks) {
+      if (track.kind !== kind) continue;
+      for (const clip of track.clips) {
+        if (!clip.enabled) continue;
+        const start = clip.timelineStartTick;
+        const end = clipTimelineEnd(clip);
+        if (tick < start || tick >= end) continue;
+        const isPrimary = kind === 'video' && primaryTrack?.id === track.id;
+        const isOverlay = Boolean(clip.overlay) || (kind === 'video' && !isPrimary);
+        const label = clip.overlay
+          ? track.name?.trim() || '画中画'
+          : isPrimary
+            ? demoSourceName(project, clip.sourceId)
+            : track.name?.trim() || (kind === 'audio' ? '音频' : 'B-roll');
+        out.push({
+          trackId: track.id,
+          trackName: track.name ?? '',
+          clipId: clip.id,
+          sourceId: clip.sourceId,
+          label,
+          kind,
+          isOverlay,
+          overlay: clip.overlay ?? null,
+          startTick: start,
+          endTick: end,
+          volume: clip.volume,
+        });
+      }
+    }
+    return out;
+  };
+  const videoLayers = layersFor('video');
+  const audioLayers = layersFor('audio');
+  const settings = project.settings;
+  const sourceDims = (() => {
+    const firstClip = primaryTrack?.clips[0];
+    const source =
+      project.sources.find((s) => s.id === firstClip?.sourceId) ?? project.sources[0];
+    const w = source?.media?.width ?? 0;
+    const h = source?.media?.height ?? 0;
+    return w > 0 && h > 0 ? { w, h } : { w: 1920, h: 1080 };
+  })();
+  const canvasWidth =
+    settings.aspect === 'vertical' ? 1080 : settings.aspect === 'square' ? 1080 : settings.aspect === 'horizontal' ? 1920 : sourceDims.w - (sourceDims.w % 2);
+  const canvasHeight =
+    settings.aspect === 'vertical' ? 1920 : settings.aspect === 'square' ? 1080 : settings.aspect === 'horizontal' ? 1080 : sourceDims.h - (sourceDims.h % 2);
+  const enabledClips = project.tracks.flatMap((t) => t.clips.filter((c) => c.enabled));
+  const uniqueSources = new Set(enabledClips.map((c) => c.sourceId));
+  const videoTrackCount = project.tracks.filter((t) => t.kind === 'video').length;
+  const audioTrackCount = project.tracks.filter((t) => t.kind === 'audio').length;
+  const hasMultitrack =
+    uniqueSources.size > 1 ||
+    enabledClips.some(
+      (c) => Boolean(c.overlay) || c.audioFadeInTick > 0 || c.audioFadeOutTick > 0,
+    ) ||
+    videoTrackCount > 1 ||
+    audioTrackCount > 1 ||
+    settings.transition !== 'none' ||
+    settings.voiceDenoise ||
+    settings.loudnessNormalize;
+  const caption = [...project.captions]
+    .sort((a, b) => a.startTick - b.startTick || a.endTick - b.endTick)
+    .find((c) => tick >= c.startTick && tick < c.endTick);
+  const layerSig = [...videoLayers, ...audioLayers]
+    .map((l) => `${l.trackId}:${l.clipId}:${l.label}:${l.overlay ? 'o' : 'p'}`)
+    .join(',');
+  return {
+    projectId: project.projectId,
+    revision,
+    tick,
+    chunkStartTick,
+    chunkEndTick,
+    chunkSeconds,
+    timelineDurationTick: duration,
+    aspect: settings.aspect,
+    blurredBackground: Boolean(settings.blurredBackground),
+    canvasWidth: Math.max(0, canvasWidth),
+    canvasHeight: Math.max(0, canvasHeight),
+    transition: settings.transition,
+    duckMusic: Boolean(settings.duckMusic),
+    loudnessNormalize: Boolean(settings.loudnessNormalize),
+    voiceDenoise: Boolean(settings.voiceDenoise),
+    hasMultitrack,
+    videoLayers,
+    audioLayers,
+    activeCaption: caption?.text ?? null,
+    cacheKey: `demo-${revision}-${chunkStartTick}-${chunkEndTick}-${settings.aspect}-${settings.blurredBackground ? 1 : 0}-${layerSig}`,
+  };
 }
 
 class DemoBackend {
@@ -1087,7 +1309,14 @@ class DemoBackend {
         return ok({ taskId: id, kind: 'export', format: payload.format || 'mp4', projectId: payload.projectId });
       }
       case 'ai.skills':
-        return ok({ skills: clone(DEMO_SKILLS), count: DEMO_SKILLS.length });
+        return ok({
+          skills: clone(DEMO_SKILLS),
+          count: DEMO_SKILLS.length,
+          builtinCount: DEMO_SKILLS.length,
+          customCount: 0,
+          directory: 'data/skills',
+          format: 'skills/*.SKILL.md（front matter: id/name/icon/description + 正文为提示词）',
+        });
       case 'app.sample_project': {
         const filePath = 'demo://samples/sample.clipscribe';
         const existing = [...this.slots.values()].find((s) => s.path === filePath);
@@ -1427,6 +1656,67 @@ class DemoBackend {
           thumbnails: [],
           summary: `已分析《${source.path.split(/[\\/]/).pop()}》：${scenes.length} 个镜头切点、${silences.length} 段停顿、综合响度 -17.6 LUFS（目标 -14）。`,
           warnings: ['当前 FFmpeg 构建不含 facedetect，未做人脸区域检测。'],
+        });
+      }
+      case 'preview.plan': {
+        const slot = this.slotFor(payload.projectId);
+        if (!slot) return err('PROJECT_NOT_FOUND', '工程不存在或未打开');
+        const plan = buildDemoPreviewPlan(
+          slot.project,
+          slot.project.revision,
+          Number(payload.tick ?? 0),
+          payload.chunkSeconds,
+        );
+        return ok(plan);
+      }
+      case 'preview.prepare': {
+        const slot = this.slotFor(payload.projectId);
+        if (!slot) return err('PROJECT_NOT_FOUND', '工程不存在或未打开');
+        const plan = buildDemoPreviewPlan(
+          slot.project,
+          slot.project.revision,
+          Number(payload.tick ?? 0),
+          payload.chunkSeconds,
+        );
+        const result: PreviewPrepareResult = {
+          mode: 'demo',
+          plan,
+          path: null,
+          fromCache: true,
+          renderMs: 0,
+          reason: null,
+        };
+        return ok(result);
+      }
+      case 'render.check': {
+        const slot = this.slotFor(payload.projectId);
+        if (!slot) return err('PROJECT_NOT_FOUND', '工程不存在或未打开');
+        const mediaPath = String(payload.mediaPath ?? '').trim();
+        if (mediaPath) {
+          return ok(buildDemoQaReport(slot.project, mediaPath));
+        }
+        return ok(buildDemoQaReport(slot.project));
+      }
+      case 'media.filmstrip': {
+        const count = Math.max(1, Math.min(12, Number(payload.count ?? 6)));
+        const label = String(payload.path ?? payload.sourceId ?? '演示素材');
+        return ok({
+          mediaPath: label,
+          sheetPath: null,
+          frames: [],
+          summary: `浏览器演示不执行真实抽帧（请求 ${count} 帧）；桌面端由 Rust + FFmpeg 生成逐帧图与联系表。`,
+        });
+      }
+      case 'render.capture': {
+        const slot = this.slotFor(payload.projectId);
+        if (!slot) return err('PROJECT_NOT_FOUND', '工程不存在或未打开');
+        const ticks: number[] = Array.isArray(payload.ticks) ? payload.ticks : [Number(payload.tick ?? 0)];
+        return ok({
+          projectId: slot.project.projectId,
+          revision: slot.project.revision,
+          mediaPath: String(payload.path ?? ''),
+          frames: [],
+          summary: `浏览器演示不执行真实抓帧（请求 ${ticks.length} 帧）；桌面端会落盘到 qa-cache。`,
         });
       }
       case 'media.waveform':

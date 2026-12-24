@@ -1,11 +1,13 @@
 # AI 与 MCP 指南
 
-ClipScribe 3.1 有两条 AI 通道，共用同一套只读命令、草稿编辑会话与剪辑 Skills：
+ClipScribe 4.0 有两条 AI 通道，共用同一套只读命令、草稿编辑会话、剪辑 Skills 2.0 与只读审片工具：
 
 1. **内置 AI 搭档（BYOK）**：在应用内聊天，由 Rust 里的 Agent 循环调用模型与工具。
-2. **外部 Agent（MCP）**：Claude Desktop、Cursor 等 MCP 客户端连接应用内置的本地桥，像操作一个「可审阅的剪辑助手」一样操作当前工程。
+2. **外部 Agent（MCP 2.0）**：Claude Desktop、Cursor 等 MCP 客户端连接应用内置的本地桥，像操作一个「可审阅的剪辑助手」一样操作当前工程。
 
-两条通道都**不能直接修改工程**：它们只能打开 `EditSession`、提交草稿操作、查看 `SessionReview`；真正落地必须由用户在「变更单」面板点「应用到工程」。外部 Agent 也不能调用导出、保存、删除工程等命令。
+此外还提供 `clipscribe` 无界面 CLI（见第 3 节），供脚本、CI 与外部 Agent 在本机复用同一套 45 条网关命令。
+
+两条 AI 通道都**不能直接修改工程**：它们只能打开 `EditSession`、提交草稿操作、查看 `SessionReview`；真正落地必须由用户在「变更单」面板点「应用到工程」。外部 Agent 也不能调用导出、保存、删除工程等命令。
 
 ## 1. 内置 AI（BYOK）
 
@@ -25,7 +27,7 @@ ClipScribe 3.1 有两条 AI 通道，共用同一套只读命令、草稿编辑�
 
 密钥不会写入 `settings.json`、工程文件或日志；`settings.get` 只返回 `hasApiKey`。
 
-### Agent 工具（11 个）
+### Agent 工具（13 个）
 
 | 工具 | 映射命令 | 作用 |
 |---|---|---|
@@ -39,11 +41,27 @@ ClipScribe 3.1 有两条 AI 通道，共用同一套只读命令、草稿编辑�
 | `capabilities` | `app.capabilities` | 查询命令与能力清单 |
 | `inspect_media` | `media.inspect` | 只读分析素材：镜头切点、静音区间、响度与中文摘要（当前不包含人脸区域检测） |
 | `suggest_clips` | `highlights.suggest` | 只读生成 12–60 秒高光候选与评分、标题、封面、理由 |
-| `get_skills` | `ai.skills` | 读取内置剪辑 Skills（口播精剪、访谈高光、教程切片、旅行 Vlog） |
+| `get_skills` | `ai.skills` | 读取内置 + 自定义剪辑 Skills（4.0 内置 8 个） |
+| `filmstrip_media` | `media.filmstrip` | 只读抽帧：均匀抽 1–12 帧并拼成联系表，用于 AI 目检画面 |
+| `review_render` | `render.check` | 只读审片自检：空轨道、字幕溢出、时长偏差 + 成片黑场/长静音/削波/响度偏差 |
 
 Agent 循环会记录每一步工具调用，界面在聊天气泡下折叠展示。一次对话最多允许有限轮工具调用（见 `crates/clipscribe-ai`），模型不返回最终文本或工具参数不合法时以错误卡片收尾，不会静默改动任何内容。
 
-**剪辑 Skills**：聊天面板顶部可选择内置 Skill，桌面端 `ai_chat` 会把对应提示词拼进系统提示；每个 Skill 规定 AI 的工作方式（例如口播精剪优先删停顿/口癖/重录，教程切片保证每条只讲一个完整知识点）。Skills 只是提示词预设，不授予额外权限，仍然只能起草变更单。
+**剪辑 Skills 2.0**：内置 8 个技能（口播精剪、访谈高光、教程切片、旅行 Vlog、播客切片、产品测评、课程笔记、活动快剪），聊天面板顶部可选择，桌面端 `ai_chat` 会把对应提示词拼进系统提示。每个 Skill 规定 AI 的工作方式（例如口播精剪优先删停顿/口癖/重录，教程切片保证每条只讲一个完整知识点）。
+
+自定义技能放在应用数据目录 `skills/*.SKILL.md`（或 `.md`）：
+
+```markdown
+---
+id: my-workflow
+name: 我的工作流
+icon: ✨
+description: 一句话说明
+---
+先用 project.summary 读工程，再用 edit.begin 与 edit.apply_ops 起草修改，最后用 edit.review 核对，不要直接导出。
+```
+
+`ai.skills` 会返回 `skills / count / builtinCount / customCount / directory / format`；同 id 的自定义技能覆盖内置技能，解析失败的文件自动忽略。技能随 `cargo test` 跑固定评测（`clipscribe-ai` 的 `run_skill_evals`）：id 合法性、提示词长度、至少引用 2 个只读/起草工具、不得要求直接提交或导出，以及固定关键词集。Skills 只是提示词预设，不授予额外权限，仍然只能起草变更单。
 
 支持的 `EditOp` 共 22 种：`timeline.split`、`timeline.remove_clips`、`timeline.move`、`timeline.remove_source_ranges`、`timeline.set_export_range`、`clip.set_speed`、`clip.set_volume`、`sequence.set_fades`、`project.set_aspect`、`project.set_quality`、`project.set_blurred_background`、`captions.add`、`captions.update`、`captions.delete`、`captions.replace_all`、`captions.set_style`、`track.add`、`clip.add`、`clip.set_audio`、`clip.set_overlay`、`sequence.set_transition`、`project.set_audio_processing`。多轨渲染支持图片/B-roll/画中画、背景音乐、淡入淡出、sidechain ducking、`-14 LUFS` 响度统一与降噪；人脸位置检测未实现（FFmpeg 构建不含 `facedetect`），`media.inspect` 会在 warnings 中说明。
 
@@ -61,7 +79,7 @@ Agent 循环会记录每一步工具调用，界面在聊天气泡下折叠展�
 - 「巡检这条素材，告诉我哪里停顿太久、响度差多少」
 - 「帮我找 3 个 12–60 秒的高光候选，再按访谈高光 Skill 精剪第一条」
 
-## 2. 外部 Agent（MCP）
+## 2. 外部 Agent（MCP 2.0）
 
 ### 工作方式
 
@@ -85,10 +103,13 @@ MCP 侧只暴露两个工具：`clipscribe_capabilities`（列出当前可用命
 ```text
 app.capabilities  project.view  project.summary  captions.export  history.status
 edit.begin  edit.apply_ops  edit.review  edit.discard
-media.inspect  highlights.suggest  ai.skills
+media.inspect  media.filmstrip  render.capture  render.check
+highlights.suggest  ai.skills
 ```
 
-不开放：`edit.apply`、`history.undo/redo`、`export.*`、`project.save/save_as/close`、`settings.update`、`asr.*`、`task.cancel` 等。
+白名单共 15 条，只包含 `Read`（只读）与 `Draft`（只起草）命令；`edit.discard` 的元数据是 Commit，但它只丢弃外部 Agent 自己的草稿会话，不改工程。MCP 2.0 的工具描述带只读/破坏性标注，并提示先 `project.view`、再起草、最后用 `render.check` / `media.filmstrip` / `render.capture` 做只读审片。
+
+不开放：`edit.apply`、`preview.prepare`、`history.undo/redo`、`export.*`、`project.open/save/save_as/close`、`settings.update`、`asr.*`、`task.cancel` 等。
 
 ### 接入步骤
 
@@ -124,10 +145,33 @@ media.inspect  highlights.suggest  ai.skills
 | 客户端能读工程但应用后没变化 | 这是预期行为：外部 Agent 只能起草，必须在「变更单」里点应用 |
 | AI 聊天提示未配置 | 到「设置 → 内置 AI（BYOK）」填 Base URL、模型与 API Key 并保存 |
 
-## 3. 安全模型小结
+## 3. `clipscribe` 无界面 CLI
+
+`clipscribe-cli.exe`（发布包内与 `ClipScribe.exe` 同目录，避免与桌面端同名冲突）复用 `AppService` 统一命令网关，调用来源标记为 `Origin::Cli`。所有子命令输出统一 JSON 信封 `{ "ok": true, "data": ... }` 或 `{ "ok": false, "error": ... }`，成功退出码 0、失败 1。
+
+```powershell
+clipscribe --help
+clipscribe [--data-dir DIR] [--ffmpeg PATH] [--compact] capabilities
+clipscribe skills
+clipscribe --data-dir .\cli-data --ffmpeg .\ffmpeg.exe sample [--regenerate]
+clipscribe --project-file .\demo.clipscribe plan [--tick N] [--chunk 4]
+clipscribe --project-file .\demo.clipscribe preview --tick 0
+clipscribe --project-file .\demo.clipscribe check [--media .\out.mp4]
+clipscribe --project-file .\demo.clipscribe capture [--tick N] [--ticks a,b]
+clipscribe --project-file .\demo.clipscribe filmstrip [--count 6] [--source src_...]
+clipscribe --project-file .\demo.clipscribe export --out .\out.mp4 [--format mp4]
+clipscribe call <command> '{"projectId":"prj_..."}'
+```
+
+- `--project-file` 先执行 `project.open`，后续子命令自动带入 `projectId`；`sample` 会在无窗口环境生成/复用示例工程，并跑 `preview.plan` + `render.check` 返回结果。
+- `--data-dir` 默认 `CLIPSCRIBE_DATA_DIR` 或系统临时目录 `clipscribe-cli`；`--ffmpeg` 默认 `CLIPSCRIBE_FFMPEG_PATH` 或仓库/程序 `resources/ffmpeg/`。
+- 与外部 MCP 不同，本地 CLI 拥有完整网关命令权限（可调用 `project.open`、`export.render` 等），请只运行可信脚本；它不经过 MCP 白名单。
+
+## 4. 安全模型小结
 
 - **人工在环**：任何 AI 改动都先成为 `PendingEdit`，带摘要、时长变化与警告；不点应用不落地。
 - **过期保护**：变更单记录基于的工程 revision；期间你手动编辑过，旧变更单会被标为过期并拒绝应用。
-- **最小暴露**：MCP 仅回环、随机端口、随机令牌；白名单只读+草稿。
+- **最小暴露**：MCP 仅回环、随机端口、随机令牌；白名单只读+草稿，4.0 新增的审片命令全部只读，禁止 `preview.prepare`、应用、导出与任意写入路径。
+- **审片不变量**：AI 只读取 `RenderReport` 与抽帧结果；审片建议转为变更单后仍需用户点「应用」，不会自动改工程或自动导出。
 - **密钥隔离**：API Key 存系统凭据库；设置视图只给 `hasApiKey`；日志不打印密钥。
 - **可回退**：应用一次变更单 = 一条撤销历史，`Ctrl+Z` 可完整恢复。

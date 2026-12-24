@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ClipScribe 3.1 · 让剪辑回到文字与故事</title>
-  <meta name="description" content="ClipScribe 3.1：本地优先的 AI 剪辑器。逐句改文稿、高光切片成竖屏成片、多轨精剪；AI 只起草变更单，每一步由你确认。纯 Rust + Tauri 2，Windows x64。">
+  <title>ClipScribe 4.0 · 让剪辑回到文字与故事</title>
+  <meta name="description" content="ClipScribe 4.0：本地优先的 AI 剪辑器。预览即成片、AI 审片自检、8 个剪辑 Skills 与自定义 SKILL.md、无界面 CLI；AI 只起草变更单，每一步由你确认。纯 Rust + Tauri 2，Windows x64。">
   <meta name="theme-color" content="#11130e">
   <link rel="canonical" href="https://clipscribe-khaki.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://clipscribe-khaki.vercel.app/">
-  <meta property="og:title" content="ClipScribe 3.1 · 让剪辑回到文字与故事">
-  <meta property="og:description" content="AI 起草，你确认。高光、成片、多轨，都在一条时间线上。纯 Rust 引擎，本地优先。">
+  <meta property="og:title" content="ClipScribe 4.0 · 让剪辑回到文字与故事">
+  <meta property="og:description" content="预览即成片，AI 会自检。高光、多轨、审片与 CLI，都在一条时间线上。纯 Rust 引擎，本地优先。">
   <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
@@ -39,9 +39,9 @@
     <div class="hero-glow" aria-hidden="true"></div>
     <div class="shell hero-grid">
       <div class="hero-copy reveal">
-        <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>ClipScribe 3.1 · 本地 AI 剪辑器</p>
+        <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>ClipScribe 4.0 · 本地 AI 剪辑器</p>
         <h1 id="hero-title"><span class="h-line">让剪辑回到</span><span class="h-line h-grad">文字与故事。</span></h1>
-        <p class="hero-sub">AI 起草，你确认。高光、成片、多轨，都在一条时间线上。</p>
+        <p class="hero-sub">预览即成片，AI 会自检。高光、多轨、审片与 CLI，都在一条时间线上。</p>
         <div class="hero-cta">
           <a class="btn btn-primary" href="#download"><span>下载 Windows 版</span><span class="btn-ico" aria-hidden="true">↓</span></a>
           <a class="btn btn-ghost" href="#screens"><span class="play-tri" aria-hidden="true"></span>看它怎么工作</a>
@@ -54,30 +54,30 @@
         </ul>
       </div>
 
-      <div class="hero-stage reveal" style="--delay:120ms" aria-label="ClipScribe 3.1 文稿剪辑室界面预览">
+      <div class="hero-stage reveal" style="--delay:120ms" aria-label="ClipScribe 4.0 文稿与审片界面预览">
         <div class="stage-aura" aria-hidden="true"></div>
         <div class="hero-window" data-tilt>
           <div class="win-bar">
             <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="win-title">ClipScribe 3.1 — 文稿剪辑室</span>
+            <span class="win-title">ClipScribe 4.0 — 文稿与审片</span>
             <span class="win-live"><i aria-hidden="true"></i>LOCAL</span>
           </div>
-          <img src="./screenshots/v31-script.png" width="1000" height="625" alt="ClipScribe 3.1 文稿剪辑室：逐句字幕与 AI 内联批注">
+          <img src="./screenshots/v40-qa.png" width="1440" height="1080" alt="ClipScribe 4.0 文稿剪辑室：预览、逐句文稿与审片自检报告同屏">
         </div>
 
         <div class="float-card float-draft" aria-hidden="true">
-          <div class="fc-top"><span class="fc-badge"><i></i>AI 变更单</span><span class="fc-status">待确认</span></div>
+          <div class="fc-top"><span class="fc-badge"><i></i>审片建议 → 变更单</span><span class="fc-status">待确认</span></div>
           <div class="fc-body">
-            <strong class="fc-delta">−5.0s</strong>
+            <strong class="fc-delta">−14 LUFS</strong>
             <div class="fc-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           </div>
-          <div class="fc-bottom"><span>1:20 → <b>1:15</b></span><span class="fc-apply">应用</span></div>
+          <div class="fc-bottom"><span>响度统一</span><span class="fc-apply">应用</span></div>
         </div>
 
         <div class="float-card float-loud" aria-hidden="true">
-          <div class="fl-head"><span class="fc-badge"><i></i>响度统一</span></div>
+          <div class="fl-head"><span class="fc-badge"><i></i>多轨合成预览</span></div>
           <div class="fl-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <strong>−14 <small>LUFS</small></strong>
+          <strong>4s <small>分片代理</small></strong>
         </div>
 
         <div class="timecode" aria-hidden="true"><span>TC</span><b id="hero-tc">00:00:12:08</b></div>
@@ -86,8 +86,8 @@
 
     <div class="hero-tape" aria-hidden="true">
       <div class="tape-track">
-        <span>文稿剪辑</span><i>✦</i><span>高光切片</span><i>✦</i><span>9:16 竖屏</span><i>✦</i><span>B-roll</span><i>✦</i><span>画中画</span><i>✦</i><span>音乐闪避</span><i>✦</i><span>−14 LUFS</span><i>✦</i><span>AI 变更单</span><i>✦</i><span>纯 Rust 引擎</span><i>✦</i>
-        <span>文稿剪辑</span><i>✦</i><span>高光切片</span><i>✦</i><span>9:16 竖屏</span><i>✦</i><span>B-roll</span><i>✦</i><span>画中画</span><i>✦</i><span>音乐闪避</span><i>✦</i><span>−14 LUFS</span><i>✦</i><span>AI 变更单</span><i>✦</i><span>纯 Rust 引擎</span><i>✦</i>
+        <span>预览即成片</span><i>✦</i><span>AI 审片自检</span><i>✦</i><span>B-roll</span><i>✦</i><span>画中画</span><i>✦</i><span>9:16 竖屏</span><i>✦</i><span>−14 LUFS</span><i>✦</i><span>Skills 2.0</span><i>✦</i><span>自定义 SKILL.md</span><i>✦</i><span>clipscribe CLI</span><i>✦</i><span>MCP 2.0</span><i>✦</i><span>纯 Rust 引擎</span><i>✦</i>
+        <span>预览即成片</span><i>✦</i><span>AI 审片自检</span><i>✦</i><span>B-roll</span><i>✦</i><span>画中画</span><i>✦</i><span>9:16 竖屏</span><i>✦</i><span>−14 LUFS</span><i>✦</i><span>Skills 2.0</span><i>✦</i><span>自定义 SKILL.md</span><i>✦</i><span>clipscribe CLI</span><i>✦</i><span>MCP 2.0</span><i>✦</i><span>纯 Rust 引擎</span><i>✦</i>
       </div>
     </div>
   </section>
@@ -102,17 +102,17 @@
 
       <div class="tour reveal" role="region" aria-label="界面展示">
         <div class="tour-tabs" role="tablist" aria-label="选择界面">
-          <button class="tour-tab is-active" type="button" role="tab" id="tab-script" aria-selected="true" aria-controls="tour-panel" data-title="文稿剪辑室" data-note="逐句修改，AI 批注直接出现在句子下方。" data-chip="03 文稿剪辑室">
-            <span class="tt-no">01</span><span class="tt-text"><strong>文稿剪辑</strong><small>逐句改，时间线跟着走</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          <button class="tour-tab is-active" type="button" role="tab" id="tab-qa" aria-selected="true" aria-controls="tour-panel" data-title="文稿与审片" data-note="预览与审片同屏：黑场、静音、削波、响度、字幕溢出，一次看清。" data-chip="审片自检">
+            <span class="tt-no">01</span><span class="tt-text"><strong>审片自检</strong><small>问题、时间码与建议同屏</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
           </button>
-          <button class="tour-tab" type="button" role="tab" id="tab-highlights" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="高光切片" data-note="从长视频挑出高光，自动清停顿、口癖与重录。" data-chip="9:16 成片">
-            <span class="tt-no">02</span><span class="tt-text"><strong>高光成片</strong><small>长视频 → 9:16 竖屏</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          <button class="tour-tab" type="button" role="tab" id="tab-preview" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="多轨合成预览" data-note="B-roll、画中画、模糊背景与字幕直接合成预览，编辑后自动刷新。" data-chip="预览即成片">
+            <span class="tt-no">02</span><span class="tt-text"><strong>合成预览</strong><small>所见即所得，改完就刷新</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
           </button>
-          <button class="tour-tab" type="button" role="tab" id="tab-stage" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="多轨剪辑台" data-note="加 B-roll、画中画、音乐，配转场与响度统一。" data-chip="多轨时间线">
-            <span class="tt-no">03</span><span class="tt-text"><strong>多轨精剪</strong><small>B-roll · 画中画 · 音乐</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          <button class="tour-tab" type="button" role="tab" id="tab-draft" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="审片转变更单" data-note="音频问题一键转为变更单，确认应用后再审片，问题消失。" data-chip="只起草不越权">
+            <span class="tt-no">03</span><span class="tt-text"><strong>变更单流转</strong><small>建议 → 草稿 → 应用 → 复审</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
           </button>
-          <button class="tour-tab" type="button" role="tab" id="tab-ai" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="AI 搭档" data-note="4 个剪辑 Skills；只写变更单，由你点应用。" data-chip="只起草不越权">
-            <span class="tt-no">04</span><span class="tt-text"><strong>AI 搭档</strong><small>只起草，不越权</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
+          <button class="tour-tab" type="button" role="tab" id="tab-ai" aria-selected="false" aria-controls="tour-panel" tabindex="-1" data-title="AI 搭档 · Skills 2.0" data-note="8 个内置 Skills 加自定义 SKILL.md；只写变更单，由你点应用。" data-chip="8 个 Skills">
+            <span class="tt-no">04</span><span class="tt-text"><strong>AI 搭档</strong><small>8 个 Skills · 可自定义</small></span><span class="tt-bar" aria-hidden="true"><i></i></span>
           </button>
         </div>
 
@@ -120,19 +120,19 @@
           <div class="tour-frame">
             <div class="tour-bar">
               <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="tour-file">ClipScribe — <b data-tour-label>文稿剪辑室</b></span>
-              <span class="tour-chip" data-tour-chip>03 文稿剪辑室</span>
+              <span class="tour-file">ClipScribe — <b data-tour-label>文稿与审片</b></span>
+              <span class="tour-chip" data-tour-chip>审片自检</span>
             </div>
-            <div class="tour-viewport" id="tour-panel" role="tabpanel" aria-labelledby="tab-script">
-              <img class="tour-shot is-active" data-shot="script" src="./screenshots/v31-script.png" width="1000" height="625" alt="文稿剪辑室：逐句字幕与 AI 内联批注">
-              <img class="tour-shot" data-shot="highlights" src="./screenshots/v31-highlights.png" width="1440" height="960" loading="lazy" alt="高光切片：候选卡片、画幅与自动清理选项">
-              <img class="tour-shot" data-shot="stage" src="./screenshots/v31-stage.png" width="1440" height="960" loading="lazy" alt="多轨剪辑台：B-roll、画中画与音乐多轨时间线">
-              <img class="tour-shot" data-shot="ai" src="./screenshots/v31-ai.png" width="1440" height="960" loading="lazy" alt="AI 搭档：4 个剪辑 Skills">
+            <div class="tour-viewport" id="tour-panel" role="tabpanel" aria-labelledby="tab-qa">
+              <img class="tour-shot is-active" data-shot="qa" src="./screenshots/v40-qa.png" width="1440" height="1080" alt="文稿与审片：预览、逐句文稿与审片自检报告同屏">
+              <img class="tour-shot" data-shot="preview" src="./screenshots/v40-preview.png" width="1440" height="960" loading="lazy" alt="多轨合成预览：B-roll 背景、画中画浮窗与多轨合成预览徽标">
+              <img class="tour-shot" data-shot="draft" src="./screenshots/v40-draft.png" width="1440" height="960" loading="lazy" alt="审片建议转为变更单，在变更单面板确认应用">
+              <img class="tour-shot" data-shot="ai" src="./screenshots/v40-ai.png" width="1440" height="960" loading="lazy" alt="多轨剪辑台与 AI 搭档：8 个剪辑 Skills">
             </div>
           </div>
           <div class="tour-foot">
             <div class="tour-dots" aria-hidden="true"><i class="is-active"></i><i></i><i></i><i></i></div>
-            <p class="tour-note" data-tour-note>逐句修改，AI 批注直接出现在句子下方。</p>
+            <p class="tour-note" data-tour-note>预览与审片同屏：黑场、静音、削波、响度、字幕溢出，一次看清。</p>
           </div>
         </div>
       </div>
@@ -190,8 +190,8 @@
         <!-- 多轨时间线 -->
         <article class="bcard bcard-timeline reveal">
           <div class="bc-copy">
-            <span class="bc-tag">多轨引擎</span>
-            <h3>B-roll、画中画、音乐，<br>一条时间线收好。</h3>
+            <span class="bc-tag">预览即成片</span>
+            <h3>B-roll、画中画、音乐，<br>预览直接合成。</h3>
           </div>
           <div class="tt-demo" aria-hidden="true">
             <div class="tt-ruler"><span>00:00</span><span>00:04</span><span>00:08</span><span>00:12</span></div>
@@ -238,11 +238,11 @@
         <!-- 评测集 -->
         <article class="bcard bcard-eval reveal bcard-compact" style="--delay:160ms">
           <div class="bc-copy">
-            <span class="bc-tag">评测集</span>
-            <h3>30 条，每次都跑。</h3>
+            <span class="bc-tag">Skills 2.0 · 固定评测</span>
+            <h3>8 个 Skills，可自定义。</h3>
           </div>
           <div class="eval-grid" id="eval-grid" aria-hidden="true"></div>
-          <div class="eval-foot"><span>候选有效性</span><strong data-count="100">0</strong><span>%</span></div>
+          <div class="eval-foot"><span>评测通过</span><strong data-count="100">0</strong><span>%</span></div>
         </article>
       </div>
     </div>
@@ -269,13 +269,13 @@
           </li>
           <li class="flow-node">
             <span class="fn-dot">03</span>
-            <strong>精修</strong>
-            <small>高光 · B-roll · 画中画 · 音乐</small>
+            <strong>精修 · 审片</strong>
+            <small>合成预览 · 审片自检 · Skills</small>
           </li>
           <li class="flow-node">
             <span class="fn-dot">04</span>
             <strong>导出</strong>
-            <small>MP4 · 9:16 · 文稿</small>
+            <small>MP4 · 9:16 · 文稿 · CLI</small>
           </li>
           <span class="flow-line" aria-hidden="true"><i></i></span>
         </ol>
@@ -289,18 +289,18 @@
       <div class="cta reveal">
         <div class="cta-pattern" aria-hidden="true"></div>
         <div class="cta-copy">
-          <p class="cta-kicker"><span class="pulse-dot dark" aria-hidden="true"></span>ClipScribe v<span data-latest-version>3.1.0</span> · Windows x64</p>
+          <p class="cta-kicker"><span class="pulse-dot dark" aria-hidden="true"></span>ClipScribe v<span data-latest-version>4.0.0</span> · Windows x64</p>
           <h2 id="download-title">开剪。</h2>
-          <p class="cta-sub">解压，双击，开始。未签名预览包，需要 WebView2；FFmpeg 与模型可在应用内一键下载。</p>
+          <p class="cta-sub">解压，双击，开始。包含桌面端、MCP 代理与 <code>clipscribe</code> CLI；未签名预览包，需要 WebView2；FFmpeg 与模型可在应用内一键下载。</p>
           <div class="cta-actions">
-            <a class="btn btn-dark" data-latest-zip href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/ClipScribe-3.1.0-Windows-x64.zip"><span>下载 Windows x64</span><span class="btn-ico" aria-hidden="true">↓</span></a>
-            <a class="btn btn-outline-dark" data-latest-release href="https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0">版本说明</a>
+            <a class="btn btn-dark" data-latest-zip href="https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/ClipScribe-4.0.0-Windows-x64.zip"><span>下载 Windows x64</span><span class="btn-ico" aria-hidden="true">↓</span></a>
+            <a class="btn btn-outline-dark" data-latest-release href="https://github.com/Qiuizi/ClipScribe/releases/tag/v4.0.0">版本说明</a>
           </div>
           <div class="cta-links">
-            <a data-latest-sums href="https://github.com/Qiuizi/ClipScribe/releases/download/v3.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
-            <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/quick-start-3.1.0.md">快速开始</a>
-            <a href="https://github.com/Qiuizi/ClipScribe/blob/v3.1.0/docs/AI-AND-MCP.md">AI 与 MCP</a>
-            <a href="https://github.com/Qiuizi/ClipScribe/releases/download/v2.0.0/ClipScribe-2.0.0-Windows-x64.zip">2.0.0 便携版</a>
+            <a data-latest-sums href="https://github.com/Qiuizi/ClipScribe/releases/download/v4.0.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/blob/v4.0.0/docs/quick-start-4.0.0.md">快速开始</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/blob/v4.0.0/docs/AI-AND-MCP.md">AI 与 MCP</a>
+            <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v3.1.0">3.1.0 便携版</a>
             <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v2.0.0">2.0.0 说明</a>
             <a href="https://github.com/Qiuizi/ClipScribe/releases/tag/v0.6.0">0.6.0 旧版</a>
           </div>
@@ -309,14 +309,14 @@
           <div class="orbit o1"></div>
           <div class="orbit o2"></div>
           <div class="app-tile"><img src="./favicon.svg" width="64" height="64" alt=""></div>
-          <span class="orbit-chip oc1">9:16</span>
-          <span class="orbit-chip oc2">MP4</span>
+          <span class="orbit-chip oc1">4.0</span>
+          <span class="orbit-chip oc2">CLI</span>
           <span class="orbit-chip oc3">Rust</span>
         </div>
       </div>
       <div class="cta-meta">
-        <span>大小 <b data-latest-size>9,130,436 字节（约 8.7 MiB）</b></span>
-        <span class="cta-hash">SHA-256 <code data-latest-hash>108c8cf070bbe5f8ff06c242895b66d5d34790fe9c87435acb78246b80a79394</code></span>
+        <span>大小 <b data-latest-size>11,396,625 字节（约 10.9 MiB）</b></span>
+        <span class="cta-hash">SHA-256 <code data-latest-hash>f2cc93156d2b2bef2d338b54cdd86d5741eb253effed77f6a846eabda906eb94</code></span>
       </div>
     </div>
   </section>

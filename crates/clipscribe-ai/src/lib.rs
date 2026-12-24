@@ -15,7 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub use openai::OpenAiClient;
-pub use skills::{builtin_skills, skill_by_id, skill_prompt, AiSkill};
+pub use skills::{
+    builtin_skills, evaluate_skill, library_with_custom, load_skill_dir, parse_skill_markdown,
+    run_skill_evals, skill_by_id, skill_prompt, skill_prompt_from, AiSkill, SKILL_EVAL_CASES,
+};
 pub use tools::{
     builtin_tools, gateway_command_for_tool, ToolSpec, BUILTIN_AI_COMMANDS,
 };

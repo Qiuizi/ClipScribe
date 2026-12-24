@@ -32,6 +32,9 @@ pub const EXTERNAL_MCP_COMMANDS: &[&str] = &[
     "edit.review",
     "edit.discard",
     "media.inspect",
+    "media.filmstrip",
+    "render.capture",
+    "render.check",
     "highlights.suggest",
     "ai.skills",
 ];
@@ -122,7 +125,7 @@ impl McpHandler {
                     "protocolVersion": requested,
                     "capabilities": { "tools": { "listChanged": false } },
                     "serverInfo": { "name": SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "ClipScribe 外部剪辑桥：用 clipscribe_capabilities 查看允许的命令，用 clipscribe_command 执行读取或起草编辑。草稿需用户在 ClipScribe 界面点击“应用”才会写回工程。"
+                    "instructions": "ClipScribe 外部剪辑桥（MCP 2.0）：用 clipscribe_capabilities 查看允许的命令，用 clipscribe_command 执行读取、草稿编辑或只读审片（render.check / media.filmstrip / render.capture）。草稿需用户在 ClipScribe 界面点击“应用”才会写回工程；外部 Agent 不能应用、导出或改设置。"
                 })
             }
             "ping" => json!({}),
@@ -164,7 +167,8 @@ impl McpHandler {
                     "notes": [
                         "edit.begin → edit.apply_ops → edit.review 只会生成草稿，不会修改工程",
                         "用户在 ClipScribe 界面点击“应用”后草稿才会写回并产生 revision+1",
-                        "不允许 edit.apply / export.submit / settings.update / 任意文件路径"
+                        "媒体审片（只读）：render.check 检查成片黑场/静音/削波/响度与字幕溢出；media.filmstrip 抽帧联系表；render.capture 抓取工程单帧",
+                        "不允许 edit.apply / export.submit / preview.prepare / settings.update / 任意写入路径"
                     ]
                 }))
             }
@@ -225,16 +229,29 @@ fn tool_definitions() -> Vec<Value> {
     vec![
         json!({
             "name": "clipscribe_capabilities",
-            "description": "列出 ClipScribe 外部 MCP 允许调用的网关命令与访问级别。",
+            "description": "列出 ClipScribe 外部 MCP 允许调用的网关命令与访问级别（只读/草稿编辑/只读审片）。",
+            "annotations": {
+                "title": "ClipScribe 命令白名单",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "openWorldHint": false
+            },
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
         }),
         json!({
             "name": "clipscribe_command",
-            "description": "执行一个 ClipScribe 网关命令。command 必须在 clipscribe_capabilities 返回的白名单内；payload 为对应命令的 JSON 参数。典型流程：project.view → edit.begin → edit.apply_ops（EditOp 数组）→ edit.review，然后提示用户在 ClipScribe 界面点击“应用”。",
+            "description": "执行一个 ClipScribe 网关命令。command 必须在 clipscribe_capabilities 返回的白名单内；payload 为对应命令的 JSON 参数。典型流程：project.view → edit.begin → edit.apply_ops（EditOp 数组）→ edit.review，然后提示用户在 ClipScribe 界面点击“应用”；审片用 render.check（可带 mediaPath），抽帧用 media.filmstrip / render.capture。外部 Agent 不能调用 edit.apply、export.submit 或改设置。",
+            "annotations": {
+                "title": "执行 ClipScribe 命令",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "command": { "type": "string", "description": "例如 project.view、edit.begin、edit.apply_ops、edit.review" },
+                    "command": { "type": "string", "description": "例如 project.view、edit.begin、edit.apply_ops、edit.review、render.check、media.filmstrip、render.capture" },
                     "payload": { "type": "object", "description": "命令参数对象" }
                 },
                 "required": ["command"]
@@ -523,11 +540,15 @@ mod tests {
             .map(|c| c["command"].as_str().unwrap())
             .collect();
         assert!(commands.contains(&"edit.apply_ops"));
+        assert!(commands.contains(&"render.check"));
+        assert!(commands.contains(&"media.filmstrip"));
+        assert!(commands.contains(&"render.capture"));
         assert!(!commands.contains(&"edit.apply"));
         assert!(!commands.contains(&"export.submit"));
+        assert!(!commands.contains(&"preview.prepare"));
         assert!(!commands.contains(&"settings.update"));
 
-        for command in ["edit.apply", "settings.update", "export.submit", "project.open", "media.probe"] {
+        for command in ["edit.apply", "settings.update", "export.submit", "preview.prepare", "project.open", "media.probe"] {
             let blocked = handler
                 .handle_json(&json!({
                     "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -648,5 +669,32 @@ mod tests {
             assert_eq!(spec.access, Access::Draft);
             assert_eq!(serde_json::to_value(spec.access).unwrap(), json!("draft"));
         }
+    }
+
+    #[test]
+    fn whitelist_is_minimal_and_only_contains_read_or_draft_commands() {
+        assert_eq!(EXTERNAL_MCP_COMMANDS.len(), 15);
+        let mut seen = std::collections::HashSet::new();
+        for command in EXTERNAL_MCP_COMMANDS {
+            assert!(seen.insert(*command), "duplicate MCP command {command}");
+            let spec = command_spec(command).unwrap_or_else(|| panic!("MCP command {command} missing from COMMAND_SPECS"));
+            // edit.discard 的元数据是 Commit，但它只丢弃外部 Agent 自己的草稿会话，不改工程；
+            // 其余白名单命令必须是 Read（只读）或 Draft（只起草）。
+            let allowed = matches!(spec.access, Access::Read | Access::Draft) || *command == "edit.discard";
+            assert!(
+                allowed,
+                "MCP command {command} has forbidden access {:?}",
+                spec.access
+            );
+        }
+        assert!(!EXTERNAL_MCP_COMMANDS.contains(&"edit.apply"));
+        assert!(!EXTERNAL_MCP_COMMANDS.contains(&"export.render"));
+        assert!(!EXTERNAL_MCP_COMMANDS.contains(&"preview.prepare"));
+        for command in ["media.filmstrip", "render.capture", "render.check", "ai.skills"] {
+            assert_eq!(command_spec(command).unwrap().access, Access::Read, "{command}");
+        }
+        let tools = tool_definitions();
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
+        assert_eq!(tools[1]["annotations"]["destructiveHint"], false);
     }
 }

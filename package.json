@@ -1,6 +1,6 @@
 {
   "name": "clipscribe",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "description": "AI 可操作的本地剪辑器：文稿剪辑、多轨精剪、离线转写与 MCP 自动化",
   "author": "Qiuizi",
   "license": "MIT",

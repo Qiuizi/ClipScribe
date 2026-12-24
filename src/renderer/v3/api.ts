@@ -106,7 +106,7 @@ export async function mcpStatus(): Promise<Result<McpStatus>> {
         token: 'demo-token-not-real',
         configPath: 'C:/Users/you/AppData/Local/cn.qiuizi.clipscribe.rust/mcp.json',
         stdioCommand: 'clipscribe-mcp',
-        allowedCommands: ['app.capabilities', 'project.view', 'project.summary', 'captions.export', 'history.status', 'edit.begin', 'edit.apply_ops', 'edit.review', 'edit.discard', 'media.inspect', 'highlights.suggest', 'ai.skills'],
+        allowedCommands: ['app.capabilities', 'project.view', 'project.summary', 'captions.export', 'history.status', 'edit.begin', 'edit.apply_ops', 'edit.review', 'edit.discard', 'media.inspect', 'media.filmstrip', 'render.capture', 'render.check', 'highlights.suggest', 'ai.skills'],
         clientConfig: {
           mcpServers: {
             clipscribe: {
